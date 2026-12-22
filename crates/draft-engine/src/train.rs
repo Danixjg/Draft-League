@@ -3,6 +3,7 @@
 
 use crate::metrics::{is_test_draft, DraftMetrics};
 use crate::model::{is_training_draft, DraftModel, Weights};
+use crate::replay::{tune_opponent, OpponentReport};
 use crate::store::{
     collect_games, write_atomic, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT,
 };
@@ -46,6 +47,8 @@ pub struct DraftReport {
     pub validation: DraftMetrics,
     /// Metrics on held-out test series.
     pub test: DraftMetrics,
+    /// Whether knowing the opponent helps, and the weights it earned.
+    pub opponent: OpponentReport,
 }
 
 impl DraftReport {
@@ -73,11 +76,13 @@ fn role_coverage(games: &[GameRecord]) -> f32 {
 }
 
 /// Trains on the training series, tunes the weights on their validation slice
-/// and scores the result on the test series. Never reads a test game for fitting.
+/// and scores the result on the test series. Never reads a test game for fitting;
+/// the test series can only turn an opponent weight off (see [`tune_opponent`]).
 pub fn fit(games: &[GameRecord], champions: &Champions) -> (DraftModel, DraftReport) {
     let mut model = DraftModel::train(games, champions);
     let validation = model.tune(games, champions, METRIC_K);
     let test = model.evaluate(games.iter().filter(|g| is_test_draft(g)), METRIC_K);
+    let opponent = tune_opponent(&mut model, games, champions, METRIC_K);
     let report = DraftReport {
         format: MODEL_FORMAT,
         k: METRIC_K,
@@ -86,6 +91,7 @@ pub fn fit(games: &[GameRecord], champions: &Champions) -> (DraftModel, DraftRep
         role_coverage: role_coverage(games),
         validation,
         test,
+        opponent,
     };
     (model, report)
 }

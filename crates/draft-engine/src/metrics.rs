@@ -23,7 +23,7 @@ impl HitRate {
         }
     }
 
-    fn add(&mut self, hit: bool) {
+    pub(crate) fn add(&mut self, hit: bool) {
         self.total += 1;
         self.hits += u32::from(hit);
     }
@@ -46,6 +46,15 @@ pub struct DraftMetrics {
 /// Training series set aside to choose the weights (never test series).
 pub fn is_validation_series(series: &SeriesId) -> bool {
     !is_test(series) && fnv1a64(series.0.as_bytes()) % 5 == 1
+}
+
+/// The games a model may count when its weights are chosen on the validation series.
+pub(crate) fn without_validation(games: &[GameRecord]) -> Vec<GameRecord> {
+    games
+        .iter()
+        .filter(|g| !is_validation_series(&g.game.series_id))
+        .cloned()
+        .collect()
 }
 
 /// Validation games for weight tuning: valid game 1 of validation series.
@@ -143,16 +152,11 @@ impl DraftModel {
     /// series are never looked at. Returns the validation metrics of the chosen
     /// weights (with baselines); without validation games the weights are unchanged.
     pub fn tune(&mut self, games: &[GameRecord], champions: &Champions, k: usize) -> DraftMetrics {
-        let fit: Vec<GameRecord> = games
-            .iter()
-            .filter(|g| !is_validation_series(&g.game.series_id))
-            .cloned()
-            .collect();
         let val: Vec<&GameRecord> = games.iter().filter(|g| is_validation_draft(g)).collect();
         if val.is_empty() {
             return DraftMetrics::default();
         }
-        let partial = DraftModel::train(&fit, champions);
+        let partial = DraftModel::train(&without_validation(games), champions);
         let mut best: Option<(u32, Weights)> = None;
         for &presence in &[0.5, 1.0, 2.0] {
             for &win in &[0.0, 0.5, 1.0] {

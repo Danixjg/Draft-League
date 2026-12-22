@@ -29,7 +29,7 @@ fn profile(games: &[GameRecord], team: &str) -> Option<OpponentProfile> {
     OpponentProfile::build(&refs, &TeamId(team.into()))
 }
 
-fn player<'a>(p: &'a OpponentProfile, role: Role) -> &'a PlayerPool {
+fn player(p: &OpponentProfile, role: Role) -> &PlayerPool {
     p.lineup().iter().find(|x| x.role == Some(role)).unwrap()
 }
 

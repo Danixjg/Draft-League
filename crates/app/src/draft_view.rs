@@ -234,15 +234,12 @@ pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
             known_results,
         } => {
             let picks = e.value.round() as u32;
-            let known = if *known_results == picks {
-                String::new()
-            } else {
-                format!(" of the {known_results} with a known result")
+            let won = match *known_results {
+                0 => String::new(),
+                n if n == picks => format!(", won {wins}"),
+                n => format!(", won {wins} of the {n} with a known result"),
             };
-            format!(
-                "{player} picked it in {picks} of {} games, won {wins}{known}",
-                e.sample
-            )
+            format!("{player} picked it in {picks} of {} games{won}", e.sample)
         }
         EvidenceKind::BannedByTeam => format!(
             "They banned it in {} of {} games",
@@ -683,6 +680,10 @@ mod tests {
         assert_eq!(
             evidence_line(&e(EvidenceKind::BannedByTeam, 14.0, 40), &c),
             "They banned it in 14 of 40 games"
+        );
+        assert_eq!(
+            evidence_line(&e(picked_by(0, 0), 2.0, 5), &c),
+            "Player B picked it in 2 of 5 games"
         );
     }
 

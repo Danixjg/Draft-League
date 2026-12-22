@@ -6,7 +6,7 @@
 //! workspace). Writes `<cache>/models/draft.bin` and `<cache>/metrics/draft.json`
 //! (default cache: the workspace's `.cache/`, which is git-ignored).
 
-use draft_engine::{train_and_report, OutputPaths};
+use draft_engine::{train_and_report, ByGame, OutputPaths};
 use grid_adapter::GridSource;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -58,6 +58,35 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         t.pick_baseline.rate(),
         t.pick_baseline_role.rate(),
     );
+    let line = |name: &str, g: &ByGame| {
+        for (when, g) in [("game 1", g.game1), ("games 2+", g.later)] {
+            println!(
+                "known opponent, {name}, {when}: {:.3} vs {:.3} without, {:.3} with a stranger ({} decisions)",
+                g.with.rate(),
+                g.without.rate(),
+                g.stranger.rate(),
+                g.with.total,
+            );
+        }
+    };
+    let o = &r.opponent;
+    line("our bans", &o.bans);
+    line("their picks", &o.picks);
+    line("their bans", &o.likely_bans);
+    println!(
+        "known opponent, weights: pools {} (tried {}), ban habits {} (tried {}); history for {:.3} of drafts",
+        o.pool.weight,
+        o.pool.candidate,
+        o.ban_habit.weight,
+        o.ban_habit.candidate,
+        o.history.rate(),
+    );
+    if o.locked_picks.rate() > 0.02 {
+        eprintln!(
+            "warning: {} of {} later-game picks were locked: some events don't use hard Fearless, so don't trust games 2+",
+            o.locked_picks.hits, o.locked_picks.total
+        );
+    }
     if r.role_coverage == 0.0 {
         eprintln!("warning: the data has no roles yet; role fit and role filters are off");
     }

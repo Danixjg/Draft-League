@@ -31,6 +31,12 @@ mod metrics;
 pub use metrics::{
     is_test_draft, is_validation_draft, is_validation_series, DraftMetrics, HitRate,
 };
+mod replay;
+
+pub use replay::{
+    replay_cases, tune_opponent, ByGame, Choice, Gain, OpponentReport, ReplayCase, MIN_GAIN,
+    OPPONENT_WEIGHTS,
+};
 mod store;
 
 pub use store::{

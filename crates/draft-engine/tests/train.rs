@@ -4,7 +4,7 @@
 mod synth;
 
 use champions::Champions;
-use core_model::{GameRecord, GameRef, MatchSource, Timeline};
+use core_model::{ActionKind, GameRecord, GameRef, MatchSource, Timeline};
 use draft_engine::{
     fit, is_test_draft, train_and_report, DraftModel, DraftReport, ModelError, OutputPaths,
     METRIC_K, MODEL_FORMAT,
@@ -111,4 +111,22 @@ fn source_errors_are_reported_and_nothing_is_written() {
         other => panic!("expected Source, got {other:?}"),
     }
     assert!(!out.model.exists() && !out.metrics.exists());
+}
+
+#[test]
+fn fit_measures_the_known_opponent_and_keeps_the_weights_it_earned() {
+    let games = dataset();
+    let (model, report) = fit(&games, &base());
+    let o = &report.opponent;
+    let picks = games
+        .iter()
+        .filter(|g| is_test_draft(g))
+        .flat_map(|g| &g.draft.actions)
+        .filter(|a| a.kind == ActionKind::Pick)
+        .count();
+    assert_eq!(o.picks.game1.with.total as usize, picks);
+    assert!(o.history.total > 0);
+    assert_eq!(model.weights.pool, o.pool.weight);
+    assert_eq!(model.weights.ban_habit, o.ban_habit.weight);
+    assert_eq!(report.weights, model.weights);
 }

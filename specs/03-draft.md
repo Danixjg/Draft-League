@@ -48,6 +48,7 @@ Train on **game 1 of each valid series** (Fearless-free), excluding the test spl
 - **Bans:** maximise the enemy's `v` (score from their side), minus a penalty if it's in our own players' pools.
 - **Picks:** our `v`, filtered to `role` and the player's `pool` if given.
 - **Pick order:** for each open slot in pick sequence, estimate `p_taken(c)` = probability the enemy picks/bans c before our next turn (use the enemy's `v` rank). Greedy/beam search (width 8) over assignments maximising Σ v − risk. Rules: lock contested champions first; delay flex champions to hide intent; in `RankedSolo`, allow a teammate in an earlier slot to lock a champion for a later teammate and record a `trade` (only if both slots' players have it in their pool or pool is `None`).
+- **Known opponent** (specs/10-opponent-draft.md): `suggest_bans_against`, `suggest_picks_against` and `plan_pick_order_against` add the team's habits as evidence, and to `v` through the weights `pool` and `ban_habit`, which `train` sets only when a replay of past drafts shows a gain.
 - Start with a = 1, b = 0.5, c = 0.3, d = 1. Fit weights by grid search on train only.
 
 ## Metrics (CI, `#[ignore]`, on held-out series, game 1 only)

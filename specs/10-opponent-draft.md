@@ -98,10 +98,12 @@ Run by `--bin train`, reported in `metrics/draft.json` and in Settings → Model
    both teams picked earlier in the series.
 2. **Only the past:** each team's profile uses games from series that come earlier in the
    source's order (GRID's index is ordered by scheduled start). Games of the same series
-   are left out, because the app won't have them either. Earlier held-out series may be
-   used as history: nothing is fitted on them.
-3. **Measure** top-5 hits with and without the profile, for game 1 and games 2–5
-   separately:
+   are left out, because the app won't have them either. Earlier test series
+   may be history for later test series, but never while a weight is being chosen.
+3. **Measure** top-5 hits without the profile, with it, and with a **stranger's** profile
+   (the latest earlier team that isn't playing), for game 1 and games 2–5 separately. Any
+   team's history says what is popular, so only a gain over the stranger shows that
+   knowing *this* opponent helps:
 
    | Decision | Profile used | Weight |
    |---|---|---|
@@ -111,9 +113,10 @@ Run by `--bin train`, reported in `metrics/draft.json` and in Settings → Model
 
 4. **Choose** each weight from {0, 0.5, 1, 2, 4} on the validation series, with the other
    weights already fixed. For `pool`, count ban and pick hits together. A weight above 0
-   must gain at least 1 percentage point there; otherwise it is 0.
-5. **Confirm** on the held-out test series. If a weight doesn't gain there too, it is set
-   to 0. The report keeps both results either way.
+   must beat both "without" and the stranger by at least 1 percentage point; otherwise it
+   is 0.
+5. **Confirm** on the held-out test series with the same rule. If a weight fails there, it
+   is set to 0. The report keeps all results either way.
 
 Also reported: the share of drafts where the team had history, and how many real picks
 were of a champion we had locked. That number should be near 0; if it isn't, some events
@@ -146,7 +149,7 @@ ranking" or "… no gain, shown as evidence only". Existing game-1 metrics stay 
   it doesn't. Three games of history move a champion less than thirty at the same rate.
   The opponent on Red gives the mirror of the opponent on Blue.
 - **The decision:** on invented games where teams have strong habits, `pool` ends above 0;
-  where habits are random, it ends at 0. A game never sees itself, its series or later
+  where habits are random, or mislead in the test series, it ends at 0. A game never sees itself, its series or later
   games. Games 2–5 lock both teams' earlier picks.
 - **App:** availability reasons; "left" counts; the opponent survives reset, next game,
   end series and restart; an old `draft.json` loads.
