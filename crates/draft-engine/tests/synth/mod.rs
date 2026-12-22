@@ -281,3 +281,83 @@ pub fn meta() -> Vec<Spec> {
         spec("Poppy", Top, 8, 0),
     ]
 }
+
+/// A game between two named teams with exactly these picks (in role order Top,
+/// Jungle, Mid, Bot, Support) and bans. Players are `"{team}-{role}"`.
+pub fn exact_game(
+    series: &str,
+    game_number: u8,
+    teams: [&str; 2],
+    picks: [[&str; 5]; 2],
+    bans: [[&str; 5]; 2],
+    winner: Option<Side>,
+) -> GameRecord {
+    let mut taken = [[0usize; 2]; 2];
+    let actions = ORDER
+        .iter()
+        .zip(0u8..)
+        .map(|(&(side, kind), seq)| {
+            let t = side_index(side);
+            let (list, k) = match kind {
+                ActionKind::Pick => (picks[t], 0),
+                ActionKind::Ban => (bans[t], 1),
+            };
+            let champ = list[taken[t][k]];
+            taken[t][k] += 1;
+            DraftAction {
+                seq,
+                side,
+                kind,
+                champion: c(champ),
+                team: Some(TeamId(teams[t].into())),
+            }
+        })
+        .collect();
+    let participants = [Side::Blue, Side::Red]
+        .into_iter()
+        .flat_map(|side| {
+            let t = side_index(side);
+            ROLES
+                .into_iter()
+                .zip(picks[t])
+                .map(move |(role, champ)| Participant {
+                    player: PlayerId(format!("{}-{role:?}", teams[t])),
+                    name: format!("{} {role:?}", teams[t]),
+                    team: TeamId(teams[t].into()),
+                    side,
+                    champion: c(champ),
+                    role: Some(role),
+                })
+        })
+        .collect();
+    GameRecord {
+        game: GameRef {
+            series_id: SeriesId(series.into()),
+            game_id: GameId(format!("{series}-g{game_number}")),
+            game_number,
+            session: 1,
+            valid: true,
+        },
+        patch: Some("99.1".into()),
+        teams: [
+            (
+                TeamId(teams[0].into()),
+                format!("Team {}", teams[0]),
+                Side::Blue,
+            ),
+            (
+                TeamId(teams[1].into()),
+                format!("Team {}", teams[1]),
+                Side::Red,
+            ),
+        ],
+        draft: Draft {
+            format: DraftFormat::Tournament,
+            actions,
+        },
+        participants,
+        winner,
+        final_items: Vec::new(),
+        duration_s: Some(1800),
+    }
+}

@@ -17,6 +17,9 @@ pub use model::{
     is_training_draft, ChampStats, DraftModel, Evidence, EvidenceKind, Suggestion, Weights,
     MIN_RESPONSE_SAMPLE, ROLES,
 };
+mod opponent;
+
+pub use opponent::{OpponentProfile, PlayerPool, PoolEntry, POOL_GAMES};
 mod plan;
 
 pub use plan::{PickPlan, PlannedPick};
