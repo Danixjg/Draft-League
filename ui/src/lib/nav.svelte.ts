@@ -1,6 +1,6 @@
 // Which screen is showing. A tiny router: the desktop app has one window; the URL
 // hash (#library or #/library) picks the screen (handy for dev and the smoke test).
-export type ScreenId = 'draft' | 'builds' | 'scout' | 'review' | 'lessons' | 'puzzles' | 'library' | 'settings' | 'video-lab'
+export type ScreenId = 'draft' | 'builds' | 'scout' | 'review' | 'puzzles' | 'library' | 'settings' | 'video-lab'
 
 type Screen = { id: ScreenId; label: string }
 
@@ -9,14 +9,19 @@ export const SCREENS: Screen[] = [
   { id: 'builds', label: 'Builds' },
   { id: 'scout', label: 'Scout' },
   { id: 'review', label: 'Review' },
-  { id: 'lessons', label: 'Lessons' },
-  { id: 'puzzles', label: 'Puzzles' },
   { id: 'library', label: 'Champions' },
   { id: 'settings', label: 'Settings' },
 ]
 
-/** Development builds only: the Video agent's lab (its end-to-end test opens #/video-lab). */
-const DEV_SCREENS: Screen[] = [{ id: 'video-lab', label: 'Video lab' }]
+/**
+ * Development builds only: Puzzles until it plays real games instead of one example
+ * (specs/09-opponent-puzzles.md), and the Video agent's lab (its end-to-end test
+ * opens #/video-lab).
+ */
+const DEV_SCREENS: Screen[] = [
+  { id: 'puzzles', label: 'Puzzles' },
+  { id: 'video-lab', label: 'Video lab' },
+]
 
 /** The tabs to show: dev-only screens are listed only when `dev` is true. */
 export function visibleScreens(dev: boolean): Screen[] {

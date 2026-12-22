@@ -61,7 +61,8 @@ them.
    engine's `Puzzle`, or null for a puzzle with a missing number.
 2. Done: command `scout_puzzles(team, games)` reads the team's newest `games` games
    (at most 20, one timeline at a time, like Review) and returns their puzzles.
-3. To do: Puzzles screen gets a team picker (the Scout screen's list) next to the
+3. To do (the tab shows in development builds only until this lands; move it back to
+   `SCREENS` in `ui/src/lib/nav.svelte.ts`): Puzzles screen gets a team picker (the Scout screen's list) next to the
    hand-made set, and Scout gets a "Practise against {team}" button.
 4. To do: an `#[ignore]` data test that real GRID games give at least one puzzle
    for most teams. Tune `MIN_MOVE` and `TARGET_RADIUS` against it.
