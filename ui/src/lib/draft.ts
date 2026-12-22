@@ -1,5 +1,5 @@
 // Pure helpers for the Draft screen.
-import type { LcuStatus, LibraryChampion, LockedView, SeriesView, SideView } from './bindings'
+import type { DraftView, LcuStatus, LibraryChampion, LockedView, PoolChampionView, SeriesView, SideView } from './bindings'
 import { normalise } from './libraryFilter'
 
 /** "K'Sante, wukong" → champion ids; names that don't resolve are reported. */
@@ -59,4 +59,20 @@ export function lockedByGame(locked: LockedView[]): LockedGame[] {
 export function liveBanner(status: LcuStatus, hasView: boolean): { tone: 'ok' | 'muted' | 'error'; text: string } {
   if (hasView) return { tone: 'ok', text: 'Live from the League client (read-only).' }
   return { tone: status.state === 'Error' ? 'error' : 'muted', text: status.message }
+}
+
+/** "9 (6W)": picks, then wins, of how many known results when some are missing. */
+export function pickRecord(c: PoolChampionView): string {
+  if (!c.known_results) return `${c.picks}`
+  return `${c.picks} (${c.wins}W${c.known_results === c.picks ? '' : ` of ${c.known_results}`})`
+}
+
+/** The heading over the suggestions: advice for us, a forecast for a known opponent. */
+export function suggestionTitle(view: DraftView): string {
+  if (!view.suggestions_for) return 'Draft complete'
+  const what = view.turn?.kind === 'Ban' ? 'bans' : 'picks'
+  const role = view.suggestion_role ? ` · ${view.suggestion_role}` : ''
+  const known = view.opponent && !view.opponent.note
+  if (known && view.suggestions_for !== view.our_side) return `Likely ${what} for ${view.opponent?.team.name}${role}`
+  return `Suggested ${what} for ${view.suggestions_for}${role}`
 }

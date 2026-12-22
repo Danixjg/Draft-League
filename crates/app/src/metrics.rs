@@ -68,6 +68,52 @@ pub fn draft_lines(m: &Value) -> Vec<String> {
             pct(base)
         ));
     }
+    out.extend(opponent_lines(m));
+    out
+}
+
+/// Draft: what knowing the opponent adds (specs/10-opponent-draft.md).
+pub fn opponent_lines(m: &Value) -> Vec<String> {
+    let Some(o) = m.get("opponent") else {
+        return vec![];
+    };
+    // "41.0% in game 1 (30.0% without, 33.0% with another team's history)"
+    let phase = |decision: &str, key: &str, when: &str| {
+        let g = o.get(decision)?.get(key)?;
+        Some(format!(
+            "{} in {when} ({} without, {} with another team's history)",
+            pct(hit_rate(g, "with")?),
+            pct(hit_rate(g, "without")?),
+            pct(hit_rate(g, "stranger")?),
+        ))
+    };
+    let mut out: Vec<String> = [
+        ("bans", "our bans"),
+        ("picks", "their picks"),
+        ("likely_bans", "their bans"),
+    ]
+    .iter()
+    .filter_map(|(key, name)| {
+        let phases: Vec<String> = [("game1", "game 1"), ("later", "later games")]
+            .iter()
+            .filter_map(|(k, when)| phase(key, k, when))
+            .collect();
+        (!phases.is_empty()).then(|| format!("Known opponent, {name}: {}", phases.join(", ")))
+    })
+    .collect();
+    let used = |key: &str| {
+        let weight = o.get(key)?.get("weight")?.as_f64()?;
+        Some(if weight > 0.0 {
+            "move the ranking"
+        } else {
+            "show as evidence only (no reliable gain)"
+        })
+    };
+    if let (Some(pools), Some(bans)) = (used("pool"), used("ban_habit")) {
+        out.push(format!(
+            "Their champion pools {pools}; their ban habits {bans}"
+        ));
+    }
     out
 }
 
@@ -180,6 +226,39 @@ mod tests {
                 "Picks: the real pick is in the top 5 60.0% of the time (popularity 20.0%, by role 40.0%), 100 test games",
                 "Bans: in the top 5 30.0% of the time (popularity 25.0%)",
             ]
+        );
+    }
+
+    #[test]
+    fn a_known_opponent_is_compared_with_none_and_with_a_stranger() {
+        let hits = |h: u32| json!({ "hits": h, "total": 100 });
+        let gain = json!({ "without": hits(30), "with": hits(41), "stranger": hits(33) });
+        let none = json!({ "hits": 0, "total": 0 });
+        let empty = json!({ "without": none, "with": none, "stranger": none });
+        let m = json!({ "test": {}, "opponent": {
+            "pool": { "weight": 2.0 },
+            "ban_habit": { "weight": 0.0 },
+            "bans": { "game1": gain, "later": gain },
+            "picks": { "game1": gain, "later": empty },
+            "likely_bans": { "game1": gain, "later": empty },
+        }});
+        assert_eq!(
+            opponent_lines(&m),
+            vec![
+                "Known opponent, our bans: 41.0% in game 1 (30.0% without, 33.0% with another team's history), 41.0% in later games (30.0% without, 33.0% with another team's history)",
+                "Known opponent, their picks: 41.0% in game 1 (30.0% without, 33.0% with another team's history)",
+                "Known opponent, their bans: 41.0% in game 1 (30.0% without, 33.0% with another team's history)",
+                "Their champion pools move the ranking; their ban habits show as evidence only (no reliable gain)",
+            ]
+        );
+        assert_eq!(
+            draft_lines(&m),
+            opponent_lines(&m),
+            "shown with the draft model"
+        );
+        assert!(
+            opponent_lines(&json!({ "test": {} })).is_empty(),
+            "older metrics files"
         );
     }
 

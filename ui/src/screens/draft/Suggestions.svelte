@@ -2,18 +2,14 @@
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
   import type { DraftView } from '../../lib/bindings'
+  import { suggestionTitle } from '../../lib/draft'
 
   let { view, onpick }: { view: DraftView; onpick?: (id: string) => void } = $props()
-  const what = $derived(view.turn?.kind === 'Ban' ? 'bans' : 'picks')
 </script>
 
 <div class="panel suggestions">
   <h2>
-    {#if view.suggestions_for}
-      Suggested {what} for {view.suggestions_for}{#if view.suggestion_role}&nbsp;· {view.suggestion_role}{/if}
-    {:else}
-      Draft complete
-    {/if}
+    {suggestionTitle(view)}
     {#if view.stub}<span class="stub-badge" title="No trained draft model loaded: suggestions carry no statistics. See Settings for how to build it.">no model</span>{/if}
   </h2>
   <ol>

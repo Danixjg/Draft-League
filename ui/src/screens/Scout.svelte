@@ -3,7 +3,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import Icon from '../lib/Icon.svelte'
-  import { commands, events, type ChampionCount, type ScoutIndex, type ScoutView } from '../lib/bindings'
+  import { commands, events, type ChampionCount, type ScoutIndex, type ScoutView, type TeamOption } from '../lib/bindings'
   import { nav } from '../lib/nav.svelte'
   import { scoutFilter, statusText, winRate } from '../lib/scout'
 
@@ -27,6 +27,13 @@
   loadIndex()
   const unlisten = events.gamesReady.listen(loadIndex)
   onDestroy(() => void unlisten.then((f) => f()))
+
+  function prepare({ id, name }: TeamOption) {
+    commands
+      .draftSetOpponent({ id, name })
+      .then(() => nav.go('draft'))
+      .catch((e) => (error = String(e)))
+  }
 
   $effect(() => {
     if (!team || index?.status.state !== 'Ready') return
@@ -91,6 +98,7 @@
   {#if view}
     <p class="summary">
       <strong>{view.team.name}</strong> · {view.games} games · {view.wins} wins ({winRate(view.wins, view.known_results, view.games)}) · blue side in {view.blue_games}
+      <button class="action" onclick={() => view && prepare(view.team)}>Prepare against {view.team.name}</button>
     </p>
     <div class="columns">
       {@render column('Most picked', view.most_picked, true)}

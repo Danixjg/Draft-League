@@ -1,8 +1,14 @@
 //! Draft sandbox: click to add picks/bans, undo, reset, switch format, set each
 //! player's role and pool. Plain data around `DraftState`; no engine state.
 
-use crate::draft_view::{default_players, name_of, LockedView, SeriesView};
-use crate::engines::draft::{DraftState, Fearless, Series};
+use crate::draft_view::{
+    default_players, draft_view, name_of, Advice, DraftSource, DraftView, LockedView, SeriesView,
+};
+use crate::engines::draft::{DraftState, Fearless, Opponent, Series};
+use crate::games::GamesStatus;
+use crate::models::Models;
+use crate::opponent_view::{find_team, opponent_view, TeamRef};
+use crate::scout::ScoutGame;
 use crate::vm::{DraftFormat, Role, Side};
 use champions::Champions;
 use core_model::ChampionId;
@@ -12,6 +18,8 @@ pub struct Sandbox {
     pub state: DraftState,
     /// The best-of series the current draft belongs to, if one was started.
     pub series: Option<Series>,
+    /// The team we're preparing for. Kept until another one is chosen.
+    pub opponent: Option<TeamRef>,
 }
 
 impl Default for Sandbox {
@@ -25,7 +33,40 @@ impl Sandbox {
         Self {
             state: DraftState::new(format, our_side).with_players(default_players()),
             series: None,
+            opponent: None,
         }
+    }
+
+    /// The Draft screen: this draft with suggestions, series and opponent.
+    pub fn view(
+        &self,
+        models: &Models,
+        games: &[ScoutGame],
+        status: &GamesStatus,
+        champions: &Champions,
+        role: Option<Role>,
+    ) -> DraftView {
+        let known = self
+            .opponent
+            .as_ref()
+            .filter(|_| self.state.format == DraftFormat::Tournament)
+            .and_then(|t| find_team(games, &t.id));
+        let advice = Advice {
+            model: &models.draft,
+            stub: !models.draft_trained,
+            opponent: known.as_ref().map(|k| Opponent {
+                side: self.state.our_side.opponent(),
+                profile: &k.profile,
+            }),
+        };
+        let mut view = draft_view(&self.state, advice, champions, DraftSource::Sandbox, role);
+        view.series = self.series_view(champions);
+        view.opponent = self.opponent.as_ref().map(|t| {
+            let series = self.series.as_ref();
+            opponent_view(t, known.as_ref(), status, &self.state, series, champions)
+        });
+        view.can_undo = self.can_undo();
+        view
     }
 
     /// Replace the draft with `next`, keeping our players' roles and pools.
@@ -399,6 +440,117 @@ pub(crate) mod tests {
         assert_eq!(s.state.our_side, core_model::Side::Blue);
         assert!(s.state.locked.is_empty());
         assert_eq!(s.series.as_ref().unwrap().game_number(), 1);
+    }
+
+    fn team(id: &str) -> TeamRef {
+        TeamRef {
+            id: id.into(),
+            name: format!("Team {id}"),
+        }
+    }
+
+    #[test]
+    fn the_opponent_stays_until_another_is_chosen() {
+        let c = champs();
+        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
+        s.opponent = Some(team("RED"));
+        s.start_series(3, Fearless::Hard).unwrap();
+        finish_draft(&mut s, &c);
+        s.next_game(Some(true), Side::Red).unwrap();
+        s.reset(DraftFormat::Tournament, Side::Blue);
+        s.undo();
+        s.end_series();
+        assert_eq!(s.opponent, Some(team("RED")));
+    }
+
+    fn models(c: &Champions) -> Models {
+        crate::models::load_models(&crate::test_support::temp_dir("sandbox-models"), c)
+    }
+
+    fn ready() -> GamesStatus {
+        status(crate::games::GamesState::Ready)
+    }
+
+    fn status(state: crate::games::GamesState) -> GamesStatus {
+        GamesStatus {
+            state,
+            games: 0,
+            message: None,
+        }
+    }
+
+    /// Two games in which RED's bot laner picks Jinx.
+    fn games() -> Vec<ScoutGame> {
+        [(1, "2026-01-10"), (2, "2026-01-17")]
+            .map(|(n, date)| {
+                let mut g = crate::scout::tests::game(n, "LCS", date, "BLUE", "RED", Side::Red);
+                g.record.participants[1].role = Some(Role::Bot);
+                g.record.participants[1].name = "Ada".into();
+                g
+            })
+            .into()
+    }
+
+    #[test]
+    fn the_view_shows_the_opponent_and_their_habits_on_suggestions() {
+        let c = champs();
+        let (m, games) = (models(&c), games());
+        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
+        assert_eq!(s.view(&m, &games, &ready(), &c, None).opponent, None);
+        s.opponent = Some(team("RED"));
+        let v = s.view(&m, &games, &ready(), &c, None);
+        let o = v.opponent.unwrap();
+        assert_eq!((o.games, o.latest.as_deref()), (2, Some("2026-01-17")));
+        assert_eq!((o.players[0].name.as_str(), o.players[0].left), ("Ada", 1));
+
+        // Their turn (red bans second): the ban RED makes in every game leads its evidence.
+        s.apply(&c, "Zyra", None).unwrap();
+        let mut trained = models(&c);
+        trained.draft.weights.ban_habit = 1.0;
+        let v = s.view(&trained, &games, &ready(), &c, None);
+        assert_eq!(v.suggestions_for, Some(Side::Red));
+        assert_eq!(v.suggestions[0].champion, "Ahri");
+        assert_eq!(
+            v.suggestions[0].evidence[0],
+            "They banned it in 2 of 2 games"
+        );
+    }
+
+    #[test]
+    fn an_opponent_changes_nothing_in_ranked_solo() {
+        let c = champs();
+        let (mut m, games) = (models(&c), games());
+        m.draft.weights.pool = 4.0;
+        let mut s = Sandbox::new(DraftFormat::RankedSolo, Side::Blue);
+        let before = s.view(&m, &games, &ready(), &c, None);
+        s.opponent = Some(team("RED"));
+        let after = s.view(&m, &games, &ready(), &c, None);
+        assert_eq!(after.suggestions, before.suggestions);
+        let o = after.opponent.unwrap();
+        assert!(o.players.is_empty());
+        assert_eq!(
+            o.note.as_deref(),
+            Some("Opponents are used in the Tournament format.")
+        );
+    }
+
+    #[test]
+    fn the_view_says_why_an_opponent_has_no_players() {
+        use crate::games::GamesState::{Failed, Loading, NoData, Ready};
+        let c = champs();
+        let m = models(&c);
+        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
+        s.opponent = Some(team("RED"));
+        for (state, note) in [
+            (NoData, "Opponents need the match data (see Settings)."),
+            (Loading, "Match data is still loading…"),
+            (Failed, "The match data could not be read (see Settings)."),
+            (Ready, "No games for this team."),
+        ] {
+            let o = s.view(&m, &[], &status(state), &c, None).opponent.unwrap();
+            assert_eq!(o.team, team("RED"), "the name stays");
+            assert_eq!(o.note.as_deref(), Some(note));
+        }
     }
 
     #[test]

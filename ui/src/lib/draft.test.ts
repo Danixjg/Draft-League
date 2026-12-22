@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { LibraryChampion, SeriesView, SideView } from './bindings'
-import { liveBanner, lockedByGame, parsePool, poolText, seriesLabel, takenChampions } from './draft'
+import type { DraftView, LibraryChampion, PoolChampionView, SeriesView, SideView } from './bindings'
+import { liveBanner, lockedByGame, parsePool, pickRecord, poolText, seriesLabel, suggestionTitle, takenChampions } from './draft'
 
 const champs: LibraryChampion[] = [
   { id: 'Ahri', name: 'Ahri', tags: [], roles: [] },
@@ -26,6 +26,40 @@ describe('poolText', () => {
   it('shows names for ids, or an empty string for an open pool', () => {
     expect(poolText(['KSante', 'MonkeyKing'], champs)).toBe("K'Sante, Wukong")
     expect(poolText(null, champs)).toBe('')
+  })
+})
+
+describe('pickRecord', () => {
+  const pick = (picks: number, wins: number, known_results: number): PoolChampionView => ({
+    champion: 'Ahri', name: 'Ahri', picks, wins, known_results, unavailable: null,
+  })
+  it('shows wins next to the picks, and how many results are known when some are missing', () => {
+    expect(pickRecord(pick(9, 6, 9))).toBe('9 (6W)')
+    expect(pickRecord(pick(9, 6, 8))).toBe('9 (6W of 8)')
+    expect(pickRecord(pick(2, 0, 0))).toBe('2')
+  })
+})
+
+describe('suggestionTitle', () => {
+  const view = (over: Partial<DraftView>): DraftView =>
+    ({
+      our_side: 'Blue', suggestions_for: 'Red', suggestion_role: null, opponent: null,
+      turn: { seq: 1, side: 'Red', kind: 'Ban', ours: false, text: '' }, ...over,
+    }) as DraftView
+  const opponent = { team: { id: 't', name: 'Team X' }, games: 4, latest: null, players: [], note: null }
+  it('suggests for a side, with the role the picks are for', () => {
+    expect(suggestionTitle(view({}))).toBe('Suggested bans for Red')
+    const turn = { seq: 6, side: 'Blue', kind: 'Pick', ours: true, text: '' } as const
+    expect(suggestionTitle(view({ turn, suggestions_for: 'Blue', suggestion_role: 'Top', opponent }))).toBe('Suggested picks for Blue · Top')
+  })
+  it("says what a known opponent is likely to do on their turn", () => {
+    expect(suggestionTitle(view({ opponent }))).toBe('Likely bans for Team X')
+  })
+  it('keeps the plain title when the opponent has no data', () => {
+    expect(suggestionTitle(view({ opponent: { ...opponent, note: 'No games for this team.' } }))).toBe('Suggested bans for Red')
+  })
+  it('says when the draft is over', () => {
+    expect(suggestionTitle(view({ turn: null, suggestions_for: null }))).toBe('Draft complete')
   })
 })
 

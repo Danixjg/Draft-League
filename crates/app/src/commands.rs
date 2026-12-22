@@ -1,7 +1,7 @@
 //! Thin `#[tauri::command]` wrappers: read the state, call a pure function, return
 //! a serde type. No logic lives here. Errors are plain strings for the UI.
 
-use crate::draft_view::{draft_view, Advice, DraftSource, DraftView};
+use crate::draft_view::DraftView;
 use crate::vm::{DraftFormat, Role, Side};
 use crate::{ddragon, icons, AppInfo, AppState};
 use core_model::ChampionId;
@@ -65,22 +65,8 @@ pub fn library(state: State<'_, AppState>) -> Result<crate::library::Library, St
 fn sandbox_view(state: &AppState, role: Option<Role>) -> Result<DraftView, String> {
     let champions = state.champions()?;
     let models = state.models()?;
-    state.with_sandbox(|s| {
-        let mut view = draft_view(
-            &s.state,
-            Advice {
-                model: &models.draft,
-                stub: !models.draft_trained,
-                opponent: None,
-            },
-            &champions,
-            DraftSource::Sandbox,
-            role,
-        );
-        view.series = s.series_view(&champions);
-        view.can_undo = s.can_undo();
-        view
-    })
+    let (games, status) = (state.games().games(), state.games().status());
+    state.with_sandbox(|s| s.view(&models, &games, &status, &champions, role))
 }
 
 /// The sandbox draft with suggestions for the side to move. `role` filters pick
@@ -160,6 +146,17 @@ pub fn draft_series_next(
     our_side: Side,
 ) -> Result<DraftView, String> {
     state.edit_sandbox(|s| s.next_game(we_won, our_side))??;
+    sandbox_view(&state, None)
+}
+
+/// Choose the team this draft prepares for (`null`: none).
+#[tauri::command]
+#[specta::specta]
+pub fn draft_set_opponent(
+    state: State<'_, AppState>,
+    team: Option<crate::opponent_view::TeamRef>,
+) -> Result<DraftView, String> {
+    state.edit_sandbox(|s| s.opponent = team)?;
     sandbox_view(&state, None)
 }
 

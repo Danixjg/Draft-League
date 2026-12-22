@@ -1,6 +1,7 @@
 //! The sandbox draft on disk, so a series being prepared survives closing the app.
 
 use crate::engines::draft::{is_skipped_ban, DraftState, PlayerSlot, Series};
+use crate::opponent_view::TeamRef;
 use crate::sandbox::Sandbox;
 use champions::Champions;
 use core_model::{DraftAction, DraftFormat, Side};
@@ -19,6 +20,8 @@ struct SavedDraft {
     actions: Vec<DraftAction>,
     players: Vec<PlayerSlot>,
     series: Option<Series>,
+    #[serde(default)]
+    opponent: Option<TeamRef>,
 }
 
 impl SavedDraft {
@@ -29,6 +32,7 @@ impl SavedDraft {
             actions: s.state.actions.clone(),
             players: s.state.our_players.clone(),
             series: s.series.clone(),
+            opponent: s.opponent.clone(),
         }
     }
 
@@ -53,6 +57,7 @@ impl SavedDraft {
         Ok(Sandbox {
             state: state.with_players(players),
             series: self.series,
+            opponent: self.opponent,
         })
     }
 }
@@ -165,6 +170,23 @@ mod tests {
         let back = round_trip("saved-draft-series", &s).unwrap();
         assert_eq!(back.state.locked.len(), 10);
         assert_eq!(back, s);
+    }
+
+    #[test]
+    fn the_opponent_comes_back_and_older_files_have_none() {
+        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
+        s.opponent = Some(crate::opponent_view::TeamRef {
+            id: "T1".into(),
+            name: "Team One".into(),
+        });
+        assert_eq!(round_trip("saved-draft-opponent", &s), Some(s));
+        // As written before opponents existed.
+        let path = temp_dir("saved-draft-old").join(DRAFT_FILE);
+        let old =
+            r#"{"format":"Tournament","our_side":"Red","actions":[],"players":[],"series":null}"#;
+        std::fs::write(&path, old).unwrap();
+        let back = load(&path, &champs()).unwrap().unwrap();
+        assert_eq!((back.opponent, back.state.our_side), (None, Side::Red));
     }
 
     #[test]

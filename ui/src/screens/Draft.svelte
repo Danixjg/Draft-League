@@ -3,12 +3,14 @@
      a best-of series with Fearless locks. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { commands, events, type DraftFormat, type FearlessMode, type DraftView, type LcuStatus, type Library, type Role, type Side } from '../lib/bindings'
+  import { commands, events, type DraftFormat, type FearlessMode, type DraftView, type LcuStatus, type Library, type Role, type ScoutIndex, type Side, type TeamRef } from '../lib/bindings'
   import { liveBanner, takenChampions } from '../lib/draft'
   import { loadLibrary } from '../lib/libraryStore'
+  import { statusText } from '../lib/scout'
   import ChampionGrid from './draft/ChampionGrid.svelte'
   import BuildSoFar from './draft/BuildSoFar.svelte'
   import PickOrder from './draft/PickOrder.svelte'
+  import OpponentBar from './draft/OpponentBar.svelte'
   import SeriesBar from './draft/SeriesBar.svelte'
   import Players from './draft/Players.svelte'
   import Suggestions from './draft/Suggestions.svelte'
@@ -48,6 +50,21 @@
   refreshLive()
   const unlisten = events.liveDraftChanged.listen(() => refreshLive())
   onDestroy(() => void unlisten.then((f) => f()))
+
+  // The teams to prepare against, and their habits, arrive with the match data.
+  let scout = $state<ScoutIndex | null>(null)
+  function loadTeams() {
+    commands
+      .scoutIndex()
+      .then((i) => (scout = i))
+      .catch((e) => (error = String(e)))
+  }
+  loadTeams()
+  const unlistenGames = events.gamesReady.listen(() => {
+    loadTeams()
+    run(commands.draftSuggest(null))
+  })
+  onDestroy(() => void unlistenGames.then((f) => f()))
   const banner = $derived(liveBanner(lcu, liveView !== null))
   loadLibrary().then((l) => (lib = l))
 
@@ -67,6 +84,9 @@
   }
   function nextGame(weWon: boolean | null) {
     if (view) run(commands.draftSeriesNext(weWon, view.our_side))
+  }
+  function setOpponent(team: TeamRef | null) {
+    run(commands.draftSetOpponent(team))
   }
   function endSeries() {
     run(commands.draftSeriesEnd())
@@ -112,6 +132,7 @@
 
   {#if view && sandbox}
     <SeriesBar series={view.series} onstart={startSeries} onnext={nextGame} onend={endSeries} />
+    <OpponentBar opponent={view.opponent} teams={scout?.teams ?? []} status={scout ? statusText(scout.status) : ''} onchoose={setOpponent} />
   {/if}
 
   {#if shown}

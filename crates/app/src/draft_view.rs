@@ -6,6 +6,7 @@ use crate::engines::draft::{
     is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Fearless, Opponent, PickPlan,
     PlayerSlot, Turn,
 };
+use crate::opponent_view::OpponentView;
 use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
 use core_model::{ChampionId, DraftAction};
@@ -106,6 +107,8 @@ pub struct DraftView {
     pub stub: bool,
     /// The sandbox series this draft belongs to (`None` outside a series and in Live mode).
     pub series: Option<SeriesView>,
+    /// The team this sandbox draft prepares for.
+    pub opponent: Option<OpponentView>,
 }
 
 /// Fearless rule of a sandbox series (`draft_engine::Fearless`, for the UI).
@@ -496,6 +499,7 @@ pub fn draft_view_at(
         complete: progress.complete,
         stub,
         series: None,
+        opponent: None,
     }
 }
 

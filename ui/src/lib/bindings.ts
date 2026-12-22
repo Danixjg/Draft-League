@@ -42,6 +42,8 @@ export const commands = {
 	draftSeriesNext: (weWon: boolean | null, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_next", { weWon, ourSide }, options),
 	/**  Leave the series; the current draft stays, without locks. */
 	draftSeriesEnd: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_end", undefined, options),
+	/**  Choose the team this draft prepares for (`null`: none). */
+	draftSetOpponent: (team: TeamRef | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_opponent", { team }, options),
 	/**  League client connection status (Live mode). */
 	lcuStatus: (options?: InvokeOptions) => __TAURI_INVOKE<LcuStatus>("lcu_status", undefined, options),
 	/**
@@ -285,6 +287,8 @@ export type DraftView = {
 	stub: boolean,
 	/**  The sandbox series this draft belongs to (`None` outside a series and in Live mode). */
 	series: SeriesView | null,
+	/**  The team this sandbox draft prepares for. */
+	opponent: OpponentView | null,
 };
 
 export type EventChoice = {
@@ -621,6 +625,28 @@ export type ObjectiveTimers = {
 	herald_or_grubs_spawn_t: number | null,
 };
 
+export type OpponentPlayerView = {
+	name: string,
+	role: Role | null,
+	/**  Games the pool is counted from. */
+	games: number,
+	/**  Their most-played champions, at most [`SHOWN`]. */
+	champions: PoolChampionView[],
+	/**  Champions of the whole pool still available, out of `total`. */
+	left: number,
+	total: number,
+};
+
+export type OpponentView = {
+	team: TeamRef,
+	/**  The team's games in the match data, and the date of the latest. */
+	games: number,
+	latest: string | null,
+	players: OpponentPlayerView[],
+	/**  Why there are no players. */
+	note: string | null,
+};
+
 /**  Pixel geometry for one target. */
 export type OverlayLayout = {
 	target: Rect,
@@ -721,6 +747,16 @@ export type PlayerView = {
 export type Point = {
 	x: number | null,
 	y: number | null,
+};
+
+export type PoolChampionView = {
+	champion: string,
+	name: string,
+	picks: number,
+	wins: number,
+	known_results: number,
+	/**  Why they can't pick it any more: "Banned", "Picked", "Locked, game 1". */
+	unavailable: string | null,
 };
 
 export type Portrait = {
@@ -1134,6 +1170,12 @@ export type TeamOption = {
 	id: string,
 	name: string,
 	games: number,
+};
+
+/**  The chosen team. The name is kept so it still shows without the match data. */
+export type TeamRef = {
+	id: string,
+	name: string,
 };
 
 export type TimedItem = {

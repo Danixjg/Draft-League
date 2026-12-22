@@ -17,6 +17,7 @@ pub mod live;
 pub mod metrics;
 pub mod models;
 pub mod opponent_puzzles;
+pub mod opponent_view;
 pub mod paths;
 pub mod positions;
 pub mod puzzles;
@@ -79,6 +80,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::draft_series_start,
             commands::draft_series_next,
             commands::draft_series_end,
+            commands::draft_set_opponent,
             commands::lcu_status,
             commands::draft_live,
             // Video agent (crates/video, crates/lesson, specs/07-video.md).
