@@ -12,6 +12,8 @@ Build the shell against fixtures and stub engines first, then swap in real crate
 - Development: open the workspace root in **RustRover**; add run configurations for `cargo tauri dev` and `npm --prefix ui run dev`. Everything must build with `cargo tauri build` from a clean clone.
 - Startup: load `Champions`, `DraftModel` and `Predictor` from `.cache/`. If the models are missing, show how to build them (`cargo run -p ... --bin train`), don't crash. If the sprite sheets for the current patch aren't cached, download them in the background (14 files, about 5 MB) and show initials until they arrive.
 
+- Match data: the first start reads every feed on several threads (records first, then timelines). The result is kept in `.cache/games/scout.bin` and used on later starts, until a match file or the app itself changes (`crates/app/src/games_cache.rs`).
+
 ## Screens
 1. **Draft:**
    - Two columns (blue/red), 5 bans + 5 picks each, the current turn highlighted.

@@ -34,6 +34,8 @@ serde_json.workspace = true
 tauri = { version = "2.13", features = ["protocol-asset"] }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
 thiserror.workspace = true
+# The loaded games in the cache folder, same encoding as the model files.
+bincode = { version = "2", default-features = false, features = ["std", "serde"] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 specta-typescript = "0.0.15"

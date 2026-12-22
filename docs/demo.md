@@ -31,7 +31,7 @@ About 10 minutes, on the Windows machine. Spec: `specs/06-app.md` § Demo script
 6. **Check the app.**
    - **Settings → Models:** all three are *Loaded*, each with its metrics lines.
    - **Banner:** no "Models not loaded" banner shows.
-   - **Scout:** says the games are ready. The first-objective timings fill in after about 30 s.
+   - **Scout:** says the games are ready. The first start after a build or a data update reads every match file: on 4 cores, teams appear after about 20 s and objective timings after about 40 s. Later starts load them at once, so start the app once before the demo.
 
 ## 1. Draft — Sandbox (1.5 min)
 

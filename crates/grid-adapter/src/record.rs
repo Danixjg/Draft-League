@@ -17,6 +17,7 @@ use core_model::{
     Participant, PlayerId, SeriesId, Side, TeamId,
 };
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::BufRead;
@@ -150,7 +151,9 @@ struct SessionAcc {
     order: Vec<String>,
     games: HashMap<String, GameAcc>,
     rolled_back: HashSet<String>,
-    last_full: Option<Value>,
+    /// Kept as text: only the last one is needed, and parsing each full state took
+    /// about 40% of the reading time.
+    last_full: Option<Box<RawValue>>,
     item_names: ItemNames,
     /// Purchase / undo / sale events, named at the end of the session.
     item_events: Vec<ItemRef>,
@@ -168,7 +171,7 @@ impl SessionAcc {
         let mut current: Option<String> = None;
         if let Some(raw) = &e.series_state {
             if e.includes_full_state {
-                self.last_full = Some(serde_json::from_str(raw.get()).map_err(GridError::State)?);
+                self.last_full = Some(raw.clone());
             }
             let light: LightState = serde_json::from_str(raw.get()).map_err(GridError::State)?;
             for g in light.games {
@@ -315,7 +318,7 @@ impl Builder<'_> {
         found
     }
 
-    fn session(&mut self, session: u8, acc: SessionAcc) -> SessionData {
+    fn session(&mut self, session: u8, acc: SessionAcc) -> Result<SessionData, GridError> {
         for item in &acc.item_events {
             match acc.item_names.name(item) {
                 Some(name) => {
@@ -327,7 +330,10 @@ impl Builder<'_> {
                 ),
             }
         }
-        let final_state = acc.last_full.unwrap_or(Value::Null);
+        let final_state: Value = match &acc.last_full {
+            Some(raw) => serde_json::from_str(raw.get()).map_err(GridError::State)?,
+            None => Value::Null,
+        };
         let valid = final_state["valid"].as_bool().unwrap_or(false);
         let final_games: HashMap<&str, &Value> = final_state["games"]
             .as_array()
@@ -360,12 +366,12 @@ impl Builder<'_> {
                 games.push(record);
             }
         }
-        SessionData {
+        Ok(SessionData {
             session,
             valid,
             games,
             role_confidence,
-        }
+        })
     }
 
     fn game(
@@ -566,7 +572,7 @@ pub fn read_series<R: BufRead>(
     let sessions = sessions
         .into_iter()
         .map(|(n, acc)| b.session(n, acc))
-        .collect();
+        .collect::<Result<Vec<_>, GridError>>()?;
     Ok(SeriesData {
         series_id: b.series_id,
         sessions,

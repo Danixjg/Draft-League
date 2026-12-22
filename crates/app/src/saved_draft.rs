@@ -1,12 +1,13 @@
 //! The sandbox draft on disk, so a series being prepared survives closing the app.
 
 use crate::engines::draft::{is_skipped_ban, DraftState, PlayerSlot, Series};
+use crate::files::{with_suffix, write_atomic};
 use crate::opponent_view::TeamRef;
 use crate::sandbox::Sandbox;
 use champions::Champions;
 use core_model::{DraftAction, DraftFormat, Side};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// File name inside the app's config directory, next to the settings.
 pub const DRAFT_FILE: &str = "draft.json";
@@ -77,17 +78,10 @@ fn replay(
     Ok(draft)
 }
 
-/// Write the sandbox to `path`, creating its folder. The file is replaced in one
-/// step, so a crash can't leave half a draft.
+/// Write the sandbox to `path`, creating its folder.
 pub fn save(path: &Path, sandbox: &Sandbox) -> Result<(), String> {
-    let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let json = serde_json::to_vec_pretty(&SavedDraft::of(sandbox)).map_err(|e| e.to_string())?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(err)?;
-    }
-    let tmp = with_suffix(path, ".tmp");
-    std::fs::write(&tmp, json).map_err(err)?;
-    std::fs::rename(&tmp, path).map_err(err)
+    write_atomic(path, &json)
 }
 
 /// Read the sandbox saved at `path`, or `None` when nothing was saved.
@@ -114,12 +108,6 @@ pub fn load_or_default(path: &Path, champions: &Champions) -> Sandbox {
             None
         })
         .unwrap_or_default()
-}
-
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    PathBuf::from(name)
 }
 
 #[cfg(test)]

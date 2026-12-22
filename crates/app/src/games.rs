@@ -2,8 +2,9 @@
 //! GRID data, with the series' event and date, loaded once in the background
 //! (reading every feed takes a while) and reloaded when the data path changes.
 
-use crate::scout::{first_objectives, ScoutGame};
-use crate::scout_macro::game_macro;
+use crate::parallel;
+use crate::scout::{first_objectives, ObjectiveKind, ScoutGame};
+use crate::scout_macro::{game_macro, GameMacro};
 use core_model::{GameRef, Side, Timeline};
 use grid_adapter::{GridSource, SeriesEntry};
 use predict::zones::{Bounds, Zones};
@@ -156,8 +157,12 @@ pub fn load_games(data_dir: &Path) -> Result<(Vec<ScoutGame>, Vec<String>), Stri
     let source = GridSource::new(data_dir).map_err(|e| e.to_string())?;
     let mut games = Vec::new();
     let mut errors = Vec::new();
-    for entry in &source.index().entries {
-        match source.series(&entry.series_id) {
+    let entries = &source.index().entries;
+    let read = parallel::map(parallel::background_threads(), entries, |e| {
+        source.series(&e.series_id)
+    });
+    for (entry, series) in entries.iter().zip(read) {
+        match series {
             Ok(series) => games.extend(series.into_games().map(|r| scout_game(entry, r))),
             Err(e) => errors.push(format!("{}: {e}", entry.series_id.0)),
         }
@@ -165,8 +170,11 @@ pub fn load_games(data_dir: &Path) -> Result<(Vec<ScoutGame>, Vec<String>), Stri
     Ok((games, errors))
 }
 
+/// First objectives of one game, see [`ScoutGame::firsts`].
+type Firsts = Vec<(ObjectiveKind, u32, Side)>;
+
 /// Reads the timelines of some games of one series.
-pub type SeriesTimelines<'a, E> = dyn Fn(&[GameRef]) -> Result<Vec<Timeline>, E> + 'a;
+pub type SeriesTimelines<'a, E> = dyn Fn(&[GameRef]) -> Result<Vec<Timeline>, E> + Sync + 'a;
 
 /// The games with their first-objective timings, from each valid game's
 /// timeline. `timelines` reads the given games of one series (one feed read
@@ -193,29 +201,35 @@ pub fn with_first_objectives<E>(
         }
     }
     let zones = Zones::new(Bounds::SUMMONERS_RIFT);
-    let mut any = false;
-    for (n, group) in groups.iter().enumerate() {
+    // What each game of a group gains; `None` when its series can't be read. The
+    // timelines are dropped here: together they would fill the memory.
+    let read = |group: &Vec<usize>| -> Option<Vec<(usize, Firsts, [GameMacro; 2])>> {
         let refs: Vec<GameRef> = group
             .iter()
             .map(|&i| games[i].record.game.clone())
             .collect();
-        match timelines(&refs) {
-            Ok(tls) => {
-                for &i in group {
-                    let g = &mut games[i];
-                    if let Some(tl) = tls.iter().find(|tl| tl.game == g.record.game) {
-                        g.firsts = Some(first_objectives(tl, &g.record));
-                        // Map habits (specs/08-scout-macro.md), [blue, red].
-                        let blue = game_macro(tl, &g.record, Side::Blue, &zones);
-                        let red = game_macro(tl, &g.record, Side::Red, &zones);
-                        g.macros = Some([blue, red]);
-                        any = true;
-                    }
-                }
-            }
-            Err(_) if n == 0 => break,
-            Err(_) => {}
-        }
+        let tls = timelines(&refs).ok()?;
+        let gained = group.iter().filter_map(|&i| {
+            let r = &games[i].record;
+            let tl = tls.iter().find(|tl| tl.game == r.game)?;
+            // Map habits (specs/08-scout-macro.md), [blue, red].
+            let habits = [Side::Blue, Side::Red].map(|s| game_macro(tl, r, s, &zones));
+            Some((i, first_objectives(tl, r), habits))
+        });
+        Some(gained.collect())
+    };
+    let Some((first, rest)) = groups.split_first() else {
+        return (games, false);
+    };
+    let Some(mut gained) = read(first) else {
+        return (games, false);
+    };
+    let rest = parallel::map(parallel::background_threads(), rest, read);
+    gained.extend(rest.into_iter().flatten().flatten());
+    let any = !gained.is_empty();
+    for (i, firsts, habits) in gained {
+        games[i].firsts = Some(firsts);
+        games[i].macros = Some(habits);
     }
     (games, any)
 }
@@ -232,6 +246,7 @@ pub fn grid_first_objectives(data_dir: &Path, games: Vec<ScoutGame>) -> (Vec<Sco
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::games_cache::GamesCache;
     use crate::scout::tests::game;
     use core_model::Side;
 
@@ -276,9 +291,9 @@ mod tests {
             game(2, "LCS", "2026-01-11", "C9", "TL", Side::Blue),
             game(3, "LCS", "2026-01-12", "C9", "TL", Side::Blue),
         ];
-        let reads = std::cell::RefCell::new(Vec::new());
+        let reads = Mutex::new(Vec::new());
         let tl = |refs: &[GameRef]| -> Result<Vec<Timeline>, String> {
-            reads.borrow_mut().push(refs.len());
+            reads.lock().unwrap().push(refs.len());
             if refs[0].series_id.0 == "s2" {
                 return Err("unreadable feed".into());
             }
@@ -307,17 +322,17 @@ mod tests {
         let macros: Vec<bool> = out.iter().map(|g| g.macros.is_some()).collect();
         assert_eq!(macros, firsts);
         // One read per series; the invalid game isn't asked for.
-        assert_eq!(*reads.borrow(), vec![2, 1, 1]);
+        assert_eq!(*reads.lock().unwrap(), vec![2, 1, 1]);
 
         // The source can't read timelines at all: stop after the first try.
-        let calls = std::cell::Cell::new(0);
+        let calls = Mutex::new(0);
         let none = |_: &[GameRef]| -> Result<Vec<Timeline>, String> {
-            calls.set(calls.get() + 1);
+            *calls.lock().unwrap() += 1;
             Err("not implemented".into())
         };
         let (out, any) = with_first_objectives(games, &none);
         assert!(!any && out.iter().all(|g| g.firsts.is_none() && g.macros.is_none()));
-        assert_eq!(calls.get(), 1);
+        assert_eq!(*calls.lock().unwrap(), 1);
     }
 
     #[test]
@@ -355,11 +370,24 @@ mod tests {
     #[test]
     #[ignore]
     fn loads_the_grid_games() {
+        let start = std::time::Instant::now();
         let (games, errors) = load_games(&grid_adapter::data_dir_from_env()).unwrap();
+        eprintln!("records: {:?}", start.elapsed());
         assert!(errors.is_empty(), "{errors:?}");
         assert!(games.len() > 50);
         assert!(games
             .iter()
             .all(|g| g.date.len() == 10 && !g.event.is_empty()));
+        // The whole load, then what later starts read instead.
+        let dir = grid_adapter::data_dir_from_env();
+        let start = std::time::Instant::now();
+        let (games, any) = grid_first_objectives(&dir, games);
+        eprintln!("timelines: {:?}", start.elapsed());
+        assert!(any);
+        let cache = GamesCache::new(&crate::test_support::temp_dir("grid-games"), &dir, "test");
+        cache.save(&games).unwrap();
+        let start = std::time::Instant::now();
+        assert!(cache.load().unwrap() == games);
+        eprintln!("from the cache: {:?}", start.elapsed());
     }
 }

@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 /// One game with what the series index adds (event, date) and, once the data
 /// source provides timelines, its first objectives.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ScoutGame {
     pub record: GameRecord,
     pub event: String,

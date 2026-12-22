@@ -9,7 +9,7 @@ use core_model::{
     GameEvent, GameRecord, Objective, Participant, PlayerId, Role, Side, Timeline, Vec2,
 };
 use predict::zones::{distance, Zone, Zones};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Frame read for the jungler's start.
 pub const START_T: u32 = 120;
@@ -22,7 +22,7 @@ pub const SWAP_T: u32 = 180;
 /// Ganks count until this game time (seconds).
 pub const GANK_UNTIL: u32 = 480;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JungleStart {
     /// Own top-side jungle (Baron side).
     TopSide,
@@ -32,7 +32,7 @@ pub enum JungleStart {
     Other,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum GankLane {
     Top,
     Mid,
@@ -64,7 +64,7 @@ impl GankLane {
 }
 
 /// One team's early map habits in one game.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct GameMacro {
     pub jungle_start: Option<JungleStart>,
     pub level1_invade: Option<bool>,

@@ -1,6 +1,7 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
 use crate::games::{grid_first_objectives, load_games, GameStore, GamesReady};
+use crate::games_cache::{this_build, GamesCache};
 use crate::live::LcuStatus;
 use crate::models::{load_models, Models};
 use crate::review::LoadedGame;
@@ -327,14 +328,17 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// (Re)load the pro games from the current data path on a background thread;
-/// `GamesReady` fires when done.
+/// `GamesReady` fires when done. The first start reads every feed; later ones read
+/// the kept result, until the match data or the app changes.
 pub fn load_games_in_background(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
-    let data_dir = state.paths().ok().and_then(|p| p.data_dir);
+    let paths = state.paths().ok();
+    let cache_dir = paths.as_ref().map(|p| p.cache_dir.clone());
+    let data_dir = paths.and_then(|p| p.data_dir);
     let generation = state.games().begin(data_dir.is_some());
     // A game opened from the old data path is gone with it.
     state.close_review_game();
-    let Some(dir) = data_dir else {
+    let (Some(dir), Some(cache_dir)) = (data_dir, cache_dir) else {
         return;
     };
     std::thread::spawn(move || {
@@ -343,8 +347,17 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
                 eprintln!("could not notify the UI: {e}");
             }
         };
-        let result = load_games(&dir);
         let state = app.state::<AppState>();
+        let cache = GamesCache::new(&cache_dir, &dir, &this_build());
+        if let Some(games) = cache.load() {
+            if let Some(status) = state.games().finish(generation, Ok((games, vec![]))) {
+                notify(status);
+            }
+            return;
+        }
+        let result = load_games(&dir);
+        // Files that couldn't be read this time may be readable next time.
+        let complete = matches!(&result, Ok((_, errors)) if errors.is_empty());
         let Some(status) = state.games().finish(generation, result) else {
             return;
         };
@@ -352,6 +365,11 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
         // Then first-objective timings, which read every timeline (slow).
         let (games, any) = grid_first_objectives(&dir, state.games().games().to_vec());
         if any {
+            if complete {
+                if let Err(e) = cache.save(&games) {
+                    eprintln!("games not kept for the next start: {e}");
+                }
+            }
             if let Some(status) = state.games().update(generation, games) {
                 notify(status);
             }
