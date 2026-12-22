@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use app_lib::builds::build_view;
-use app_lib::draft_view::{draft_view, DraftSource};
+use app_lib::draft_view::{draft_view, Advice, DraftSource};
 use app_lib::games::{grid_first_objectives, load_games};
 use app_lib::models::load_models;
 use app_lib::review::{grid_timeline, load_game, review_game};
@@ -42,11 +42,14 @@ fn demo_rehearsal() {
     for _ in 0..20 {
         let v = draft_view(
             &sb.state,
-            &models.draft,
+            Advice {
+                model: &models.draft,
+                stub: false,
+                opponent: None,
+            },
             &champions,
             DraftSource::Sandbox,
             None,
-            false,
         );
         if !v.plan.trades.is_empty() && !trade_shown {
             trade_shown = true;

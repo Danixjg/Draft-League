@@ -1,7 +1,7 @@
 //! Thin `#[tauri::command]` wrappers: read the state, call a pure function, return
 //! a serde type. No logic lives here. Errors are plain strings for the UI.
 
-use crate::draft_view::{draft_view, DraftSource, DraftView};
+use crate::draft_view::{draft_view, Advice, DraftSource, DraftView};
 use crate::vm::{DraftFormat, Role, Side};
 use crate::{ddragon, icons, AppInfo, AppState};
 use core_model::ChampionId;
@@ -68,11 +68,14 @@ fn sandbox_view(state: &AppState, role: Option<Role>) -> Result<DraftView, Strin
     state.with_sandbox(|s| {
         let mut view = draft_view(
             &s.state,
-            &models.draft,
+            Advice {
+                model: &models.draft,
+                stub: !models.draft_trained,
+                opponent: None,
+            },
             &champions,
             DraftSource::Sandbox,
             role,
-            !models.draft_trained,
         );
         view.series = s.series_view(&champions);
         view.can_undo = s.can_undo();

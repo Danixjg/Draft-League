@@ -1,7 +1,7 @@
 //! Live mode: the League client's champ select (`lcu-client`) → the same
 //! `DraftState` the sandbox uses, plus the connection status the UI shows.
 
-use crate::draft_view::{draft_view_at, DraftSource, DraftView, Progress};
+use crate::draft_view::{draft_view_at, Advice, DraftSource, DraftView, Progress};
 use crate::engines::draft::{DraftModel, DraftState, PlayerSlot, Turn};
 use crate::vm::Role;
 use champions::Champions;
@@ -114,11 +114,15 @@ pub fn live_view(
     draft_view_at(
         &live_state(live),
         live_progress(live),
-        model,
+        Advice {
+            model,
+            stub,
+            // The League client doesn't say which team this is.
+            opponent: None,
+        },
         champions,
         DraftSource::Live,
         role,
-        stub,
     )
 }
 

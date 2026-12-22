@@ -3,8 +3,8 @@
 //! lines, and the pick-order plan.
 
 use crate::engines::draft::{
-    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Fearless, PickPlan, PlayerSlot,
-    Turn,
+    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Fearless, Opponent, PickPlan,
+    PlayerSlot, Turn,
 };
 use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
@@ -376,6 +376,16 @@ fn pick_role(s: &DraftState, role: Option<Role>) -> Option<core_model::Role> {
     })
 }
 
+/// What the suggestions are based on.
+#[derive(Clone, Copy)]
+pub struct Advice<'a> {
+    pub model: &'a DraftModel,
+    /// No trained model is loaded.
+    pub stub: bool,
+    /// The team we're drafting against, when it's known.
+    pub opponent: Option<Opponent<'a>>,
+}
+
 /// Whose move it is and whether drafting is over. The sandbox derives both from
 /// its own action list; Live mode takes them from the League client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -398,13 +408,12 @@ impl Progress {
 /// The Draft screen for a state whose turn follows from its action list.
 pub fn draft_view(
     s: &DraftState,
-    model: &DraftModel,
+    advice: Advice<'_>,
     champions: &Champions,
     source: DraftSource,
     role: Option<Role>,
-    stub: bool,
 ) -> DraftView {
-    draft_view_at(s, Progress::of(s), model, champions, source, role, stub)
+    draft_view_at(s, Progress::of(s), advice, champions, source, role)
 }
 
 /// The Draft screen with the turn and completion given by the caller. `role`
@@ -412,12 +421,16 @@ pub fn draft_view(
 pub fn draft_view_at(
     s: &DraftState,
     progress: Progress,
-    model: &DraftModel,
+    advice: Advice<'_>,
     champions: &Champions,
     source: DraftSource,
     role: Option<Role>,
-    stub: bool,
 ) -> DraftView {
+    let Advice {
+        model,
+        stub,
+        opponent,
+    } = advice;
     let turn = progress.turn;
     // Suggestions are for whoever moves; for the enemy, score from their side.
     let (suggestions_for, suggestions, suggestion_role) = match turn {
@@ -429,10 +442,16 @@ pub fn draft_view_at(
                 view_state.our_players = Vec::new();
             }
             let (list, r) = if t.kind == core_model::ActionKind::Ban {
-                (model.suggest_bans(&view_state, SUGGESTIONS), None)
+                (
+                    model.suggest_bans_against(&view_state, opponent, SUGGESTIONS),
+                    None,
+                )
             } else {
                 let r = pick_role(&view_state, role);
-                (model.suggest_picks(&view_state, r, SUGGESTIONS), r)
+                (
+                    model.suggest_picks_against(&view_state, opponent, r, SUGGESTIONS),
+                    r,
+                )
             };
             let views = list
                 .iter()
@@ -460,7 +479,7 @@ pub fn draft_view_at(
         suggestions_for,
         suggestions,
         suggestion_role,
-        plan: plan_view(&model.plan_pick_order(s), champions),
+        plan: plan_view(&model.plan_pick_order_against(s, opponent), champions),
         players: s
             .our_players
             .iter()
@@ -503,11 +522,14 @@ mod tests {
         let c = champs();
         draft_view(
             s,
-            &DraftModel::train(&[], &c),
+            Advice {
+                model: &DraftModel::train(&[], &c),
+                stub: true,
+                opponent: None,
+            },
             &c,
             DraftSource::Sandbox,
             None,
-            true,
         )
     }
 
