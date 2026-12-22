@@ -217,7 +217,7 @@ impl Sandbox {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::draft_view::FearlessMode;
     use core_model::ActionKind;
@@ -317,7 +317,7 @@ mod tests {
     }
 
     /// Fill the rest of the draft with the first available champions.
-    fn finish_draft(s: &mut Sandbox, c: &Champions) {
+    pub(crate) fn finish_draft(s: &mut Sandbox, c: &Champions) {
         let ids: Vec<String> = c.all().map(|x| x.id.0.clone()).collect();
         let mut i = 0;
         while s.state.next_turn().is_some() {
