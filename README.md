@@ -3,8 +3,9 @@
 A desktop app that helps League of Legends players and teams win more games. It never touches the running game.
 
 - **Champ select:** ban, pick and pick-order suggestions, live from the League client or in a sandbox. Every suggestion shows its evidence and sample size.
+- **Prepare against a team:** choose an opponent to see each player's champions and what they have left through a Fearless series, with their habits behind the suggestions.
 - **Builds:** item paths for your champion that adapt to the enemy composition and your lane opponent, with a pro example and real item timings.
-- **Scout:** a team's most-picked and most-banned champions and first-objective timings.
+- **Scout:** a team's most-picked and most-banned champions, first-objective timings and early map habits.
 - **Post-game review:** key moments, rule-based mistake tags, and "what pros did here" for the next minute, drawn on the minimap.
 - **Guided video lesson:** plays your recording, pauses at each key moment, asks what you'd do, then shows the analysis over the video.
 

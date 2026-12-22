@@ -46,6 +46,14 @@ About 10 minutes, on the Windows machine. Spec: `specs/06-app.md` § Demo script
    - If none shows, open **Players** and give a late slot a small pool containing a contested champion.
 4. **Undo** and **Reset** work, and **Tournament** switches to the 20-step pro draft.
 
+### Prepare against a team (1 min)
+
+1. In **Scout**, choose a team and click **Prepare against**. Draft opens with that team as the opponent. Use the **Tournament** format and start a Fearless series.
+2. Point at each player's champions and the "N of M left" count.
+3. Point at the first evidence line under a suggested ban, such as "… picked it in 11 of 40 games, won 7".
+4. Finish game 1 and click **We won**. Their locked champions grey out, and on their turn the list says "Likely bans for …".
+5. **Settings → Models** says whether the opponent moves the ranking or shows as evidence only.
+
 ## 2. Draft — Live (1.5 min)
 
 1. Start the League client, then enter a champ select (a custom game with bots, or a normal queue).
