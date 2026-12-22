@@ -19,7 +19,7 @@ pub use model::{
 };
 mod opponent;
 
-pub use opponent::{OpponentProfile, PlayerPool, PoolEntry, POOL_GAMES};
+pub use opponent::{Opponent, OpponentProfile, PlayerPool, PoolEntry, POOL_GAMES};
 mod plan;
 
 pub use plan::{PickPlan, PlannedPick};

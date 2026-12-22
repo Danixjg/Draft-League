@@ -228,6 +228,27 @@ pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
         EvidenceKind::OwnPool => {
             format!("In {} of our players' pools (ban penalty)", e.sample)
         }
+        EvidenceKind::PickedBy {
+            player,
+            wins,
+            known_results,
+        } => {
+            let picks = e.value.round() as u32;
+            let known = if *known_results == picks {
+                String::new()
+            } else {
+                format!(" of the {known_results} with a known result")
+            };
+            format!(
+                "{player} picked it in {picks} of {} games, won {wins}{known}",
+                e.sample
+            )
+        }
+        EvidenceKind::BannedByTeam => format!(
+            "They banned it in {} of {} games",
+            e.value.round() as u32,
+            e.sample
+        ),
     }
 }
 
@@ -645,6 +666,23 @@ mod tests {
         assert_eq!(
             evidence_line(&e(EvidenceKind::Flex, 3.0, 90), &c),
             "Flex pick: played in 3 roles, n = 90"
+        );
+        let picked_by = |wins, known_results| EvidenceKind::PickedBy {
+            player: "Player B".into(),
+            wins,
+            known_results,
+        };
+        assert_eq!(
+            evidence_line(&e(picked_by(8, 12), 12.0, 40), &c),
+            "Player B picked it in 12 of 40 games, won 8"
+        );
+        assert_eq!(
+            evidence_line(&e(picked_by(8, 11), 12.0, 40), &c),
+            "Player B picked it in 12 of 40 games, won 8 of the 11 with a known result"
+        );
+        assert_eq!(
+            evidence_line(&e(EvidenceKind::BannedByTeam, 14.0, 40), &c),
+            "They banned it in 14 of 40 games"
         );
     }
 

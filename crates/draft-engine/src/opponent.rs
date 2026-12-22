@@ -42,6 +42,14 @@ pub struct OpponentProfile {
     bans: BTreeMap<ChampionId, u32>,
 }
 
+/// A known team on one side of the draft. The side is explicit because the App
+/// flips `our_side` to score the other team's turn.
+#[derive(Clone, Copy, Debug)]
+pub struct Opponent<'a> {
+    pub side: Side,
+    pub profile: &'a OpponentProfile,
+}
+
 /// Added to the games of a rate, so a habit seen in few games weighs less.
 const SHRINK: f32 = 10.0;
 

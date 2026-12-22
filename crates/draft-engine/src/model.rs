@@ -1,6 +1,7 @@
 //! The scoring core: champion statistics from game 1 of each valid training
 //! series, and the value `v(c)` of a champion for one side of a draft.
 
+use crate::opponent::{Opponent, OpponentProfile};
 use crate::state::{is_skipped_ban, DraftState};
 use champions::Champions;
 use core_model::split::is_test;
@@ -45,6 +46,14 @@ pub enum EvidenceKind {
     Contested,
     /// It's in our own players' pools (ban penalty). Value = penalty, sample = players.
     OwnPool,
+    /// One of the opponent's players picks it. Value = picks, sample = their games.
+    PickedBy {
+        player: String,
+        wins: u32,
+        known_results: u32,
+    },
+    /// The opponent bans it. Value = bans, sample = their games.
+    BannedByTeam,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -71,7 +80,8 @@ pub struct Suggestion {
     pub evidence: Vec<Evidence>,
 }
 
-/// `v(c) = presence·P + win·(W − 0.5) + response·R + role_fit·F`.
+/// `v(c) = presence·P + win·(W − 0.5) + response·R + role_fit·F + pool·C`, where
+/// C is a known opponent's comfort on the champion (0 for everyone else).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Weights {
     pub presence: f32,
@@ -82,6 +92,11 @@ pub struct Weights {
     pub pool_penalty: f32,
     /// Pick order: bonus per extra role, per turn of delay, for flex champions.
     pub flex_delay: f32,
+    /// How much a known opponent's champion pools move what they are expected to
+    /// want. 0 (evidence only) unless the replay shows a gain.
+    pub pool: f32,
+    /// How much a known opponent's ban habits move their likely bans. 0 as above.
+    pub ban_habit: f32,
 }
 
 impl Default for Weights {
@@ -93,6 +108,8 @@ impl Default for Weights {
             role_fit: 1.0,
             pool_penalty: 0.5,
             flex_delay: 0.02,
+            pool: 0.0,
+            ban_habit: 0.0,
         }
     }
 }
@@ -331,7 +348,7 @@ impl DraftModel {
         s: &DraftState,
         roles: &[Role],
     ) -> (f32, Vec<Evidence>) {
-        let ctx = Ctx::new(s, side, roles.to_vec());
+        let ctx = Ctx::new(s, side, roles.to_vec(), None);
         (self.score(c, &ctx), self.evidence(c, &ctx))
     }
 
@@ -343,7 +360,7 @@ impl DraftModel {
     }
 
     /// The number behind `value_in`, without building evidence.
-    fn score(&self, c: &ChampionId, ctx: &Ctx) -> f32 {
+    fn score(&self, c: &ChampionId, ctx: &Ctx<'_>) -> f32 {
         let w = &self.weights;
         let response: f32 = if w.response == 0.0 {
             0.0
@@ -358,14 +375,31 @@ impl DraftModel {
             + w.win * (self.win(c) - 0.5)
             + w.response * response
             + w.role_fit * self.fit(c, &ctx.roles)
+            + w.pool * ctx.profile.map_or(0.0, |p| p.comfort(c, &ctx.roles))
     }
 
-    fn evidence(&self, c: &ChampionId, ctx: &Ctx) -> Vec<Evidence> {
+    fn evidence(&self, c: &ChampionId, ctx: &Ctx<'_>) -> Vec<Evidence> {
         let picks = self.stats.get(c).map_or(0, |s| s.picks);
-        let mut ev = vec![
-            Evidence::new(EvidenceKind::Presence, self.presence(c), self.games),
-            Evidence::new(EvidenceKind::WinRate, self.win(c), picks),
-        ];
+        // The known team's own habits first: they say more than league averages.
+        let mut ev: Vec<Evidence> = ctx
+            .profile
+            .map_or_else(Vec::new, |p| p.players_of(c, &ctx.roles))
+            .into_iter()
+            .map(|(player, pick)| {
+                let kind = EvidenceKind::PickedBy {
+                    player: player.name.clone(),
+                    wins: pick.wins,
+                    known_results: pick.known_results,
+                };
+                Evidence::new(kind, pick.picks as f32, player.games)
+            })
+            .collect();
+        ev.push(Evidence::new(
+            EvidenceKind::Presence,
+            self.presence(c),
+            self.games,
+        ));
+        ev.push(Evidence::new(EvidenceKind::WinRate, self.win(c), picks));
         for x in &ctx.enemy_picks {
             if let Some((lift, n)) = self.response(c, x) {
                 ev.push(Evidence::new(EvidenceKind::ResponseTo(x.clone()), lift, n));
@@ -395,8 +429,9 @@ impl DraftModel {
         &'a self,
         s: &'a DraftState,
         side: Side,
+        opponent: Option<Opponent<'_>>,
     ) -> Vec<(&'a ChampionId, f32)> {
-        let ctx = Ctx::new(s, side, self.open_roles(s, side));
+        let ctx = Ctx::new(s, side, self.open_roles(s, side), opponent);
         best_n(
             self.available(s).map(|c| (c, self.score(c, &ctx))),
             usize::MAX,
@@ -413,18 +448,39 @@ impl DraftModel {
     /// Bans for our side: the champions the enemy values most, minus a penalty for
     /// champions in our own players' pools.
     pub fn suggest_bans(&self, s: &DraftState, n: usize) -> Vec<Suggestion> {
+        self.suggest_bans_against(s, None, n)
+    }
+
+    /// [`Self::suggest_bans`] with a known opponent: our bans count what their
+    /// players pick; on their turn (`our_side` is theirs) the bans they usually make.
+    pub fn suggest_bans_against(
+        &self,
+        s: &DraftState,
+        opponent: Option<Opponent<'_>>,
+        n: usize,
+    ) -> Vec<Suggestion> {
         let enemy = s.our_side.opponent();
-        let ctx = Ctx::new(s, enemy, self.open_roles(s, enemy));
+        let ctx = Ctx::new(s, enemy, self.open_roles(s, enemy), opponent);
+        let banning = opponent.filter(|o| o.side == s.our_side).map(|o| o.profile);
+        let habit =
+            |c: &ChampionId| banning.map_or(0.0, |p| self.weights.ban_habit * p.ban_rate(c));
         let penalty = self.weights.pool_penalty;
         let scored = self.available(s).map(|c| {
             let mine = Self::own_pool_count(s, c);
-            let score = self.score(c, &ctx) - if mine > 0 { penalty } else { 0.0 };
+            let score = self.score(c, &ctx) + habit(c) - if mine > 0 { penalty } else { 0.0 };
             (c, score)
         });
         best_n(scored, n)
             .into_iter()
             .map(|(c, score)| {
                 let mut evidence = self.evidence(c, &ctx);
+                if let Some(p) = banning.filter(|p| p.bans(c) > 0) {
+                    let bans = p.bans(c) as f32;
+                    evidence.insert(
+                        0,
+                        Evidence::new(EvidenceKind::BannedByTeam, bans, p.games()),
+                    );
+                }
                 let mine = Self::own_pool_count(s, c);
                 if mine > 0 {
                     evidence.push(Evidence::new(EvidenceKind::OwnPool, penalty, mine));
@@ -441,6 +497,18 @@ impl DraftModel {
     /// Picks for our side, filtered to `role` (champions played there) and to the
     /// pool of our player in that role, if given.
     pub fn suggest_picks(&self, s: &DraftState, role: Option<Role>, n: usize) -> Vec<Suggestion> {
+        self.suggest_picks_against(s, None, role, n)
+    }
+
+    /// [`Self::suggest_picks`] with a known opponent: only their own picks
+    /// (`our_side` is theirs) count their players' pools.
+    pub fn suggest_picks_against(
+        &self,
+        s: &DraftState,
+        opponent: Option<Opponent<'_>>,
+        role: Option<Role>,
+        n: usize,
+    ) -> Vec<Suggestion> {
         let side = s.our_side;
         let players: Vec<_> = match role {
             Some(r) => s.our_players.iter().filter(|p| p.role == r).collect(),
@@ -450,7 +518,7 @@ impl DraftModel {
             Some(r) => vec![r],
             None => self.open_roles(s, side),
         };
-        let ctx = Ctx::new(s, side, roles);
+        let ctx = Ctx::new(s, side, roles, opponent);
         let scored = self
             .available(s)
             .filter(|c| role.is_none_or(|r| self.role_share(c, r) > 0.0))
@@ -468,16 +536,19 @@ impl DraftModel {
 }
 
 /// What `v` needs to know about the draft for one side.
-struct Ctx {
+struct Ctx<'a> {
     enemy_picks: Vec<ChampionId>,
     roles: Vec<Role>,
+    /// The side's profile, when it is the known opponent.
+    profile: Option<&'a OpponentProfile>,
 }
 
-impl Ctx {
-    fn new(s: &DraftState, side: Side, roles: Vec<Role>) -> Self {
+impl<'a> Ctx<'a> {
+    fn new(s: &DraftState, side: Side, roles: Vec<Role>, opponent: Option<Opponent<'a>>) -> Self {
         Ctx {
             enemy_picks: s.picks(side.opponent()).into_iter().cloned().collect(),
             roles,
+            profile: opponent.filter(|o| o.side == side).map(|o| o.profile),
         }
     }
 }

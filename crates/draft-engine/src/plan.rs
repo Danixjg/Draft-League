@@ -6,6 +6,7 @@
 //! that locks it. Flex champions get a small bonus for being locked later.
 
 use crate::model::{DraftModel, Evidence, EvidenceKind, Suggestion};
+use crate::opponent::Opponent;
 use crate::state::{DraftState, PlayerSlot};
 use core_model::{ActionKind, ChampionId, DraftFormat, Role};
 use serde::{Deserialize, Serialize};
@@ -80,6 +81,15 @@ impl Node {
 impl DraftModel {
     /// Plans our remaining picks. See the module docs.
     pub fn plan_pick_order(&self, s: &DraftState) -> PickPlan {
+        self.plan_pick_order_against(s, None)
+    }
+
+    /// [`Self::plan_pick_order`] with a known opponent.
+    pub fn plan_pick_order_against(
+        &self,
+        s: &DraftState,
+        opponent: Option<Opponent<'_>>,
+    ) -> PickPlan {
         let side = s.our_side;
         let enemy = side.opponent();
         let turns = our_turns(s);
@@ -88,7 +98,7 @@ impl DraftModel {
             return PickPlan::default();
         }
         // Enemy's per-action take probability, from their own valuation.
-        let enemy_v = self.ranked(s, enemy);
+        let enemy_v = self.ranked(s, enemy, opponent);
         // Rank-based: the enemy's top champion gets weight ENEMY_TOP, the 10th gets 1,
         // anything lower 0; weights are normalised to sum to 1 per enemy action.
         let mass = (ENEMY_TOP * (ENEMY_TOP + 1) / 2) as f32;
