@@ -5,6 +5,7 @@ use crate::live::LcuStatus;
 use crate::models::{load_models, Models};
 use crate::review::LoadedGame;
 use crate::sandbox::Sandbox;
+use crate::saved_draft::{self, DRAFT_FILE};
 use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
 use champions::Champions;
@@ -38,6 +39,8 @@ pub struct AppState {
     /// Environment and directories, without the user's settings.
     inputs: paths::PathInputs,
     settings_file: PathBuf,
+    /// Where the sandbox draft is saved, next to `settings_file`.
+    draft_file: PathBuf,
     live: Mutex<(LcuStatus, Option<LiveDraft>)>,
     games: GameStore,
     /// The game open on the Review screen.
@@ -49,13 +52,16 @@ impl AppState {
     pub fn new(champions: Champions, inputs: paths::PathInputs, settings_file: PathBuf) -> Self {
         let paths = paths::resolve(&with_settings(&inputs, &Settings::load(&settings_file)));
         let models = load_models(&paths.cache_dir, &champions);
+        let draft_file = settings_file.with_file_name(DRAFT_FILE);
+        let sandbox = saved_draft::load_or_default(&draft_file, &champions);
         Self {
             champions: RwLock::new(Arc::new(champions)),
             paths: RwLock::new(paths),
             models: RwLock::new(Arc::new(models)),
-            sandbox: Mutex::new(Sandbox::default()),
+            sandbox: Mutex::new(sandbox),
             inputs,
             settings_file,
+            draft_file,
             live: Mutex::new((LcuStatus::not_running(), None)),
             games: GameStore::default(),
             review: Mutex::new(None),
@@ -162,13 +168,26 @@ impl AppState {
         Ok(changed)
     }
 
-    /// Run `f` on the sandbox while holding its lock.
-    pub fn with_sandbox<T>(&self, f: impl FnOnce(&mut Sandbox) -> T) -> Result<T, String> {
-        let mut guard = self
-            .sandbox
+    /// Read the sandbox draft while holding its lock.
+    pub fn with_sandbox<T>(&self, f: impl FnOnce(&Sandbox) -> T) -> Result<T, String> {
+        Ok(f(&*self.lock_sandbox()?))
+    }
+
+    /// Change the sandbox draft and save it. If saving fails the change still
+    /// stands and the failure is logged.
+    pub fn edit_sandbox<T>(&self, f: impl FnOnce(&mut Sandbox) -> T) -> Result<T, String> {
+        let mut sandbox = self.lock_sandbox()?;
+        let out = f(&mut sandbox);
+        if let Err(e) = saved_draft::save(&self.draft_file, &sandbox) {
+            eprintln!("draft not saved: {e}");
+        }
+        Ok(out)
+    }
+
+    fn lock_sandbox(&self) -> Result<std::sync::MutexGuard<'_, Sandbox>, String> {
+        self.sandbox
             .lock()
-            .map_err(|_| "sandbox lock poisoned".to_string())?;
-        Ok(f(&mut guard))
+            .map_err(|_| "sandbox lock poisoned".to_string())
     }
 }
 
@@ -338,4 +357,50 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::test_support::temp_dir;
+
+    /// The app as started with its config and cache folders in `dir`.
+    fn start(dir: &Path) -> AppState {
+        let inputs = paths::PathInputs {
+            env_cache_dir: Some(dir.join("cache")),
+            ..Default::default()
+        };
+        AppState::new(
+            Champions::load_bundled().unwrap(),
+            inputs,
+            dir.join(SETTINGS_FILE),
+        )
+    }
+
+    #[test]
+    fn a_draft_survives_closing_the_app() {
+        let dir = temp_dir("state-draft");
+        let app = start(&dir);
+        let champions = app.champions().unwrap();
+        app.edit_sandbox(|s| s.apply(&champions, "Jinx", None))
+            .unwrap()
+            .unwrap();
+        let before = app.with_sandbox(|s| s.clone()).unwrap();
+        drop(app);
+        let after = start(&dir).with_sandbox(|s| s.clone()).unwrap();
+        assert_eq!(after.state.actions.len(), 1);
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn an_unreadable_draft_is_kept_aside_and_the_app_starts_fresh() {
+        let dir = temp_dir("state-draft-broken");
+        std::fs::write(dir.join(DRAFT_FILE), "{broken").unwrap();
+        let app = start(&dir);
+        assert_eq!(app.with_sandbox(|s| s.clone()), Ok(Sandbox::default()));
+        app.edit_sandbox(|s| s.end_series()).unwrap();
+        let kept = std::fs::read_to_string(dir.join("draft.json.bad")).unwrap_or_default();
+        assert_eq!(kept, "{broken");
+    }
 }

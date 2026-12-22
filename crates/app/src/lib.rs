@@ -22,6 +22,7 @@ pub mod positions;
 pub mod puzzles;
 pub mod review;
 pub mod sandbox;
+pub mod saved_draft;
 pub mod scout;
 pub mod scout_macro;
 pub mod settings;

@@ -16,6 +16,7 @@ Build the shell against fixtures and stub engines first, then swap in real crate
 1. **Draft:**
    - Two columns (blue/red), 5 bans + 5 picks each, the current turn highlighted.
    - Suggestions panel: top 5 bans or picks, each with its evidence line ("Picked or banned in 68% of games, n = 412").
+   - Every sandbox change is saved to `draft.json` next to the settings and restored at startup, series included (`crates/app/src/saved_draft.rs`). A file that can't be restored is kept as `draft.json.bad`.
    - Pick-order panel: slot → champion assignments and any trades ("Slot 2 locks Ahri for Slot 5, then trade").
    - **Mode toggle:** Live (from LCU) / Sandbox (click to add picks/bans, undo, reset, switch format `RankedSolo`/`Tournament`, set each player's role and pool).
 2. **Builds:** your champion, the enemy team with a damage-profile bar (magic / physical / utility), the recommended path (boots → core items, each with its rate and "vs this comp" lift), a comparison table of how key items change between comp types, situational items with when to buy them, and a pro example with real item timings. Also shown compactly on the Draft screen ("your build so far"), updating as enemy picks lock.

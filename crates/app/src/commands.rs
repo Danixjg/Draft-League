@@ -97,14 +97,14 @@ pub fn draft_apply(
     side: Option<Side>,
 ) -> Result<DraftView, String> {
     let champions = state.champions()?;
-    state.with_sandbox(|s| s.apply(&champions, &champion, side))??;
+    state.edit_sandbox(|s| s.apply(&champions, &champion, side))??;
     sandbox_view(&state, None)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn draft_undo(state: State<'_, AppState>) -> Result<DraftView, String> {
-    state.with_sandbox(|s| s.undo())?;
+    state.edit_sandbox(|s| s.undo())?;
     sandbox_view(&state, None)
 }
 
@@ -116,7 +116,7 @@ pub fn draft_reset(
     format: DraftFormat,
     our_side: Side,
 ) -> Result<DraftView, String> {
-    state.with_sandbox(|s| s.reset(format, our_side))?;
+    state.edit_sandbox(|s| s.reset(format, our_side))?;
     sandbox_view(&state, None)
 }
 
@@ -130,7 +130,7 @@ pub fn draft_set_player(
     pool: Option<Vec<String>>,
 ) -> Result<DraftView, String> {
     let champions = state.champions()?;
-    state.with_sandbox(|s| s.set_player(&champions, pick_slot, role, pool))??;
+    state.edit_sandbox(|s| s.set_player(&champions, pick_slot, role, pool))??;
     sandbox_view(&state, None)
 }
 
@@ -143,7 +143,7 @@ pub fn draft_series_start(
     best_of: u8,
     fearless: crate::draft_view::FearlessMode,
 ) -> Result<DraftView, String> {
-    state.with_sandbox(|s| s.start_series(best_of, fearless.into()))??;
+    state.edit_sandbox(|s| s.start_series(best_of, fearless.into()))??;
     sandbox_view(&state, None)
 }
 
@@ -156,7 +156,7 @@ pub fn draft_series_next(
     we_won: Option<bool>,
     our_side: Side,
 ) -> Result<DraftView, String> {
-    state.with_sandbox(|s| s.next_game(we_won, our_side))??;
+    state.edit_sandbox(|s| s.next_game(we_won, our_side))??;
     sandbox_view(&state, None)
 }
 
@@ -164,7 +164,7 @@ pub fn draft_series_next(
 #[tauri::command]
 #[specta::specta]
 pub fn draft_series_end(state: State<'_, AppState>) -> Result<DraftView, String> {
-    state.with_sandbox(|s| s.end_series())?;
+    state.edit_sandbox(|s| s.end_series())?;
     sandbox_view(&state, None)
 }
 
