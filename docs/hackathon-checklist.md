@@ -9,8 +9,8 @@ Based on `main` at `3689cba`, checked December 22, 2026.
 
 ## 0. Could disqualify the entry: do first
 
-- [ ] **Audit every branch and its history for licensed match data**, not only `main` (`main` is clean). Remove anything found and follow the steps in Cloud9's data README.
-- [ ] **Add an open-source license.** There is no `LICENSE`, and `Cargo.toml` says `UNLICENSED`. State that the license covers the code, not GRID data.
+- [x] **No licensed match data in this repository**, on any branch or in its history. Scan again before submitting.
+- [~] **Open-source license.** `LICENSE` is MIT. `Cargo.toml` still says `UNLICENSED`, and the README should say the license covers the code, not GRID data.
 - [ ] **Give judges a build that works.** A fresh install has no trained models and no data, so it can't show real suggestions or scouting.
   - [ ] Ask the organizers whether aggregate-only model files may ship with the project. Cloud9's README allows committing "aggregate results"; its license bans anything that lets the data be rebuilt.
   - [ ] If yes, bundle them. If no, add a demo mode with invented data, and one command that fetches the data and trains.
