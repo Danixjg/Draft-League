@@ -1,7 +1,8 @@
 # 10 — Opponent-aware draft (Draft and App agents)
 
-**Status:** built and tested on invented games. To do: step 4 of *Order of work* (retrain and measure on
-the match data). Design approved December 22, 2026. Plan: `docs/superpowers/plans/2026-12-22-opponent-draft.md`.
+**Status:** built and measured on the match data on December 22, 2026: both weights ended at 2.0 (results in
+the README). None of the 2,020 real picks in games 2–5 was of a champion we had locked, so hard Fearless
+holds across the data. Design approved December 22, 2026. Plan: `docs/superpowers/plans/2026-12-22-opponent-draft.md`.
 
 ## Why
 Scout knows an opponent's habits and Draft plans a Fearless series, but they don't

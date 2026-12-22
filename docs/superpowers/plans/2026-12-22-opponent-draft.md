@@ -46,5 +46,5 @@ builds the profile from the games it already loads and passes it to the draft vi
   and messages; `draft_set_opponent` command; evidence text; Settings metrics line.
 - [x] **Task 6: interface.** Picker and panel in Draft, "Prepare against" in Scout,
   "Likely bans/picks" heading. Check in the running app.
-- [ ] **Task 7: real data (needs the match data).** Retrain, run the `#[ignore]` tests,
+- [x] **Task 7: real data (needs the match data).** Retrain, run the `#[ignore]` tests,
   update README numbers and `docs/demo.md`.

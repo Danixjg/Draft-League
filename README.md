@@ -70,6 +70,19 @@ Measured on held-out series (a series is held out if `fnv1a(series_id) % 5 == 0`
 | Next-minute action, macro-F1 | 0.466 | 0.119, 0.291 |
 | Review tags, precision on hand-labelled moments | 0.97 | target ≥ 0.8 |
 
+**Knowing the opponent** (the same held-out series, all games, top 5). The last column uses the history of a team that isn't playing: it shows how much of the gain is just what's popular.
+
+| Decision | With the opponent | Without | Another team's history |
+|---|---|---|---|
+| Our bans, game 1 | 34.2% | 32.7% | 33.3% |
+| Our bans, games 2+ (Fearless) | 35.4% | 33.5% | 32.4% |
+| Their picks, any role, game 1 | 39.1% | 35.1% | 37.7% |
+| Their picks, any role, games 2+ | 39.0% | 34.6% | 37.1% |
+| Their bans, game 1 | 39.1% | 32.7% | 38.1% |
+| Their bans, games 2+ | 40.7% | 33.5% | 38.0% |
+
+Both habits passed the test in `specs/10-opponent-draft.md`, so they move the ranking.
+
 Retraining writes the current numbers to `.cache/metrics/*.json`, and **Settings → Models** shows them.
 
 ## Repository layout
