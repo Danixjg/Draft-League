@@ -20,8 +20,8 @@
       {/each}
     </ol>
   {/if}
-  {#each view.plan.trades as t (t)}<p class="trade-line">{t}</p>{/each}
-  {#each view.plan.notes as n (n)}<p class="muted note">{n}</p>{/each}
+  {#each view.plan.trades as t, i (i)}<p class="trade-line">{t}</p>{/each}
+  {#each view.plan.notes as n, i (i)}<p class="muted note">{n}</p>{/each}
 </div>
 
 <style>
