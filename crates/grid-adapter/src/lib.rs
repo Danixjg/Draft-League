@@ -11,6 +11,7 @@
 //! - [`timeline`]: per-minute frames and game events for one game ([`read_timeline`]).
 //! - [`source`]: [`GridSource`], the `core_model::MatchSource` implementation.
 //! - [`roles`]: role inference for `Participant::role`.
+//! - [`parallel`]: reading many feeds at once.
 //! - [`census`]: corpus-wide counts for the `census` binary.
 //!
 //! [`timeline`] also reports item purchases and undos; names come from the feed
@@ -21,6 +22,7 @@ pub mod envelope;
 pub mod error;
 pub mod index;
 pub mod meta;
+pub mod parallel;
 pub mod record;
 pub mod roles;
 pub mod source;
@@ -31,5 +33,5 @@ pub use envelope::{open_feed, Entity, Envelope, Event, FeedReader};
 pub use error::GridError;
 pub use index::{SeriesEntry, SeriesIndex};
 pub use record::{read_series, RoleConfidence, SeriesData, SessionData};
-pub use source::{data_dir_from_env, GridSource};
+pub use source::{data_dir_from_env, GridSource, LoadedGames};
 pub use timeline::{read_timeline, read_timelines};

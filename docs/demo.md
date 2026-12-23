@@ -4,31 +4,14 @@ About 10 minutes, on the Windows machine. Spec: `specs/06-app.md` § Demo script
 
 ## Before the demo (once)
 
-1. **Data.** Clone Cloud9's data next to the repo, League files only (see `AGENTS.md`):
-   ```powershell
-   git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
-   git -C stl-hackathon-2026-grid-starter sparse-checkout set lol meta
-   ```
-2. **Models.** Train them from the repo root. They are written to `.cache/models/` and their metrics to `.cache/metrics/`. Never commit either.
-   ```powershell
-   cargo run --release -p draft-engine --bin train
-   cargo run --release -p itemization --bin train
-   cargo run --release -p predict --bin train
-   ```
-3. **Icons and minimap.** Download them with `cargo run -p champions --features refresh --bin refresh`. You can skip this, because the app downloads missing sprite sheets in the background and shows initials until they arrive.
-4. **The app.** Use one of these:
-   - `cargo tauri dev` from the repo root;
-   - the installer `target/release/bundle/nsis/Breaking League_0.1.0_x64-setup.exe`;
-   - the portable `target/release/breaking-league.exe`.
-
-   All three come from `scripts/check.ps1 -Installer` or `cargo tauri build`.
-   - From the repo, the app reads `.cache/` and the sibling data clone.
-   - Installed or portable, set both paths in **Settings**.
-5. **Rehearse.** Run the command below. It walks steps 1, 3, 4, 5 and 7 on the real data and prints what each step will show.
+1. **Set up.** From the repo root, run `cargo setup`. It downloads the match data next to the repo, trains the models, builds the app and starts it. Never commit the data or anything in `.cache/`.
+2. **Icons and minimap.** The app downloads missing ones in the background and shows initials until they arrive. To fetch them up front, run `cargo run -p champions --features refresh --bin refresh`.
+3. **Another machine.** To demo from the installer (`npx --prefix ui tauri build`), set the data and cache paths in **Settings**.
+4. **Rehearse.** Run the command below. It walks steps 1, 3, 4, 5 and 7 on the real data and prints what each step will show.
    ```powershell
    cargo test --release -p app --test demo_rehearsal -- --ignored --nocapture
    ```
-6. **Check the app.**
+5. **Check the app.**
    - **Settings → Models:** all three are *Loaded*, each with its metrics lines.
    - **Banner:** no "Models not loaded" banner shows.
    - **Scout:** says the games are ready. The first start after a build or a data update reads every match file: on 4 cores, teams appear after about 20 s and objective timings after about 40 s. Later starts load them at once, so start the app once before the demo.
@@ -119,7 +102,7 @@ The rehearsal output is derived from GRID data: keep it local and never paste it
 
 | Symptom | Fix |
 |---|---|
-| "Models not loaded" banner | Run the train commands above. Check the cache path in Settings. |
+| "Models not loaded" banner | Run `cargo setup`. Check the cache path in Settings. |
 | Scout or Review: "No GRID data" | Set the data path in Settings to the `stl-hackathon-2026-grid-starter` clone. |
 | Live stays on "Looking for the League client…" | Start the client. The app finds it through the lockfile or the `LeagueClientUx` process. |
 | Initials instead of icons | Wait for the sprite download, or use Settings → Champion data → Download. |

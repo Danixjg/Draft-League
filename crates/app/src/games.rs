@@ -2,11 +2,10 @@
 //! GRID data, with the series' event and date, loaded once in the background
 //! (reading every feed takes a while) and reloaded when the data path changes.
 
-use crate::parallel;
 use crate::scout::{first_objectives, ObjectiveKind, ScoutGame};
 use crate::scout_macro::{game_macro, GameMacro};
 use core_model::{GameRef, Side, Timeline};
-use grid_adapter::{GridSource, SeriesEntry};
+use grid_adapter::{parallel, GridSource, SeriesEntry};
 use predict::zones::{Bounds, Zones};
 use serde::{Deserialize, Serialize};
 use std::path::Path;

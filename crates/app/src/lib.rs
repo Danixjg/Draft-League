@@ -20,7 +20,6 @@ pub mod metrics;
 pub mod models;
 pub mod opponent_puzzles;
 pub mod opponent_view;
-mod parallel;
 pub mod paths;
 pub mod positions;
 pub mod puzzles;

@@ -24,9 +24,10 @@ git worktree add ../Breaking-League-<lane> -b agent/<lane>-<topic> origin/main
 ## Commands
 | What | Command |
 |---|---|
-| Desktop app (dev) | `cargo tauri dev` |
+| Everything, from a clean clone (data, models, app) | `cargo setup` (`--no-launch`, `--retrain`) |
+| Desktop app (dev) | `npx --prefix ui tauri dev` |
 | **Green check** | `scripts/check.ps1` (Windows) or `scripts/check.sh`; `-Installer` / `--installer` adds the NSIS build |
-| Windows installer | `npm --prefix ui ci` then `cargo tauri build` |
+| Windows installer | `npm --prefix ui ci` then `npx --prefix ui tauri build` |
 | Data Dragon sheets, minimap | `cargo run -p champions --features refresh --bin refresh` (`-- --snapshot` also updates the vendored JSON) |
 | GRID census | `cargo run --release -p grid-adapter --bin census` → `.cache/census.json` |
 | Golden fixtures | `python tools/fixtures/make_expected.py` → `.cache/fixtures/expected/` |

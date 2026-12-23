@@ -13,49 +13,43 @@ Built with Rust and Tauri 2, with a thin Svelte UI. Windows is the primary targe
 
 > Breaking League isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
-## Quick start (Windows)
+## Quick start
 
 ### 1. Install the tools
 
-- [Rust](https://rustup.rs/) (stable, MSVC toolchain)
-- [Node.js](https://nodejs.org/) LTS
-- The Tauri CLI: `cargo install tauri-cli --version "^2" --locked`
+- [Git](https://git-scm.com/downloads)
+- [Rust](https://rustup.rs/) (stable). On Windows, let its installer add the Visual Studio C++ build tools.
+- [Node.js](https://nodejs.org/) LTS (20 or newer)
 
-WebView2 ships with Windows 10 and 11.
+Windows is the primary target; WebView2 ships with Windows 10 and 11. On Debian or Ubuntu, also run `sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev`.
 
-### 2. Get the data
-
-The hackathon build uses GRID pro match data (LCK, LEC, LTA and LCS, 2025–26). Clone it **next to** this repo, League files only:
+### 2. Set up and start the app
 
 ```powershell
-git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
-git -C stl-hackathon-2026-grid-starter sparse-checkout set lol meta
+git clone https://github.com/Danixjg/Draft-League.git
 ```
-
-The app looks for it at `../stl-hackathon-2026-grid-starter`. Set `STL_DATA_DIR`, or the path in **Settings**, if it's elsewhere.
-
-### 3. Train the models
-
-Run these from the repo root. Each takes a minute or two. Models go to `.cache/models/` and their metrics to `.cache/metrics/`.
 
 ```powershell
-cargo run --release -p draft-engine --bin train
-cargo run --release -p itemization --bin train
-cargo run --release -p predict --bin train
+cd Draft-League
 ```
-
-Without them the app still starts, and shows how to build them.
-
-### 4. Run the app
 
 ```powershell
-npm --prefix ui ci
-cargo tauri dev
+cargo setup
 ```
 
-To build the installer instead, run `cargo tauri build`. It writes `target/release/bundle/nsis/Breaking League_0.1.0_x64-setup.exe` and the portable `target/release/breaking-league.exe`. The installed app needs the data and cache paths set in **Settings**.
+`cargo setup` checks the tools, downloads the match data **next to** this folder, builds the app, trains its three models and starts it. The first run took 6 minutes on a 4-core machine with a fast connection, most of it compiling, and needs about 3 GB of disk; allow more on a laptop.
 
-Champion icons and the minimap download in the background on first start. To fetch them up front, run `cargo run -p champions --features refresh --bin refresh`.
+Use `cargo setup` to start the app the next time too: it skips what is already done. `cargo setup --help` lists its options.
+
+In **RustRover**, open the folder and run **Set up and run**.
+
+### Good to know
+
+- **The data** is GRID pro match data (LCK, LEC, LTA and LCS, 2025–26), about 700 MB, licensed by Cloud9 for the hackathon only. If you already have it, set `STL_DATA_DIR` to its folder.
+- **The first start** reads every match, so teams appear after about 20 s. Later starts are immediate.
+- **To retrain**, run `cargo setup --retrain`. Models go to `.cache/models/` and their metrics to `.cache/metrics/`.
+- **For development**, `npx --prefix ui tauri dev` runs the app with live reload after a first setup.
+- **For the Windows installer**, run `npx --prefix ui tauri build`. It writes `target/release/bundle/nsis/Breaking League_0.1.0_x64-setup.exe`. The installed app needs the data and cache paths set in **Settings**.
 
 ## Model quality
 
@@ -100,6 +94,7 @@ Retraining writes the current numbers to `.cache/metrics/*.json`, and **Settings
 | `crates/lesson` | Guided lesson built from moments and predictions |
 | `crates/lcu-client` | Read-only connection to the League client's champ select |
 | `crates/app` | The Tauri backend: commands and view models |
+| `crates/setup` | `cargo setup`: from a clean clone to the running app |
 | `ui/` | The Svelte frontend |
 
 `specs/` holds the design: start with `specs/00-overview.md`. `docs/demo.md` is a 10-minute demo script.
