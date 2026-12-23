@@ -36,9 +36,9 @@ Invoke-Step cargo @('test', '-p', 'core-model', '--features', 'specta')
 
 if ($E2E) {
     # One debug build (dev screens on, frontend embedded), shared by both suites.
+    Invoke-Step 'ui/node_modules/.bin/tauri.cmd' @('build', '--debug', '--no-bundle')
     Push-Location ui
     try {
-        Invoke-Step 'node_modules/.bin/tauri.cmd' @('build', '--debug', '--no-bundle')
         $env:E2E_SKIP_BUILD = '1'
         Invoke-Step npm @('run', 'test:smoke')
         Invoke-Step npm @('run', 'test:e2e')

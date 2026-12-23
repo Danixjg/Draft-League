@@ -155,17 +155,25 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: tauri-driver
-      # msedgedriver (preinstalled with Edge on the runner, $EDGEWEBDRIVER) drives
-      # WebView2; ffmpeg generates the test clip. If Edge and WebView2 versions ever
-      # drift, switch to msedgedriver-tool, which fetches the WebView2-matched driver.
+      # msedgedriver drives WebView2 and must have its version. The runner's own driver
+      # matches its Edge browser, which updates separately, so fetch the right one.
+      # ffmpeg generates the test clip.
       - name: Test tools
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           choco install ffmpeg -y --no-progress
-          "$env:EDGEWEBDRIVER" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key).pv
+          "WebView2 $version"
+          $dir = "$env:RUNNER_TEMP\msedgedriver"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$dir.zip" -MaximumRetryCount 3 -RetryIntervalSec 5
+          Expand-Archive "$dir.zip" $dir
+          & "$dir\msedgedriver.exe" --version
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Build the app once (debug, frontend embedded)
-        working-directory: ui
-        run: npx tauri build --debug --no-bundle
+        # From the root, like the installer: inside ui/ the Tauri CLI can't find the app.
+        run: ui/node_modules/.bin/tauri build --debug --no-bundle
       - name: Smoke test (every screen)
         working-directory: ui
         env:

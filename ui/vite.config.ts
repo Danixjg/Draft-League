@@ -7,7 +7,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [svelte()],
   clearScreen: false,
   server: { port: 5173, strictPort: true },
-  envPrefix: ['VITE_', 'TAURI_ENV_*'],
+  // Plain prefixes, no wildcards: with 'TAURI_ENV_*' the app never saw TAURI_ENV_DEBUG.
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: { target: 'es2021', outDir: 'dist' },
   // Component tests mount Svelte in jsdom, so they need the browser build of Svelte.
   resolve: mode === 'test' ? { conditions: ['browser'] } : undefined,

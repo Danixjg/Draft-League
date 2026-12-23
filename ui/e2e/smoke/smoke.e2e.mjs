@@ -16,12 +16,14 @@ const SCREENS = [
 describe('smoke', () => {
   for (const [tab, heading] of SCREENS) {
     it(`opens ${tab}`, async () => {
-      const button = await $(`nav[aria-label="Screens"] button=${tab}`)
+      // `button=text` works only on its own, so not after a CSS selector.
+      const button = await $('nav[aria-label="Screens"]').$(`button=${tab}`)
       await button.click()
       await expect(button).toHaveAttribute('aria-current', 'page')
       await browser.waitUntil(
         async () => {
-          for (const h of await $$('main h1, main h2')) if ((await h.getText()).trim() === heading) return true
+          // WebDriver returns the text as shown, and headings are shown in capitals.
+          for (const h of await $$('main h1, main h2')) if ((await h.getText()).trim().toLowerCase() === heading.toLowerCase()) return true
           return false
         },
         { timeoutMsg: `${tab}: no "${heading}" heading` },
