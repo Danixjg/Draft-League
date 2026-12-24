@@ -50,6 +50,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::settings_view,
             commands::settings_save,
             commands::assets_download,
+            commands::replay_index,
+            commands::replay_series,
             commands::scout_index,
             commands::scout_team,
         ])

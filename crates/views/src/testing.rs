@@ -54,3 +54,56 @@ pub fn game(n: u8, event: &str, date: &str, blue: &str, red: &str, winner: Side)
         firsts: vec![],
     }
 }
+
+/// A whole draft of 20 invented turns: five bans and five picks a team, picks in the order
+/// Top, Jungle, Mid, Bot, Support. `first` drafts first.
+pub fn drafted_game(
+    (series, number): (&str, u8),
+    date: &str,
+    teams: [&str; 2],
+    picks: [[&str; 5]; 2],
+    first: Side,
+    winner: Option<Side>,
+) -> GameRecord {
+    const BANS: [[&str; 5]; 2] = [
+        ["Zed", "Zyra", "Zoe", "Zac", "Yasuo"],
+        ["Yone", "Yorick", "Yuumi", "Zeri", "Ziggs"],
+    ];
+    let mut g = game(1, "LCS", date, teams[0], teams[1], Side::Blue);
+    g.game.series_id = SeriesId(series.into());
+    g.game.game_id = GameId(format!("{series}-{number}"));
+    g.game.game_number = number;
+    g.winner = winner;
+    let mut draft = draft_engine::DraftState::new(Side::Blue);
+    draft.arrange(Side::Blue, first == Side::Blue);
+    while let Some(turn) = draft.next_turn() {
+        let team = usize::from(turn.side == Side::Red);
+        let list = match turn.kind {
+            ActionKind::Ban => BANS[team],
+            ActionKind::Pick => picks[team],
+        };
+        let next = ChampionId(list[draft.count(turn.side, turn.kind)].into());
+        if draft.apply(turn.side, turn.kind, next).is_err() {
+            break;
+        }
+    }
+    g.draft.actions = draft.actions;
+    let sides = [Side::Blue, Side::Red];
+    g.participants = sides
+        .iter()
+        .zip(teams)
+        .zip(picks)
+        .flat_map(|((side, team), picks)| {
+            let roles = draft_engine::ROLES.into_iter().zip(picks);
+            roles.map(move |(role, champion)| Participant {
+                player: PlayerId(format!("{team}-{role:?}")),
+                name: format!("{team} {role:?}"),
+                team: TeamId(team.into()),
+                side: *side,
+                champion: ChampionId(champion.into()),
+                role: Some(role),
+            })
+        })
+        .collect();
+    g
+}

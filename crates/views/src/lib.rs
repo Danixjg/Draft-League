@@ -9,6 +9,7 @@ pub mod load;
 pub mod metrics;
 pub mod models;
 pub mod opponent_view;
+pub mod replay;
 pub mod sandbox;
 pub mod saved_draft;
 pub mod scout;

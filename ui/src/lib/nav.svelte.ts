@@ -1,11 +1,12 @@
 // Which screen is showing. It is also the address (`#scout`), so Back and reload work.
 import { WEB } from './web'
 
-export type ScreenId = 'draft' | 'scout' | 'settings' | 'about'
+export type ScreenId = 'draft' | 'scout' | 'replay' | 'settings' | 'about'
 
 export const SCREENS: { id: ScreenId; label: string }[] = [
   { id: 'draft', label: 'Draft' },
   { id: 'scout', label: 'Scout' },
+  { id: 'replay', label: 'Replay' },
   // The web version has no folders to set.
   WEB ? { id: 'about', label: 'About' } : { id: 'settings', label: 'Settings' },
 ]

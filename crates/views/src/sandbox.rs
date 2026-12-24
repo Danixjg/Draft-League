@@ -3,7 +3,7 @@
 
 use crate::draft_view::{draft_view, name_of, Advice, DraftView, LockedView, SeriesView};
 use crate::models::Models;
-use crate::opponent_view::{find_team, opponent_view, TeamRef};
+use crate::opponent_view::{find_team, opponent_view, KnownTeam, TeamRef};
 use crate::scout::GamesStatus;
 use champions::Champions;
 use core_model::{ChampionId, GameRecord, Role, Side};
@@ -48,10 +48,22 @@ impl Sandbox {
         role: Option<Role>,
     ) -> DraftView {
         let known = self.opponent.as_ref().and_then(|t| find_team(games, &t.id));
+        self.view_against(models, known.as_ref(), status, champions, role)
+    }
+
+    /// [`Self::view`] with what is `known` about the opponent.
+    pub(crate) fn view_against(
+        &self,
+        models: &Models,
+        known: Option<&KnownTeam>,
+        status: &GamesStatus,
+        champions: &Champions,
+        role: Option<Role>,
+    ) -> DraftView {
         let advice = Advice {
             model: &models.draft,
             stub: !models.draft_trained,
-            opponent: known.as_ref().map(|k| Opponent {
+            opponent: known.map(|k| Opponent {
                 side: self.state.our_side.opponent(),
                 profile: &k.profile,
             }),
@@ -60,7 +72,7 @@ impl Sandbox {
         view.series = self.series_view(champions);
         view.opponent = self.opponent.as_ref().map(|t| {
             let series = self.series.as_ref();
-            opponent_view(t, known.as_ref(), status, &self.state, series, champions)
+            opponent_view(t, known, status, &self.state, series, champions)
         });
         view.can_undo = self.can_undo();
         view

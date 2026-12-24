@@ -166,22 +166,21 @@ impl Decision<'_> {
     /// Checks the real choice against the top `k` of every list.
     fn score(&self, k: usize, scores: &mut Scores) {
         let (model, s) = (self.model, self.draft);
-        let hit = |list: Vec<crate::Suggestion>| -> bool {
-            list.iter().any(|x| x.champion == self.taken.champion)
+        let hit = |odds: Vec<(&ChampionId, f32)>| -> bool {
+            let mut top = odds.iter().take(k);
+            top.any(|(c, _)| **c == self.taken.champion)
         };
         if self.taken.kind == ActionKind::Ban {
             let c = &mut scores.bans;
-            c.model
-                .add(hit(model.suggest_bans_against(s, self.team, k)));
-            c.unknown_team.add(hit(model.suggest_bans(s, k)));
+            c.model.add(hit(model.ban_odds(s, self.team)));
+            c.unknown_team.add(hit(model.ban_odds(s, None)));
             let open = model.open_roles(s, s.our_side.opponent());
             self.score_simple(k, &open, |how| how.is_none(), c);
             return;
         }
         let picks = |role: Option<Role>, c: &mut Compared| {
-            let known = model.suggest_picks_against(s, self.team, role, k);
-            c.model.add(hit(known));
-            c.unknown_team.add(hit(model.suggest_picks(s, role, k)));
+            c.model.add(hit(model.pick_odds(s, self.team, role)));
+            c.unknown_team.add(hit(model.pick_odds(s, None, role)));
             let open = role.map_or_else(|| model.open_roles(s, s.our_side), |r| vec![r]);
             let counts = |how: Option<Role>| how.is_some_and(|r| open.contains(&r));
             self.score_simple(k, &open, counts, c);

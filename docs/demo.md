@@ -1,6 +1,6 @@
 # Demo script
 
-About 4 minutes, on the Windows machine.
+About 4½ minutes, on the Windows machine.
 
 ## Before
 1. Run `cargo setup` once. The first start reads every match, so do it before the demo; later starts are immediate.
@@ -25,7 +25,10 @@ About 4 minutes, on the Windows machine.
 4. The top bans change, because a ban on a locked champion would be wasted.
 5. Close the app and open it again: the series is still there.
 
-## 4. Can you trust it? (30 s)
+## 4. Can you trust it? (1 min)
+1. **Replay** opens on Cloud9's latest series. Press **Play**: each turn shows the five suggestions of that day and marks what the team really took. In game 1 against LYON, nine of the ten picks were in the five.
+2. Go to game 3 and show the misses too. The line says how far off they were.
+
 **Settings** shows how often the real ban or pick was in the top 5, on series the model never learned from, next to two lists anyone could make: what is popular, and what the players play most.
 
 What the screens show is derived from GRID data: a video of the app is fine, files and extracts are not.

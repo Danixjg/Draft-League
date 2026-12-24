@@ -319,6 +319,58 @@ impl DraftModel {
         odds(&values)
     }
 
+    /// Every champion our side can still ban with its odds, the most likely first (ties in
+    /// roster order). See [`Self::suggest_bans_against`].
+    pub fn ban_odds(
+        &self,
+        s: &DraftState,
+        opponent: Option<Opponent<'_>>,
+    ) -> Vec<(&ChampionId, f32)> {
+        let target = s.our_side.opponent();
+        let profile = opponent.filter(|o| o.side == target).map(|o| o.profile);
+        let last = is_last_bans(s);
+        let from = self.available(s);
+        let weights = &self.weights.ban[usize::from(last)];
+        let reasons = self.ban_reasons(last, profile, &self.open_roles(s, target));
+        let odds = self.odds_of(&from, weights, &reasons);
+        self.best_first(&from, &odds)
+    }
+
+    /// Every champion our side can still pick in `role`, or in any open one, as
+    /// [`Self::ban_odds`]. See [`Self::suggest_picks_against`].
+    pub fn pick_odds(
+        &self,
+        s: &DraftState,
+        opponent: Option<Opponent<'_>>,
+        role: Option<Role>,
+    ) -> Vec<(&ChampionId, f32)> {
+        let side = s.our_side;
+        let profile = opponent.filter(|o| o.side == side).map(|o| o.profile);
+        let open = role.map_or_else(|| self.open_roles(s, side), |r| vec![r]);
+        let mut from = self.available(s);
+        if let Some(r) = role {
+            from.retain(|&i| self.role_share(&self.history.roster()[i], r) > 0.0);
+        }
+        let picked = s.actions.iter().filter(|a| a.kind == ActionKind::Pick);
+        let role_odds = self.history.role_odds(picked.count(), &open);
+        let mut odds = vec![0.0; from.len()];
+        for (role, p) in open.iter().zip(role_odds) {
+            let reasons = self.pick_reasons(s, side, profile, *role);
+            let in_role = self.odds_of(&from, &self.weights.pick, &reasons);
+            for (all, x) in odds.iter_mut().zip(in_role) {
+                *all += p * x;
+            }
+        }
+        self.best_first(&from, &odds)
+    }
+
+    fn best_first(&self, from: &[usize], odds: &[f32]) -> Vec<(&ChampionId, f32)> {
+        let mut v: Vec<(usize, f32)> = from.iter().copied().zip(odds.iter().copied()).collect();
+        v.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let named = |(i, odds): (usize, f32)| (&self.history.roster()[i], odds);
+        v.into_iter().map(named).collect()
+    }
+
     /// Bans for our side: what the other team is likely to want.
     pub fn suggest_bans(&self, s: &DraftState, n: usize) -> Vec<Suggestion> {
         self.suggest_bans_against(s, None, n)
@@ -337,26 +389,15 @@ impl DraftModel {
         let open = self.open_roles(s, target);
         let profile = opponent.filter(|o| o.side == target).map(|o| o.profile);
         let banning = opponent.filter(|o| o.side == s.our_side).map(|o| o.profile);
-        let last = is_last_bans(s);
-        let from = self.available(s);
-        let weights = &self.weights.ban[usize::from(last)];
-        let odds = self.odds_of(&from, weights, &self.ban_reasons(last, profile, &open));
-        self.best(&from, &odds, n)
-            .map(|(i, score)| {
-                let c = &self.history.roster()[i];
-                let mut evidence = self.evidence(i, &open, profile, None);
-                if let Some(p) = banning.filter(|p| p.bans(c) > 0) {
-                    let bans = p.bans(c) as f32;
-                    let kind = EvidenceKind::BannedByTeam;
-                    evidence.insert(0, Evidence::new(kind, bans, p.games()));
-                }
-                Suggestion {
-                    champion: c.clone(),
-                    score,
-                    evidence,
-                }
-            })
-            .collect()
+        self.with_reasons(self.ban_odds(s, opponent), n, |c| {
+            let mut evidence = self.evidence(c, &open, profile, None);
+            if let Some(p) = banning.filter(|p| p.bans(c) > 0) {
+                let bans = p.bans(c) as f32;
+                let kind = EvidenceKind::BannedByTeam;
+                evidence.insert(0, Evidence::new(kind, bans, p.games()));
+            }
+            evidence
+        })
     }
 
     /// Picks for our side: any role still open, or only champions played in `role`.
@@ -376,46 +417,40 @@ impl DraftModel {
         let side = s.our_side;
         let profile = opponent.filter(|o| o.side == side).map(|o| o.profile);
         let open = role.map_or_else(|| self.open_roles(s, side), |r| vec![r]);
-        let mut from = self.available(s);
-        if let Some(r) = role {
-            from.retain(|&i| self.role_share(&self.history.roster()[i], r) > 0.0);
-        }
-        let picked = s.actions.iter().filter(|a| a.kind == ActionKind::Pick);
-        let role_odds = self.history.role_odds(picked.count(), &open);
-        let mut odds = vec![0.0; from.len()];
-        for (role, p) in open.iter().zip(role_odds) {
-            let reasons = self.pick_reasons(s, side, profile, *role);
-            let in_role = self.odds_of(&from, &self.weights.pick, &reasons);
-            for (all, x) in odds.iter_mut().zip(in_role) {
-                *all += p * x;
-            }
-        }
-        self.best(&from, &odds, n)
-            .map(|(i, score)| Suggestion {
-                champion: self.history.roster()[i].clone(),
-                score,
-                evidence: self.evidence(i, &open, profile, Some(s)),
-            })
-            .collect()
+        self.with_reasons(self.pick_odds(s, opponent, role), n, |c| {
+            self.evidence(c, &open, profile, Some(s))
+        })
     }
 
-    /// The `n` highest odds with their places in the roster, ties in roster order.
-    fn best(&self, from: &[usize], odds: &[f32], n: usize) -> impl Iterator<Item = (usize, f32)> {
-        let mut v: Vec<(usize, f32)> = from.iter().copied().zip(odds.iter().copied()).collect();
-        v.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        v.into_iter().take(n)
+    /// The first `n` of a ranking as suggestions.
+    fn with_reasons(
+        &self,
+        odds: Vec<(&ChampionId, f32)>,
+        n: usize,
+        reasons: impl Fn(&ChampionId) -> Vec<Evidence>,
+    ) -> Vec<Suggestion> {
+        odds.into_iter()
+            .take(n)
+            .map(|(c, score)| Suggestion {
+                champion: c.clone(),
+                score,
+                evidence: reasons(c),
+            })
+            .collect()
     }
 
     /// The reasons for a champion in one of `roles`, the team's own habits first: they say
     /// more than what everybody does. `draft`: our picks and theirs, when it's for a pick.
     fn evidence(
         &self,
-        i: usize,
+        c: &ChampionId,
         roles: &[Role],
         profile: Option<&OpponentProfile>,
         draft: Option<&DraftState>,
     ) -> Vec<Evidence> {
-        let c = &self.history.roster()[i];
+        let Some(i) = self.history.place(c) else {
+            return Vec::new();
+        };
         let mut out: Vec<Evidence> = profile
             .map_or_else(Vec::new, |p| p.players_of(c, roles))
             .into_iter()

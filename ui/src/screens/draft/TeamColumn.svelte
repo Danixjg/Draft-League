@@ -4,11 +4,11 @@
   import Icon from '../../lib/Icon.svelte'
   import type { SideView } from '../../lib/bindings'
 
-  let { team }: { team: SideView } = $props()
+  let { team, name = null }: { team: SideView; /** Instead of the side and "You". */ name?: string | null } = $props()
 </script>
 
 <div class="team {team.side.toLowerCase()}">
-  <h2>{team.side} side {#if team.ours}<span class="tag">You</span>{/if} {#if team.first}<span class="tag">Drafts first</span>{/if}</h2>
+  <h2>{name ?? `${team.side} side`} {#if team.ours && !name}<span class="tag">You</span>{/if} {#if team.first}<span class="tag">Drafts first</span>{/if}</h2>
   <ul class="bans" aria-label="{team.side} bans">
     {#each team.bans as b, i (i)}
       <li class:active={b.active}>

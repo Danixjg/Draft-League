@@ -56,6 +56,10 @@ export const commands = {
 	 *  when done).
 	 */
 	assetsDownload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("assets_download", undefined, options),
+	/**  The series that can be replayed. */
+	replayIndex: (options?: InvokeOptions) => __TAURI_INVOKE<ReplayIndex>("replay_index", undefined, options),
+	/**  A series as `team` would have seen it, with only the games before it. */
+	replaySeries: (series: string, team: string, options?: InvokeOptions) => __TAURI_INVOKE<Replay>("replay_series", { series, team }, options),
 	/**
 	 *  The Scout screen's pickers: load status, teams (most games first), events, and the
 	 *  team to open on.
@@ -240,6 +244,72 @@ export type PoolChampionView = {
 	unavailable: string | null,
 };
 
+/**  A series seen by one of its teams. */
+export type Replay = {
+	event: string,
+	date: string,
+	us: TeamRef,
+	them: TeamRef,
+	/**  Games we won, and they. */
+	wins: [number, number],
+	/**  How many games had been played before: all the app knows here. */
+	known_games: number,
+	games: ReplayGame[],
+	bans: TopFive,
+	picks: TopFive,
+	picks_in_role: TopFive,
+};
+
+/**  What a team really did. */
+export type ReplayChoice = {
+	ours: boolean,
+	/**  `None` for a lost ban. */
+	champion: string | null,
+	name: string,
+	/**  Its place in our list of everything that was open, from 1. */
+	place: number | null,
+	/**  The role a pick was played in, and its place in our list for that role. */
+	role: Role | null,
+	place_in_role: number | null,
+};
+
+export type ReplayGame = {
+	number: number,
+	won: boolean | null,
+	/**  The 20 turns, then the finished draft. */
+	turns: ReplayTurn[],
+	bans: TopFive,
+	picks: TopFive,
+	/**  Picks against the list for the role they were for. */
+	picks_in_role: TopFive,
+};
+
+/**  The series to choose from. */
+export type ReplayIndex = {
+	status: GamesStatus,
+	teams: TeamOption[],
+	/**  The latest first. */
+	series: ReplayOption[],
+	/**  The team to open on, with its latest series. */
+	team: string | null,
+};
+
+export type ReplayOption = {
+	id: string,
+	event: string,
+	date: string,
+	teams: [TeamRef, TeamRef],
+	/**  Games won, in the order of `teams`. */
+	wins: [number, number],
+};
+
+export type ReplayTurn = {
+	/**  The Draft screen just before the choice. */
+	view: DraftView,
+	/**  `None` once the draft is complete. */
+	choice: ReplayChoice | null,
+};
+
 /**  Lane role. GRID never fills it; the Data agent infers it. */
 export type Role = "Top" | "Jungle" | "Mid" | "Bot" | "Support";
 
@@ -382,6 +452,12 @@ export type TeamOption = {
 export type TeamRef = {
 	id: string,
 	name: string,
+};
+
+/**  How often the real choice was among our five suggestions. */
+export type TopFive = {
+	hits: number,
+	total: number,
 };
 
 export type TurnView = {

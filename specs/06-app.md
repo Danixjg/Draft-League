@@ -20,7 +20,8 @@
    - Opens on game 1 of a best of 3, blue side, drafting first. "No ban" for a lost ban. Undo goes back through earlier games.
    - Every change is saved to `draft.json` next to the settings and restored at start (`saved_draft.rs`). A file that can't be restored is kept as `draft.json.bad`.
 2. **Scout:** opens on the opponent, or on the team with most games. Choose a team → most picked, most banned, banned against them, first objectives. Filters: event and dates. "Prepare against" makes it the opponent in Draft.
-3. **Settings:** match data and cache folders, the model with its held-out results, champion icons.
+3. **Replay:** a real series turn by turn, with the real choices marked in the suggestions of that day (specs/13-replay.md).
+4. **Settings:** match data and cache folders, the model with its held-out results, champion icons.
 
 The footer on every screen carries Riot's required notice.
 

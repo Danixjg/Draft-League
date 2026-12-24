@@ -9,6 +9,7 @@ use views::draft_view::DraftView;
 use views::icons::{icon_index as index_of, IconIndex, IconSheets};
 use views::models::ModelStatus;
 use views::opponent_view::TeamRef;
+use views::replay::{self, Replay, ReplayIndex};
 use views::sandbox::Sandbox;
 use views::scout::{self, ScoutFilter, ScoutIndex, ScoutView};
 use views::AppInfo;
@@ -199,6 +200,26 @@ pub fn assets_download(app: tauri::AppHandle, state: State<'_, AppState>) -> Res
 pub fn scout_index(state: State<'_, AppState>) -> Result<ScoutIndex, String> {
     let (games, status) = (state.games().games(), state.games().status());
     state.with_sandbox(|s| scout::scout_index(&games, status, s.opponent.as_ref()))
+}
+
+/// The series that can be replayed.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn replay_index(state: State<'_, AppState>) -> Result<ReplayIndex, String> {
+    let (games, status) = (state.games().games(), state.games().status());
+    Ok(replay::replay_index(&games, status, &*state.champions()?))
+}
+
+/// A series as `team` would have seen it, with only the games before it.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn replay_series(
+    state: State<'_, AppState>,
+    series: String,
+    team: String,
+) -> Result<Replay, String> {
+    let (champions, models) = (state.champions()?, state.models()?);
+    replay::replay(&state.games().games(), &models, &champions, &series, &team)
 }
 
 /// One team's picks, bans and first objectives over the filtered games

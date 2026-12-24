@@ -140,6 +140,9 @@ pub fn scout_index(
     }
 }
 
+/// Whose coaches this is for, as its team name starts whoever sponsors it.
+pub const HOME_TEAM: &str = "Cloud9";
+
 /// The team that the club `name` played last, whoever sponsors it that season.
 pub fn last_opponent(games: &[GameRecord], name: &str) -> Option<TeamRef> {
     let played = games.iter().filter_map(|g| {

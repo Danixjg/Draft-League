@@ -4,6 +4,7 @@
 Breaking League prepares a team for a Fearless series against a known opponent. It never touches the running game and never talks to the League client.
 
 - **Scout:** what a team picks, bans and gets banned, and which objectives it takes first.
+- **Replay:** a real series turn by turn, with what the app would have shown that day.
 - **Draft:** a best-of series in which picks lock game by game, with ban and pick suggestions that know the opponent's players.
 
 **The bar for a feature:** it does its job really well, shown on matches it has never seen or by a coach using it, or it isn't in the app. What missed the bar is listed in [Removed](#removed), so nobody builds it again without a better idea.

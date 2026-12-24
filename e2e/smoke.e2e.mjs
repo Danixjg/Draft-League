@@ -3,7 +3,7 @@
 /* global browser, $, $$, expect */
 
 // Every tab; its screen's heading has the same name.
-const SCREENS = ['Draft', 'Scout', 'Settings']
+const SCREENS = ['Draft', 'Scout', 'Replay', 'Settings']
 
 describe('smoke', () => {
   for (const tab of SCREENS) {

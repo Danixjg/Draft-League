@@ -10,10 +10,7 @@ use views::models::{ModelStatus, Models};
 use views::opponent_view::TeamRef;
 use views::sandbox::Sandbox;
 use views::scout::{self, GamesState, GamesStatus, ScoutFilter};
-use views::{icons, metrics, saved_draft};
-
-/// Whose coaches this is for: a new page prepares against the team they played last.
-const HOME_TEAM: &str = "Cloud9";
+use views::{icons, metrics, replay, saved_draft};
 
 /// The desktop app's commands, as its interface sends them (`ui/src/lib/bindings.ts`),
 /// and `restore`.
@@ -29,6 +26,11 @@ enum Command {
     IconIndex {},
     IconSheets {},
     ModelStatus {},
+    ReplayIndex {},
+    ReplaySeries {
+        series: String,
+        team: String,
+    },
     ScoutIndex {},
     ScoutTeam {
         team: String,
@@ -135,7 +137,8 @@ impl Open {
         let champions = Champions::load_bundled().map_err(|e| e.to_string())?;
         let model = DraftModel::from_bytes(&site.model).map_err(|e| e.to_string())?;
         let sandbox = Sandbox {
-            opponent: scout::last_opponent(&site.games, HOME_TEAM),
+            // A new page prepares against the team they played last.
+            opponent: scout::last_opponent(&site.games, scout::HOME_TEAM),
             ..Sandbox::default()
         };
         Ok(Self {
@@ -165,6 +168,15 @@ impl Open {
             Command::IconIndex {} => return json(&icons::icon_index(champions)),
             Command::IconSheets {} => return json(&icons::online_sheets(champions)),
             Command::ModelStatus {} => return json(&self.model_status),
+            Command::ReplayIndex {} => {
+                let status = self.games_status.clone();
+                return json(&replay::replay_index(&self.games, status, champions));
+            }
+            Command::ReplaySeries { series, team } => {
+                let models = &self.models;
+                let shown = replay::replay(&self.games, models, champions, &series, &team);
+                return json(&shown?);
+            }
             Command::ScoutIndex {} => {
                 let status = self.games_status.clone();
                 let opponent = draft.opponent.as_ref();

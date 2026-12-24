@@ -5,6 +5,7 @@
   import { nav, SCREENS } from './lib/nav.svelte'
   import Draft from './screens/Draft.svelte'
   import Scout from './screens/Scout.svelte'
+  import Replay from './screens/Replay.svelte'
   import Settings from './screens/Settings.svelte'
   import About from './screens/About.svelte'
 
@@ -48,6 +49,8 @@
       <Draft />
     {:else if nav.screen === 'scout'}
       <Scout />
+    {:else if nav.screen === 'replay'}
+      <Replay />
     {:else if nav.screen === 'about'}
       <About />
     {:else}
