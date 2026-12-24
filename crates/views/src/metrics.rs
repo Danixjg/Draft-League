@@ -1,57 +1,58 @@
-//! How good the suggestions are, from the training report (`metrics/draft.json`), in the
-//! words Settings and About show.
+//! How good the suggestions are, from the training report (`metrics/draft.json`), as
+//! Settings and About show it.
 
 use draft_engine::{Compared, DraftReport, HitRate, Scores};
+use serde::Serialize;
 
-fn pct(h: HitRate) -> String {
-    format!("{:.0}%", h.rate() * 100.0)
+/// How often the real choice was among the first `top` of a list, in percent.
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct ResultsView {
+    pub top: u32,
+    /// Games it was measured on.
+    pub games: u32,
+    pub rows: Vec<ResultRow>,
 }
 
-/// The lines for the text of a report; none when this build can't read it.
-pub fn lines(json: &[u8]) -> Vec<String> {
-    serde_json::from_slice(json)
-        .map(|report| report_lines(&report))
-        .unwrap_or_default()
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct ResultRow {
+    pub name: String,
+    pub ours: i32,
+    /// The champions taken most in the latest games.
+    pub popular: i32,
+    /// The champions the players picked most.
+    pub most_played: i32,
+    /// Ours in the latest year only.
+    pub this_year: i32,
+    /// Ours when the match data is a month old.
+    pub month_old: i32,
 }
 
-fn report_lines(report: &DraftReport) -> Vec<String> {
+/// The results in the text of a report; `None` when this build can't read it, or nothing
+/// was measured.
+pub fn results(json: &[u8]) -> Option<ResultsView> {
+    let report: DraftReport = serde_json::from_slice(json).ok()?;
     let r = &report.results;
-    if r.all.games == 0 {
-        return Vec::new();
-    }
-    let against = |c: Compared| {
-        format!(
-            "{} of the time ({} for the most popular lately, {} for the players' most-played)",
-            pct(c.model),
-            pct(c.popular),
-            pct(c.most_played),
-        )
+    let percent = |h: HitRate| (h.rate() * 100.0).round() as i32;
+    let row = |name: &str, of: fn(&Scores) -> Compared| {
+        let all = of(&r.all);
+        ResultRow {
+            name: name.into(),
+            ours: percent(all.model),
+            popular: percent(all.popular),
+            most_played: percent(all.most_played),
+            this_year: percent(of(&r.this_year).model),
+            month_old: percent(of(&r.month_old).model),
+        }
     };
-    let three = |s: &Scores| {
-        let [role, any, bans] = [s.picks_in_role, s.picks, s.bans].map(|c| pct(c.model));
-        format!("{role}, {any} and {bans}")
-    };
-    let mut out = vec![
-        format!(
-            "Picks in a chosen role: the real one is in the top {} {}",
-            report.k,
-            against(r.all.picks_in_role)
-        ),
-        format!("Picks in any role: {}", against(r.all.picks)),
-        format!("Bans: {}", against(r.all.bans)),
-    ];
-    if r.this_year.games > 0 {
-        out.push(format!("This year alone: {}", three(&r.this_year)));
-    }
-    out.push(format!(
-        "With match data a month old: {}, so keep it up to date",
-        three(&r.month_old)
-    ));
-    out.push(format!(
-        "Measured on {} games of series it didn't learn from, each knowing only the games before it",
-        r.all.games
-    ));
-    out
+    (r.all.games > 0).then(|| ResultsView {
+        top: u32::try_from(report.k).unwrap_or(u32::MAX),
+        games: r.all.games,
+        rows: vec![
+            row("Picks, role chosen", |s| s.picks_in_role),
+            row("Picks, any role", |s| s.picks),
+            row("Bans", |s| s.bans),
+        ],
+    })
 }
 
 #[cfg(test)]
@@ -60,54 +61,59 @@ mod tests {
     use super::*;
     use draft_engine::{Results, Weights};
 
-    fn report(games: u32) -> DraftReport {
+    fn report(games: u32) -> Vec<u8> {
         let hits = |hits| HitRate { hits, total: 100 };
-        let compared = |ours| Compared {
+        let compared = |ours: u32| Compared {
             model: hits(ours),
             unknown_team: hits(50),
             popular: hits(40),
             most_played: hits(30),
         };
-        let scores = |games| Scores {
+        let scores = |less: u32| Scores {
             games,
-            bans: compared(55),
-            picks_in_role: compared(80),
-            picks: compared(60),
+            bans: compared(55 - less),
+            picks_in_role: compared(80 - less),
+            picks: compared(60 - less),
         };
-        DraftReport {
-            format: 5,
+        let report = DraftReport {
+            format: 6,
             k: 5,
             weights: Weights::default(),
             games: 1000,
             results: Results {
-                all: scores(games),
-                this_year: scores(games),
-                month_old: scores(games),
+                all: scores(0),
+                this_year: scores(5),
+                month_old: scores(20),
                 ..Results::default()
             },
-        }
+        };
+        serde_json::to_vec(&report).unwrap()
     }
 
     #[test]
-    fn says_how_often_it_is_right_next_to_the_simple_lists() {
-        let json = serde_json::to_vec(&report(340)).unwrap();
+    fn compares_us_with_the_simple_lists() {
+        let v = results(&report(340)).unwrap();
+        assert_eq!((v.top, v.games), (5, 340));
+        let rows: Vec<_> = v
+            .rows
+            .iter()
+            .map(|r| (r.name.as_str(), r.ours, r.this_year, r.month_old))
+            .collect();
         assert_eq!(
-            lines(&json),
+            rows,
             [
-                "Picks in a chosen role: the real one is in the top 5 80% of the time (40% for the most popular lately, 30% for the players' most-played)",
-                "Picks in any role: 60% of the time (40% for the most popular lately, 30% for the players' most-played)",
-                "Bans: 55% of the time (40% for the most popular lately, 30% for the players' most-played)",
-                "This year alone: 80%, 60% and 55%",
-                "With match data a month old: 80%, 60% and 55%, so keep it up to date",
-                "Measured on 340 games of series it didn't learn from, each knowing only the games before it",
+                ("Picks, role chosen", 80, 75, 60),
+                ("Picks, any role", 60, 55, 40),
+                ("Bans", 55, 50, 35),
             ]
         );
+        assert_eq!((v.rows[0].popular, v.rows[0].most_played), (40, 30));
     }
 
     #[test]
-    fn nothing_measured_or_readable_gives_no_lines() {
-        assert!(report_lines(&report(0)).is_empty());
-        assert!(lines(b"").is_empty());
-        assert!(lines(b"{\"test\":{}}").is_empty(), "an older report");
+    fn nothing_measured_or_readable_gives_no_results() {
+        assert_eq!(results(&report(0)), None);
+        assert_eq!(results(b""), None);
+        assert_eq!(results(b"{\"test\":{}}"), None, "an older report");
     }
 }

@@ -196,7 +196,7 @@ fn skipped_bans_are_not_champions() {
 }
 
 #[test]
-fn win_rate_and_roles_follow_the_formulas() {
+fn counts_picks_wins_and_roles() {
     let g = games(200, 11, &meta());
     let m = DraftModel::train(&g, &base());
     let azir = c("Azir");
@@ -205,12 +205,11 @@ fn win_rate_and_roles_follow_the_formulas() {
             a.champion == azir && a.kind == ActionKind::Pick && (!won || g.winner == Some(a.side))
         })
     };
-    let picks = g.iter().filter(|g| picked(g, false)).count() as f32;
-    let wins = g.iter().filter(|g| picked(g, true)).count() as f32;
-    assert!((m.win(&azir) - (wins + 2.5) / (picks + 5.0)).abs() < 1e-6);
+    let picks = g.iter().filter(|g| picked(g, false)).count();
+    let wins = g.iter().filter(|g| picked(g, true)).count();
+    let stats = m.stats(&azir).unwrap();
+    assert_eq!((stats.picks as usize, stats.wins as usize), (picks, wins));
     assert!(m.role_share(&c("Poppy"), Role::Support) > 0.2);
-    assert_eq!(m.flex(&c("Poppy")), 3);
-    assert_eq!(m.flex(&azir), 1);
 }
 
 #[test]
@@ -249,8 +248,9 @@ fn every_suggestion_has_evidence_with_samples() {
         let presence = evidence(sug, &EvidenceKind::Presence).unwrap();
         assert_eq!(presence.sample, 100, "the latest games");
         assert!((1.0..=100.0).contains(&presence.value));
-        assert!(evidence(sug, &EvidenceKind::WinRate).is_some());
-        assert!(evidence(sug, &EvidenceKind::RoleShare).is_some());
+        assert!(evidence(sug, &EvidenceKind::Wins).is_some());
+        let role = |e: &Evidence| matches!(e.kind, EvidenceKind::RoleShare(_));
+        assert!(sug.evidence.iter().any(role));
     }
 }
 
@@ -268,6 +268,25 @@ fn scores_are_the_odds_of_each_champion_best_first() {
         assert!((all - 1.0).abs() < 1e-3, "{all}");
     }
     assert_eq!(m.suggest_bans(&s, 7).len(), 7);
+}
+
+#[test]
+fn says_which_role_it_is_for_first_and_then_the_others() {
+    let m = model();
+    let s = DraftState::new(Side::Blue);
+    let roles = |champion: &str, role: Role| -> Vec<Role> {
+        let list = m.suggest_picks(&s, Some(role), ALL);
+        let kinds = find(&list, champion).evidence.iter().map(|e| &e.kind);
+        kinds
+            .filter_map(|k| match k {
+                EvidenceKind::RoleShare(r) => Some(*r),
+                _ => None,
+            })
+            .collect()
+    };
+    let poppy = roles("Poppy", Role::Support);
+    assert_eq!(poppy, [Role::Support, Role::Top, Role::Jungle]);
+    assert_eq!(roles("Azir", Role::Mid), [Role::Mid]);
 }
 
 #[test]

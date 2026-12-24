@@ -14,7 +14,7 @@ About 4½ minutes, on the Windows machine.
 
 ## 2. Game 1 (1 min)
 1. Draft opens with that team. Point at each player's champions and "N of M left".
-2. Read out the first reason under the top ban, such as "… picked it in 11 of 40 games, won 7".
+2. Go along the top ban: how likely, taken in how many of the last 100 games, how often it wins, and a dot for each game their player had on it. Hover for the sentence.
 3. Ban and pick a few turns by clicking suggestions. On their turn the list says "Likely bans for …".
 4. On a pick, choose a **role**: the list narrows to it.
 

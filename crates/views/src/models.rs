@@ -1,5 +1,6 @@
 //! The draft model behind the suggestions, and how Settings describes it.
 
+use crate::metrics::ResultsView;
 use champions::Champions;
 use draft_engine::DraftModel;
 use serde::Serialize;
@@ -34,6 +35,6 @@ pub struct ModelStatus {
     pub path: Option<String>,
     /// Why it isn't loaded: missing, corrupt or outdated.
     pub problem: Option<String>,
-    /// Headline held-out results from training, when present.
-    pub metrics: Vec<String>,
+    /// How good it is on held-out games, when that was measured.
+    pub results: Option<ResultsView>,
 }

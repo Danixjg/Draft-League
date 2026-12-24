@@ -3,7 +3,8 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
   import Icon from '../lib/Icon.svelte'
-  import { commands, events, type Replay, type ReplayIndex, type TopFive } from '../lib/bindings'
+  import Score from '../lib/Score.svelte'
+  import { commands, events, type Replay, type ReplayIndex } from '../lib/bindings'
   import { nav } from '../lib/nav.svelte'
   import { choiceLine, mark, optionLabel, seriesOf, step, type Position } from '../lib/replay'
   import { statusText } from '../lib/scout'
@@ -94,8 +95,6 @@
 
 <svelte:window {onkeydown} />
 
-{#snippet count(t: TopFive)}<strong>{t.hits}</strong> of {t.total}{/snippet}
-
 <section class="replay">
   <div class="topbar">
     <h1>Replay</h1>
@@ -122,10 +121,12 @@
   {/if}
 
   {#if replay && game && now}
-    <p class="intro">
-      What the app would have shown on {replay.date}, knowing only the {replay.known_games.toLocaleString('en')} games before it, next to what the teams did.
-      The real choice was among its five for {@render count(replay.picks)} picks, {@render count(replay.picks_in_role)} once the role is known, and {@render count(replay.bans)} bans.
-    </p>
+    <div class="scores">
+      <p class="muted">Our five suggestions as they were on {replay.date}, after {replay.known_games.toLocaleString('en')} games. How often was the real choice among them?</p>
+      <Score label="Picks" score={replay.picks} />
+      <Score label="Picks, role known" score={replay.picks_in_role} />
+      <Score label="Bans" score={replay.bans} />
+    </div>
 
     <div class="panel player">
       <div class="controls">
@@ -185,7 +186,11 @@
         {:else}
           <div class="panel">
             <h2>In game {game.number}</h2>
-            <p class="score">The real choice was among the five for {@render count(game.picks)} picks, {@render count(game.picks_in_role)} once the role is known, and {@render count(game.bans)} bans.</p>
+            <div class="scores">
+              <Score label="Picks" score={game.picks} />
+              <Score label="Picks, role known" score={game.picks_in_role} />
+              <Score label="Bans" score={game.bans} />
+            </div>
           </div>
         {/if}
         {#if now.view.series?.locked.length}
@@ -207,8 +212,8 @@
   .topbar, .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; min-width: 0; }
   select { min-width: 0; max-width: 100%; }
-  .intro { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); max-width: 1000px; }
-  .intro strong { color: var(--gold-bright); }
+  .scores { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; }
+  .scores p { margin: 0; max-width: 400px; font-size: 13px; line-height: 1.4; }
   .player { display: flex; flex-direction: column; gap: 8px; }
   .spacer { flex: 1; }
   .play { min-width: 76px; }
@@ -223,7 +228,7 @@
   .mark.five { color: var(--gold-bright); font-weight: 700; }
   .lost { width: 32px; height: 32px; box-sizing: border-box; border: 1px solid var(--frame-strong); border-radius: 50%; }
   .timeline { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; }
-  .legend, .choice, .score { margin: 0; }
+  .legend, .choice { margin: 0; }
   .choice { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; }
   .choice.blue strong { color: var(--blue-side); }
   .choice.red strong { color: var(--red-side); }

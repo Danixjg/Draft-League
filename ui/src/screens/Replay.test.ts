@@ -2,6 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DraftView, ReplayChoice, ReplayTurn } from '../lib/bindings'
+import { suggestion } from '../lib/testing'
 import Replay from './Replay.svelte'
 
 const m = vi.hoisted(() => ({ replaySeries: vi.fn() }))
@@ -11,7 +12,7 @@ const view = (text: string | null): DraftView => ({
   our_side: 'Blue', we_draft_first: true, blue: side('Blue'), red: side('Red'),
   turn: text ? { seq: 0, side: 'Blue', kind: 'Pick', ours: true, text } : null,
   suggestions_for: text ? 'Blue' : null,
-  suggestions: text ? ['Ahri', 'Azir'].map((c) => ({ champion: c, name: c, score: 0.1, evidence: ['Won 52% of games, n = 40'] })) : [],
+  suggestions: text ? ['Ahri', 'Azir'].map((c) => suggestion(c)) : [],
   suggestion_role: null, open_roles: ['Top', 'Mid'], can_undo: true, complete: !text, stub: false, series: null, opponent: null,
 })
 const choice = (name: string, place: number): ReplayChoice => ({ ours: true, champion: name, name, place, role: 'Mid', place_in_role: place })

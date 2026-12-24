@@ -24,7 +24,7 @@ pub fn load_models(cache_dir: &Path, champions: &Champions) -> (Models, ModelSta
     let status = ModelStatus {
         path: Some(path.to_string_lossy().into_owned()),
         problem,
-        metrics: metrics::lines(&results),
+        results: metrics::results(&results),
     };
     (models, status)
 }
@@ -47,7 +47,7 @@ mod tests {
         assert!(!m.draft_trained);
         assert_eq!(status.problem.as_deref(), Some("not trained yet"));
         assert!(status.path.unwrap().ends_with("draft.bin"));
-        assert!(status.metrics.is_empty());
+        assert_eq!(status.results, None);
         let s = DraftState::new(Side::Blue);
         assert_eq!(m.draft.suggest_bans(&s, 5).len(), 5);
     }
@@ -65,7 +65,7 @@ mod tests {
         assert!(m.draft_trained);
         assert_eq!(m.draft.games(), 40);
         assert_eq!(status.problem, None);
-        assert!(status.metrics[0].starts_with("Picks in a chosen role"));
+        assert!(status.results.unwrap().games > 0);
     }
 
     #[test]

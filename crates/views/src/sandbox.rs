@@ -430,13 +430,14 @@ pub(crate) mod tests {
         assert_eq!((o.games, o.latest.as_deref()), (2, Some("2026-01-17")));
         assert_eq!((o.players[0].name.as_str(), o.players[0].left), ("Ada", 1));
 
-        // Their turn (red bans second): the ban RED makes in every game says so first.
+        // Their turn (red bans second): the ban RED makes in every game says so.
         s.apply(&c, "Zyra").unwrap();
         let trained = Models::trained(DraftModel::train(&games, &c));
         let v = s.view(&trained, &games, &ready(), &c, None);
         assert_eq!(v.suggestions_for, Some(Side::Red));
         let ahri = v.suggestions.iter().find(|s| s.champion == "Ahri").unwrap();
-        assert_eq!(ahri.evidence[0], "They banned it in 2 of 2 games");
+        let bans = ahri.their_bans.as_ref().unwrap();
+        assert_eq!((bans.games, bans.of), (2, 2));
     }
 
     #[test]

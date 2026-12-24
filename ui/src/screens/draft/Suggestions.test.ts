@@ -2,6 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DraftView, Role } from '../../lib/bindings'
+import { suggestion } from '../../lib/testing'
 import Suggestions from './Suggestions.svelte'
 
 vi.mock('../../lib/iconStore.svelte', () => ({
@@ -14,7 +15,7 @@ const view: DraftView = {
   red: { side: 'Red', ours: false, first: false, bans: [], picks: [] },
   turn: { seq: 6, side: 'Blue', kind: 'Pick', ours: true, text: 'Blue pick 1 of 5' },
   suggestions_for: 'Blue',
-  suggestions: [{ champion: 'Ahri', name: 'Ahri', score: 1, evidence: ['Won 52% of games, n = 40'] }],
+  suggestions: [suggestion('Ahri')],
   suggestion_role: 'Mid',
   open_roles: ['Top', 'Mid'],
   can_undo: true, complete: false, stub: false, series: null, opponent: null,
@@ -50,10 +51,61 @@ describe('Suggestions', () => {
     expect(render({ open_roles: [] }).target.querySelector('.roles')).toBeNull()
     expect(render({ open_roles: ['Bot'] }).target.querySelector('.roles')).toBeNull()
   })
-  it('adds the champion that is clicked, and shows why it is there', () => {
+  it('adds the champion that is clicked', () => {
     const { button, onpick } = render()
-    expect(button('Ahri')!.textContent).toContain('Won 52% of games, n = 40')
     button('Ahri')!.click()
     expect(onpick).toHaveBeenCalledWith('Ahri')
+  })
+
+  const figures = (el: Element) => [...el.querySelectorAll('li .figure')].map((f) => f.textContent!.replace(/\s+/g, ' ').trim())
+  const head = (el: Element) => [...el.querySelectorAll('.head span:not(.who)')].map((h) => h.textContent)
+
+  it('shows the reasons as figures under one heading each, with the sentence on hover', () => {
+    const { target } = render()
+    expect(head(target)).toEqual(['Likely', 'In last 100 games', 'Won'])
+    expect(figures(target)).toEqual(['', '49', '53% of 459'])
+    const cells = [...target.querySelectorAll('li .cell')]
+    expect(cells[1].getAttribute('title')).toBe('Picked or banned in 49 of the latest 100 games')
+    // The same for screen readers, which skip the figures.
+    expect(cells[1].querySelector('.sr')?.textContent).toBe('Picked or banned in 49 of the latest 100 games.')
+    // A share of seven games would say too much.
+    const few = suggestion('Locke', { wins: { won: 5, percent: 71, games: 7, text: 'Won 5 of 7 games' } })
+    expect(figures(render({ suggestions: [few] }).target)[2]).toBe('5 of 7')
+  })
+  it('has a column for matchups when there are any', () => {
+    const matchups = [{ champion: 'KSante', partner: false, times: '1.4', text: 'Picked into K’Sante in 56 of 295 games' }]
+    const { target } = render({ suggestions: [suggestion('Rumble', { matchups }), suggestion('Gnar')] })
+    expect(head(target).at(-1)).toBe('Matchup')
+    expect(figures(target)[3]).toMatch(/^into .*1\.4×$/)
+    const cells = target.querySelectorAll('li:last-child .cell')
+    expect(cells[3].getAttribute('title'), 'nothing to say').toBeNull()
+  })
+  it('names the role, with its share only when it is unusual', () => {
+    const roles = [
+      { role: 'Top' as const, percent: 64, text: '' },
+      { role: 'Mid' as const, percent: 36, text: '' },
+    ]
+    const of = (el: Element) => [...el.querySelectorAll('.role')].map((r) => r.textContent!.trim())
+    expect(of(render().target)).toEqual(['Top'])
+    expect(of(render({ suggestions: [suggestion('Ziggs', { roles })] }).target)).toEqual(['Top 64%', 'Mid 36%'])
+  })
+  it('has a column for the known players, and on their ban turn for their bans', () => {
+    const players = [{ name: 'Dhokla', picks: 6, wins: 5, text: 'Dhokla picked it in 6 of 40 games, won 5' }]
+    const picked = render({ suggestions: [suggestion('Rumble', { players })] }).target
+    expect(head(picked).at(-1)).toBe('Their player, ● won')
+    expect(figures(picked).at(-1)).toBe('6 Dhokla')
+    expect(picked.querySelectorAll('.pips .won')).toHaveLength(5)
+    expect(picked.querySelectorAll('.pips > span')).toHaveLength(6)
+
+    const their_bans = { games: 16, of: 40, text: 'They banned it in 16 of their latest 40 games' }
+    const turn = { seq: 1, side: 'Red' as const, kind: 'Ban' as const, ours: false, text: 'Red ban 1 of 5' }
+    const bans = render({ turn, suggestions_for: 'Red', suggestions: [suggestion('Rumble', { their_bans })] }).target
+    expect(head(bans).at(-1)).toBe('Their bans')
+    expect(figures(bans).at(-1)).toBe('16')
+  })
+  it('says so once per champion when there is no model', () => {
+    const { target } = render({ stub: true })
+    expect(target.querySelector('.head')).toBeNull()
+    expect(target.querySelector('li')?.textContent).toContain('No statistics')
   })
 })

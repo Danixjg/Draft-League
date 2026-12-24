@@ -25,7 +25,7 @@ fn scratch(name: &str) -> PathBuf {
 fn save_then_load_round_trips_into_nested_dirs() {
     let dir = scratch("roundtrip");
     let model = DraftModel::train(&games(120, 3, &meta()), &base()).with_weights(Weights {
-        pick: [0.9, 0.4, 0.5, 1.1],
+        pick: [[0.9, 0.4, 0.5, 1.1]; 2],
         ..Weights::default()
     });
     let path = dir.join(DRAFT_MODEL_FILE);

@@ -3,7 +3,7 @@
 
 use crate::evaluate::{evaluate, Replay, Results};
 use crate::logit::{self, Choice};
-use crate::model::{is_last_bans, DraftModel, Weights};
+use crate::model::{is_last_bans, is_last_picks, DraftModel, Weights};
 use crate::store::{write_atomic, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT};
 use champions::Champions;
 use core_model::split::is_test;
@@ -55,7 +55,7 @@ pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
         .filter(|g| !is_test(&g.game.series_id))
         .cloned()
         .collect();
-    let mut picks: Vec<Choice<4>> = Vec::new();
+    let mut picks: [Vec<Choice<4>>; 2] = Default::default();
     let mut bans: [Vec<Choice<3>>; 2] = Default::default();
     let replay = Replay {
         champions,
@@ -79,7 +79,7 @@ pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
                 (ActionKind::Pick, Some(role)) => {
                     let reasons = model.pick_reasons(s, s.our_side, profile, role);
                     let options = open.iter().map(|&i| reasons[i]).collect();
-                    picks.push(Choice { options, taken });
+                    picks[usize::from(is_last_picks(s))].push(Choice { options, taken });
                 }
                 (ActionKind::Pick, None) => {}
                 (ActionKind::Ban, _) => {
@@ -94,7 +94,7 @@ pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
     );
     let default = Weights::default();
     Weights {
-        pick: logit::fit(&picks).unwrap_or(default.pick),
+        pick: std::array::from_fn(|i| logit::fit(&picks[i]).unwrap_or(default.pick[i])),
         ban: std::array::from_fn(|i| logit::fit(&bans[i]).unwrap_or(default.ban[i])),
     }
 }

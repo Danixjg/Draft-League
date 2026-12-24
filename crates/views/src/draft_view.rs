@@ -2,11 +2,10 @@
 //! ban/pick slots, the current turn, and the top-5 suggestions with evidence lines.
 
 use crate::opponent_view::OpponentView;
+use crate::reasons::{suggestion_view, SuggestionView};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, DraftAction, Role, Side};
-use draft_engine::{
-    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Opponent, Turn,
-};
+use draft_engine::{is_skipped_ban, DraftModel, DraftState, Opponent, Turn};
 use serde::Serialize;
 
 /// Suggestions shown per turn.
@@ -40,15 +39,6 @@ pub struct TurnView {
     pub ours: bool,
     /// "Blue ban 3 of 5".
     pub text: String,
-}
-
-#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct SuggestionView {
-    pub champion: String,
-    pub name: String,
-    pub score: f32,
-    /// One readable line per evidence item ("Picked or banned in 68% of games, n = 412").
-    pub evidence: Vec<String>,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -113,58 +103,6 @@ pub(crate) fn name_of(champions: &Champions, id: &ChampionId) -> String {
     champions
         .by_id(id)
         .map_or_else(|| id.0.clone(), |c| c.name.clone())
-}
-
-fn pct(v: f32) -> i32 {
-    // Rounded percentage of a share in 0..=1.
-    (v * 100.0).round() as i32
-}
-
-/// One readable line for an evidence item, with its sample size.
-pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
-    let count = e.value.round() as u32;
-    match &e.kind {
-        EvidenceKind::Presence => format!(
-            "Picked or banned in {count} of the latest {} games",
-            e.sample
-        ),
-        EvidenceKind::WinRate => format!("Won {}% of games, n = {}", pct(e.value), e.sample),
-        EvidenceKind::RoleShare => {
-            format!(
-                "Played in this role {}% of the time, n = {}",
-                pct(e.value),
-                e.sample
-            )
-        }
-        EvidenceKind::Into { champion, games } => format!(
-            "Picked into {} in {games} of {} games, {:.1} times the usual rate",
-            name_of(champions, champion),
-            e.sample,
-            e.value
-        ),
-        EvidenceKind::With { champion, games } => format!(
-            "Picked with {} in {games} of {} games, {:.1} times the usual rate",
-            name_of(champions, champion),
-            e.sample,
-            e.value
-        ),
-        EvidenceKind::Flex => format!("Flex pick: played in {count} roles, n = {}", e.sample),
-        EvidenceKind::PickedBy {
-            player,
-            wins,
-            known_results,
-        } => {
-            let won = match *known_results {
-                0 => String::new(),
-                n if n == count => format!(", won {wins}"),
-                n => format!(", won {wins} of the {n} with a known result"),
-            };
-            format!("{player} picked it in {count} of {} games{won}", e.sample)
-        }
-        EvidenceKind::BannedByTeam => {
-            format!("They banned it in {count} of {} games", e.sample)
-        }
-    }
 }
 
 fn side_view(s: &DraftState, next: Option<Turn>, side: Side, champions: &Champions) -> SideView {
@@ -259,18 +197,10 @@ pub fn draft_view(
             }
         };
     }
+    let first = list.first().map_or(1.0, |s| s.score);
     let suggestions = list
         .iter()
-        .map(|sg| SuggestionView {
-            champion: sg.champion.0.clone(),
-            name: name_of(champions, &sg.champion),
-            score: sg.score,
-            evidence: sg
-                .evidence
-                .iter()
-                .map(|e| evidence_line(e, champions))
-                .collect(),
-        })
+        .map(|s| suggestion_view(s, first, champions))
         .collect();
     DraftView {
         our_side: s.our_side,
@@ -448,60 +378,5 @@ mod tests {
             .picks
             .iter()
             .all(|p| p.champion.is_some() && !p.active));
-    }
-
-    #[test]
-    fn evidence_lines_read_like_the_spec() {
-        let c = champs();
-        let e = |kind, value, sample| Evidence {
-            kind,
-            value,
-            sample,
-        };
-        let into = EvidenceKind::Into {
-            champion: id("KSante"),
-            games: 9,
-        };
-        let with = EvidenceKind::With {
-            champion: id("Jinx"),
-            games: 12,
-        };
-        assert_eq!(
-            evidence_line(&e(EvidenceKind::Presence, 68.0, 100), &c),
-            "Picked or banned in 68 of the latest 100 games"
-        );
-        assert_eq!(
-            evidence_line(&e(into, 1.52, 41), &c),
-            "Picked into K'Sante in 9 of 41 games, 1.5 times the usual rate"
-        );
-        assert_eq!(
-            evidence_line(&e(with, 3.0, 30), &c),
-            "Picked with Jinx in 12 of 30 games, 3.0 times the usual rate"
-        );
-        assert_eq!(
-            evidence_line(&e(EvidenceKind::Flex, 3.0, 90), &c),
-            "Flex pick: played in 3 roles, n = 90"
-        );
-        let picked_by = |wins, known_results| EvidenceKind::PickedBy {
-            player: "Player B".into(),
-            wins,
-            known_results,
-        };
-        assert_eq!(
-            evidence_line(&e(picked_by(8, 12), 12.0, 40), &c),
-            "Player B picked it in 12 of 40 games, won 8"
-        );
-        assert_eq!(
-            evidence_line(&e(picked_by(8, 11), 12.0, 40), &c),
-            "Player B picked it in 12 of 40 games, won 8 of the 11 with a known result"
-        );
-        assert_eq!(
-            evidence_line(&e(EvidenceKind::BannedByTeam, 14.0, 40), &c),
-            "They banned it in 14 of 40 games"
-        );
-        assert_eq!(
-            evidence_line(&e(picked_by(0, 0), 2.0, 5), &c),
-            "Player B picked it in 2 of 5 games"
-        );
     }
 }

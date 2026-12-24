@@ -13,7 +13,8 @@
 ## Screens
 1. **Draft:**
    - Two columns with 5 bans and 5 picks each, the current turn highlighted.
-   - Top 5 bans or picks for the side to move, each with its evidence. Picks are for any open role, or one the coach chooses.
+   - Top 5 bans or picks for the side to move, each with its reasons. Picks are for any open role, or one the coach chooses.
+   - **Reasons are figures, not sentences**, in columns so the five can be compared: a bar for how likely (against the first), a count and bar for the latest 100 games, wins "of n", the matchup as an icon and "1.4×", their player's picks with a dot per game. A column without anything in it isn't shown. A share under 20 games is shown as wins, not as a percentage. Every figure has its full sentence on hover and for screen readers (`reasons.rs`).
    - Series bar: start a best of 1, 3 or 5, record each result, see what is locked and who played it.
    - Opponent bar: each of their players' champions, and what is left of them (specs/10-opponent-draft.md).
    - "We are" sets the side and "and draft" the order. Changing them keeps the bans and picks. After a loss, the series bar says who has First Selection.

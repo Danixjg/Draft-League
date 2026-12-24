@@ -19,14 +19,14 @@ Bans 1 2 1 2 1 2, picks 1 2 2 1 1 2, bans 2 1 2 1, picks 2 1 1 2, where team 1 d
 ## Scoring
 A suggestion's score is how likely a pro team is to take that champion now.
 
-**Picks in a role.** Four reasons, all logarithms, with learned weights:
+**Picks in a role.** Four reasons, all logarithms, with learned weights. A team's first three picks and its last two have their own, because the last ones follow what is popular less:
 
-| Reason | What it is | Weight |
-|---|---|---|
-| Lately | How often it is picked in the role when it is open. A game counts half after 14 days, about a patch | 0.87 |
-| Player | How often the player in that role picks it. A game counts half after 28 days. Unknown player: the usual rate | 0.41 |
-| Lane | How much more often than usual it is played into the lane opponent's champion | 0.47 |
-| Partner | The same next to the bot champion for a support, and the other way round | 1.04 |
+| Reason | What it is | First three | Last two |
+|---|---|---|---|
+| Lately | How often it is picked in the role when it is open. A game counts half after 14 days, about a patch | 1.00 | 0.72 |
+| Player | How often the player in that role picks it. A game counts half after 28 days. Unknown player: the usual rate | 0.46 | 0.37 |
+| Lane | How much more often than usual it is played into the lane opponent's champion | 0.65 | 0.42 |
+| Partner | The same next to the bot champion for a support, and the other way round | 1.58 | 0.82 |
 
 "When it is open" matters: a champion that is always banned, or locked by the series, isn't unpopular.
 
@@ -34,7 +34,9 @@ A suggestion's score is how likely a pro team is to take that champion now.
 
 **Bans** weigh how often the champion is banned when it is open, how often it is picked in the other team's open roles, and how often their players pick it. A team's first three bans and its last two have their own weights.
 
-**Reasons shown** are plain counts a coach can check: the player's games, the lane and the partner, the latest 100 games, win rate, roles. Win rate and what a team usually bans don't move the ranking: on the validation series they didn't help.
+**The score is honest up to about 40%.** Over all held-out turns, what it calls 12% happens 10 to 14% of the time, and 35% happens 30 to 33%. Above 40% it is too sure when any role is open (it says 47%, it happens 27%), so the interface never shows a higher figure than "more than 25%" there.
+
+**Reasons shown** are plain counts a coach can check: the player's games, the lane and the partner, the latest 100 games, games won, roles. Win rate and what a team usually bans don't move the ranking: on the validation series they didn't help.
 
 ## Training
 `cargo setup` trains it (`--retrain` to do it again) and writes `.cache/models/draft.bin` and `.cache/metrics/draft.json`. Settings shows the results.

@@ -12,9 +12,7 @@ use serde::{Deserialize, Serialize};
 
 pub const ROLES: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
 
-/// Smoothing for win rates: (wins + K·0.5) / (picks + K).
-const WIN_PRIOR: f32 = 5.0;
-/// A role counts towards `flex` at this share or above.
+/// A champion is played in a role from this share of its games.
 const FLEX_SHARE: f32 = 0.2;
 /// Added to a share before its logarithm, so that "never" isn't infinitely unlikely.
 const FLOOR: f32 = 1e-3;
@@ -37,17 +35,16 @@ pub(crate) fn role_index(r: Role) -> usize {
 pub enum EvidenceKind {
     /// Value = the latest games it was picked or banned in, sample = the latest games.
     Presence,
-    /// Smoothed win rate. Sample = picks.
-    WinRate,
-    /// Share of games in the role considered. Sample = games with a known role.
-    RoleShare,
+    /// Value = games won, sample = picks.
+    Wins,
+    /// Share of its games in this role. The first is the role it is suggested for, any
+    /// others have a share of at least 0.2. Sample = games with a known role.
+    RoleShare(Role),
     /// It was picked into the given champion, in the same role, in `games` games. Value =
     /// how many times the usual rate that is, sample = all games of the given champion.
     Into { champion: ChampionId, games: u32 },
     /// The same for the bot champion next to a support, or the other way round.
     With { champion: ChampionId, games: u32 },
-    /// Number of roles with share ≥ 0.2. Sample = games with a known role.
-    Flex,
     /// One of the opponent's players picks it. Value = picks, sample = their games.
     PickedBy {
         player: String,
@@ -93,7 +90,8 @@ pub(crate) type BanReasons = [f32; 3];
 /// How much each reason counts. All reasons are logarithms, so weights are exponents.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Weights {
-    pub pick: PickReasons,
+    /// For a team's first three picks, and its last two.
+    pub pick: [PickReasons; 2],
     /// For a team's first three bans, and its last two.
     pub ban: [BanReasons; 2],
 }
@@ -102,7 +100,7 @@ pub struct Weights {
 impl Default for Weights {
     fn default() -> Self {
         Weights {
-            pick: [1.0, 0.5, 0.5, 0.5],
+            pick: [[1.0, 0.5, 0.5, 0.5]; 2],
             ban: [[1.0, 0.0, 0.5], [0.5, 0.5, 0.5]],
         }
     }
@@ -159,25 +157,11 @@ impl DraftModel {
         Some(self.history.stats(self.history.place(c)?))
     }
 
-    /// (wins + 5·0.5) / (picks + 5).
-    pub fn win(&self, c: &ChampionId) -> f32 {
-        let (wins, picks) = self.stats(c).map_or((0, 0), |s| (s.wins, s.picks));
-        (wins as f32 + WIN_PRIOR * 0.5) / (picks as f32 + WIN_PRIOR)
-    }
-
     pub fn role_share(&self, c: &ChampionId, r: Role) -> f32 {
         match self.stats(c) {
             Some(s) if s.role_games() > 0 => s.roles[role_index(r)] as f32 / s.role_games() as f32,
             _ => 0.0,
         }
-    }
-
-    /// Number of roles with share ≥ 0.2.
-    pub fn flex(&self, c: &ChampionId) -> u32 {
-        ROLES
-            .iter()
-            .filter(|&&r| self.role_share(c, r) >= FLEX_SHARE)
-            .count() as u32
     }
 
     /// Roles `side` still has to fill, with its picks in their most likely roles.
@@ -353,10 +337,11 @@ impl DraftModel {
         }
         let picked = s.actions.iter().filter(|a| a.kind == ActionKind::Pick);
         let role_odds = self.history.role_odds(picked.count(), &open);
+        let weights = &self.weights.pick[usize::from(is_last_picks(s))];
         let mut odds = vec![0.0; from.len()];
         for (role, p) in open.iter().zip(role_odds) {
             let reasons = self.pick_reasons(s, side, profile, *role);
-            let in_role = self.odds_of(&from, &self.weights.pick, &reasons);
+            let in_role = self.odds_of(&from, weights, &reasons);
             for (all, x) in odds.iter_mut().zip(in_role) {
                 *all += p * x;
             }
@@ -474,19 +459,16 @@ impl DraftModel {
         let recent = self.history.recent_games();
         out.push(Evidence::new(EvidenceKind::Presence, taken as f32, recent));
         let stats = self.history.stats(i);
-        out.push(Evidence::new(
-            EvidenceKind::WinRate,
-            self.win(c),
-            stats.picks,
-        ));
-        if stats.role_games() > 0 {
-            let share = role.map_or(0.0, |r| self.role_share(c, r));
-            let games = stats.role_games();
-            out.push(Evidence::new(EvidenceKind::RoleShare, share, games));
-            let flex = self.flex(c);
-            if flex >= 2 {
-                out.push(Evidence::new(EvidenceKind::Flex, flex as f32, games));
-            }
+        let wins = stats.wins as f32;
+        out.push(Evidence::new(EvidenceKind::Wins, wins, stats.picks));
+        let games = stats.role_games();
+        if games > 0 {
+            let played = |r: &Role| self.role_share(c, *r) >= FLEX_SHARE;
+            let others = ROLES.into_iter().filter(|r| Some(*r) != role && played(r));
+            out.extend(role.into_iter().chain(others).map(|r| {
+                let share = self.role_share(c, r);
+                Evidence::new(EvidenceKind::RoleShare(r), share, games)
+            }));
         }
         out
     }
@@ -519,6 +501,12 @@ impl DraftModel {
         }
         out
     }
+}
+
+/// Whether the next pick is one of the last two of a team, after the second bans.
+pub(crate) fn is_last_picks(s: &DraftState) -> bool {
+    let picked = s.actions.iter().filter(|a| a.kind == ActionKind::Pick);
+    picked.count() >= 6
 }
 
 /// Whether the next ban is one of the last two of a team, after the first picks.

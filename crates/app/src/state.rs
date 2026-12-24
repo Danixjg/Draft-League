@@ -294,7 +294,7 @@ mod tests {
         assert!(!app.models().unwrap().draft_trained, "nothing to update");
 
         let mut weights = Weights::default();
-        weights.pick[0] = 0.7;
+        weights.pick[0][0] = 0.7;
         let champions = Champions::load_bundled().unwrap();
         let trained = DraftModel::train(&games[..1], &champions).with_weights(weights);
         trained

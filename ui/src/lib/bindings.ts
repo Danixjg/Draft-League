@@ -170,6 +170,13 @@ export type IconSheets = {
 	missing: string[],
 };
 
+/**  How likely it is, compared with the first suggestion. */
+export type LikelyView = {
+	/**  100 for the first. */
+	percent: number,
+	text: string,
+};
+
 /**  A champion locked by Fearless. */
 export type LockedView = {
 	champion: string,
@@ -180,14 +187,24 @@ export type LockedView = {
 	ours: boolean,
 };
 
+/**  Picked into the lane opponent's champion, or next to the lane partner's, more than usual. */
+export type MatchupView = {
+	champion: string,
+	/**  Next to it; else into it. */
+	partner: boolean,
+	/**  "1.4": how many times the usual rate. */
+	times: string,
+	text: string,
+};
+
 /**  The model as Settings shows it. */
 export type ModelStatus = {
 	/**  Its file; `None` in the web version. */
 	path: string | null,
 	/**  Why it isn't loaded: missing, corrupt or outdated. */
 	problem: string | null,
-	/**  Headline held-out results from training, when present. */
-	metrics: string[],
+	/**  How good it is on held-out games, when that was measured. */
+	results: ResultsView | null,
 };
 
 export type ObjectiveRow = {
@@ -234,6 +251,13 @@ export type PathView = {
 	ok: boolean,
 };
 
+export type PlayerPicksView = {
+	name: string,
+	picks: number,
+	wins: number,
+	text: string,
+};
+
 export type PoolChampionView = {
 	champion: string,
 	name: string,
@@ -242,6 +266,13 @@ export type PoolChampionView = {
 	known_results: number,
 	/**  Why they can't pick it any more: "Banned", "Picked", "Locked, game 1". */
 	unavailable: string | null,
+};
+
+/**  In how many of the latest games. */
+export type RecentView = {
+	games: number,
+	of: number,
+	text: string,
 };
 
 /**  A series seen by one of its teams. */
@@ -310,8 +341,35 @@ export type ReplayTurn = {
 	choice: ReplayChoice | null,
 };
 
+export type ResultRow = {
+	name: string,
+	ours: number,
+	/**  The champions taken most in the latest games. */
+	popular: number,
+	/**  The champions the players picked most. */
+	most_played: number,
+	/**  Ours in the latest year only. */
+	this_year: number,
+	/**  Ours when the match data is a month old. */
+	month_old: number,
+};
+
+/**  How often the real choice was among the first `top` of a list, in percent. */
+export type ResultsView = {
+	top: number,
+	/**  Games it was measured on. */
+	games: number,
+	rows: ResultRow[],
+};
+
 /**  Lane role. GRID never fills it; the Data agent infers it. */
 export type Role = "Top" | "Jungle" | "Mid" | "Bot" | "Support";
+
+export type RoleView = {
+	role: Role,
+	percent: number,
+	text: string,
+};
 
 export type ScoutFilter = {
 	event: string | null,
@@ -437,9 +495,15 @@ export type Sprite = {
 export type SuggestionView = {
 	champion: string,
 	name: string,
-	score: number | null,
-	/**  One readable line per evidence item ("Picked or banned in 68% of games, n = 412"). */
-	evidence: string[],
+	likely: LikelyView,
+	/**  The role it is suggested for, then others it is played in. */
+	roles: RoleView[],
+	recent: RecentView | null,
+	wins: WinsView | null,
+	matchups: MatchupView[],
+	/**  Players of the known opponent who pick it, the most first. */
+	players: PlayerPicksView[],
+	their_bans: RecentView | null,
 };
 
 export type TeamOption = {
@@ -466,6 +530,13 @@ export type TurnView = {
 	kind: ActionKind,
 	ours: boolean,
 	/**  "Blue ban 3 of 5". */
+	text: string,
+};
+
+export type WinsView = {
+	won: number,
+	percent: number,
+	games: number,
 	text: string,
 };
 

@@ -12,13 +12,13 @@ A series that was played, turn by turn: what the app would have shown that day, 
 
 ## Rules
 - **Only the past.** The counts come from the games before the series, and so does what is known of the opponent. A game never sees itself, another game of its series, or anything later.
-- How much each reason counts is learned once for all (specs/03-draft.md), on the training series. So a training series helped to set those ten numbers, if little. Cloud9's latest series, against LYON on 3 October 2026, is held out.
+- How much each reason counts is learned once for all (specs/03-draft.md), on the training series. So a training series helped to set those fourteen numbers, if little. Cloud9's latest series, against LYON on 3 October 2026, is held out.
 - **The app's own rules play the draft** (`Sandbox`), so the replay can't show a screen the app wouldn't. A ban missing from the data is a lost ban, shown as "No ban".
 - A series with a draft the rules refuse isn't offered. That is 2 of 728: GRID filed two of their actions the wrong way round.
 - The team we look from is the one chosen. Its own players' habits don't count for its picks, as in Draft.
 
 ## Measured
-On 24 December 2026, Cloud9's latest 14 series (43 games): 50% of picks in the five, 72% for their role, 45% of bans. That is below the 60%, 82% and 55% over all held-out games. Likely reason: the match data has 55 games from July to October 2026, after about 95 in each of April and May, and the suggestions live on recent games.
+On 24 December 2026, Cloud9's latest 14 series (43 games): 52% of picks in the five, 72% for their role, 45% of bans. That is below the 60%, 83% and 55% over all held-out games. Likely reason: the match data has 55 games from July to October 2026, after about 95 in each of April and May, and the suggestions live on recent games.
 
 A replay takes about 50 ms on the desktop and 0.1 s in the browser.
 

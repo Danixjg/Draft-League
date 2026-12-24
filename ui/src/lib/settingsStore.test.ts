@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ModelStatus, SettingsView } from './bindings'
 import { createSettingsStore } from './settingsStore.svelte'
 
-const model = (problem: string | null): ModelStatus => ({ path: 'draft.bin', problem, metrics: [] })
+const model = (problem: string | null): ModelStatus => ({ path: 'draft.bin', problem, results: null })
 const untrained = expect.stringContaining('not trained yet')
 
 function fixture() {

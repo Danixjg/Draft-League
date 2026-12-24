@@ -147,7 +147,7 @@ impl Open {
             model_status: ModelStatus {
                 path: None,
                 problem: None,
-                metrics: metrics::lines(&site.metrics),
+                results: metrics::results(&site.metrics),
             },
             games_status: GamesStatus {
                 state: GamesState::Ready,

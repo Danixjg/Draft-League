@@ -5,7 +5,7 @@ A desktop app that prepares a League of Legends team for a Fearless series again
 - **Scout:** what a team picks, bans and gets banned, and which objectives it takes first, by event and date.
 - **Draft the series:** a best of 1, 3 or 5 in which every pick locks for both teams. Side and draft order are set separately, as the 2026 rules allow. Choose the opponent and see each of their players' champions, and what is left of them after every game.
 - **Replay a real series:** step through any series in the data and see what the app would have shown that day next to what the teams did, misses included. It opens on Cloud9's latest one.
-- **Suggestions with reasons:** five bans or picks each turn, with the numbers behind them, such as how often their mid laner picked a champion and won.
+- **Suggestions with reasons:** five bans or picks each turn, with the reasons as figures side by side: how likely each is, how often it was taken lately, how often it wins, what it is good into or next to, and how their player did on it. Hover over a figure for the sentence behind it.
 
 It does these few things and nothing else. A feature stays only if it does its job really well, and [the overview](specs/00-overview.md#removed) says what was cut and why.
 
@@ -60,7 +60,7 @@ In **RustRover**, open the folder and run **Set up and run**.
 
 | | Breaking League | Most popular lately | Players' most-played |
 |---|---|---|---|
-| Picks, once the coach chooses a role | **82%** | 77% | 72% |
+| Picks, once the coach chooses a role | **83%** | 77% | 72% |
 | Picks, any open role | **60%** | 45% | 40% |
 | Bans | **55%** | 43% | 32% |
 
@@ -68,7 +68,7 @@ The other two columns are lists anyone could make: the champions picked or banne
 
 - **2026 alone** (98 games): 79%, 59% and 50%. It also beats both lists there.
 - **Fresh data matters most.** With match data a week old it is 80%, 57% and 51%; a month old, 66%, 42% and 37%. Update the data before a match.
-- **Cloud9's latest 14 series** are harder: 72%, 50% and 45%. The data has few games from those months. **Replay** shows each of them turn by turn.
+- **Cloud9's latest 14 series** are harder: 72%, 52% and 45%. The data has few games from those months. **Replay** shows each of them turn by turn.
 - **Knowing the opponent** adds 1 to 2 points. Most of what a team picks is what everybody picks at the time. Their players' records still show next to every suggestion.
 
 These say how well it predicts what pros do, not that following it wins games. Training writes the numbers to `.cache/metrics/draft.json`, and **Settings** shows them.

@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { commands, events } from '../lib/bindings'
+  import Results from '../lib/Results.svelte'
   import { settings } from '../lib/settingsStore.svelte'
 
   const form = settings.form()
@@ -77,11 +78,7 @@
         <p class="ok">Loaded</p>
       {/if}
       <p class="hint path">{view.model.path}</p>
-      {#if view.model.metrics.length}
-        <ul class="metrics">
-          {#each view.model.metrics as line (line)}<li>{line}</li>{/each}
-        </ul>
-      {/if}
+      {#if view.model.results}<Results results={view.model.results} />{/if}
     </div>
 
     <div class="panel">
@@ -98,7 +95,6 @@
 
 <style>
   .settings { display: flex; flex-direction: column; gap: 14px; max-width: 900px; }
-  .metrics { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
   label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; margin-top: 8px; }
   input { width: 100%; }
   p.ok, p.bad { margin: 6px 0 0; font-size: 13px; }

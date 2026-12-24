@@ -79,8 +79,7 @@ The profile belongs to a **side** of the draft, not to "the enemy of `our_side`"
 - `DraftView` gains the opponent panel (team, games, latest date, players and pools with
   their availability). A command sets or clears the opponent.
 - The team list is Scout's. The Draft screen reloads when the games finish loading.
-- New evidence lines come first: "{player} picked it in 12 of 40 games, won 8" and
-  "They banned it in 14 of 40 games".
+- Their habits have their own column: a player's picks, or on their ban turn how often they ban it.
 
 ## Constraints
 - Match data and anything derived from it stay out of git. Test on invented games; the
