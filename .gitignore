@@ -11,6 +11,8 @@ stl-hackathon-2026-grid-starter/
 *.parquet
 *.sqlite
 *.duckdb
+# The web version's data file (specs/12-web.md)
+*.data
 
 # Videos are local only
 *.mp4

@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+# Read the games out of the match data.
+grid = ["dep:grid-adapter"]
 # Games to test with, for the crates that build on this one.
 test-games = []
 
@@ -14,6 +16,7 @@ test-games = []
 core-model = { workspace = true, features = ["specta"] }
 champions.workspace = true
 draft-engine = { path = "../draft-engine" }
+grid-adapter = { path = "../grid-adapter", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 # TypeScript types for the interface; same pin as the app's tauri-specta stack.

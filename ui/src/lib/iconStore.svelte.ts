@@ -44,13 +44,13 @@ export function createIconStore(api: IconApi) {
     get champions() {
       return champions
     },
-    /** Load once; later calls return the same promise. */
+    /** Load once; later calls return the same promise. Without icons, names still show. */
     load(): Promise<void> {
       loading ??= (async () => {
         api.onSheetsReady(() => void loadSheets())
         const [index] = await Promise.all([api.iconIndex(), loadSheets()])
         lookup.index = index
-      })()
+      })().catch((e) => console.error('champion icons not loaded:', e))
       return loading
     },
   }

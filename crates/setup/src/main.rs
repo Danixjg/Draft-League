@@ -4,6 +4,7 @@ use setup::args::{parse, ArgError, Options, USAGE};
 use setup::data::{self, Data, DATA_LICENSE, DATA_REPO};
 use setup::models;
 use setup::tools::{self, run, NPM};
+use setup::website;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -25,7 +26,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("\nStopped: {e}");
-            eprintln!("Then run `cargo setup` again. It skips what is already done.");
+            eprintln!("Then run the same command again. It skips what is already done.");
             ExitCode::FAILURE
         }
     }
@@ -37,7 +38,7 @@ fn setup(options: Options) -> Result<(), String> {
     let env = |name| std::env::var_os(name).filter(|v| !v.is_empty());
 
     step(1, "Tools");
-    let missing = tools::missing();
+    let missing = tools::missing(options.web);
     if !missing.is_empty() {
         return Err(missing.join("\n  "));
     }
@@ -45,16 +46,30 @@ fn setup(options: Options) -> Result<(), String> {
     step(2, "Match data");
     let data = get_data(env("STL_DATA_DIR").as_deref(), &root)?;
 
-    step(3, "App (the first build takes a few minutes)");
-    build_app(&root)?;
-
-    step(4, "Draft model");
+    step(3, "Draft model");
     let cache = env("BL_CACHE_DIR").map_or_else(|| root.join(".cache"), PathBuf::from);
     if models::trained(&cache) && !options.retrain {
         println!("Already trained.");
     } else {
         train(&data, &cache)?;
     }
+
+    if options.web {
+        step(4, "Web version");
+        let site = root.join(website::FOLDER);
+        build_website(&root, &data, &cache, &site)?;
+        println!("\nReady in {}: {}", minutes(start), site.display());
+        println!("{}", website::BEFORE_PUBLISHING);
+        return if options.launch {
+            println!("\nOpening it from this computer. Stop with Ctrl+C.");
+            run(npm(&root).args(["run", "--silent", "preview:web"]))
+        } else {
+            Ok(())
+        };
+    }
+
+    step(4, "App (the first build takes a few minutes)");
+    build_app(&root)?;
 
     println!("\nReady in {}.", minutes(start));
     if !options.launch {
@@ -112,16 +127,48 @@ fn get_data(env: Option<&OsStr>, root: &Path) -> Result<PathBuf, String> {
     })
 }
 
+/// npm, for the interface.
+fn npm(root: &Path) -> Command {
+    let mut command = Command::new(NPM);
+    command.current_dir(root.join("ui"));
+    command
+}
+
+fn install_packages(root: &Path) -> Result<(), String> {
+    if tools::packages_installed(&root.join("ui")) {
+        return Ok(());
+    }
+    run(npm(root).args(["ci", "--no-audit", "--no-fund", "--loglevel=error"]))
+}
+
+fn cargo(root: &Path) -> Command {
+    let mut command = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    command.current_dir(root);
+    command
+}
+
+/// The page, the program it runs, and the data that shows, in the folder `site`.
+fn build_website(root: &Path, data: &Path, cache: &Path, site: &Path) -> Result<(), String> {
+    const TARGET: &str = "wasm32-unknown-unknown";
+    if !tools::rust_builds_for(TARGET) {
+        run(Command::new("rustup").args(["target", "add", TARGET]))?;
+    }
+    install_packages(root)?;
+    run(npm(root).args(["run", "--silent", "build:web"]))?;
+    run(cargo(root).args(["build", "--release", "-p", "web", "--target", TARGET]))?;
+    let target = root.join("target").join(TARGET);
+    let program = target.join("release").join("web.wasm");
+    println!("Reading every match…");
+    website::add_program_and_data(site, &program, data, cache)
+}
+
 /// The interface first: the app has it built in.
 fn build_app(root: &Path) -> Result<(), String> {
     let ui = root.join("ui");
-    if !tools::packages_installed(&ui) {
-        let args = ["ci", "--no-audit", "--no-fund", "--loglevel=error"];
-        run(Command::new(NPM).args(args).current_dir(&ui))?;
-    }
+    install_packages(root)?;
     if !tools::interface_built(&ui) {
         let args = ["run", "--silent", "build", "--", "--logLevel", "warn"];
-        run(Command::new(NPM).args(args).current_dir(&ui))?;
+        run(npm(root).args(args))?;
         tools::mark_interface_built(&ui)?;
     }
     run(&mut app(root, "build"))
@@ -129,13 +176,11 @@ fn build_app(root: &Path) -> Result<(), String> {
 
 /// `cargo build` or `cargo run` of the app as released, with the interface built in.
 fn app(root: &Path, verb: &str) -> Command {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = Command::new(cargo);
+    let mut command = cargo(root);
     command
         .args([verb, "--release", "-p", "app"])
         .args(["--bin", "breaking-league"])
-        .args(["--features", "tauri/custom-protocol"])
-        .current_dir(root);
+        .args(["--features", "tauri/custom-protocol"]);
     command
 }
 

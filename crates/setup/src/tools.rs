@@ -36,8 +36,9 @@ fn version(program: &str) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// What is missing from this machine, one line each, with where to get it.
-pub fn missing() -> Vec<String> {
+/// What is missing from this machine, one line each, with where to get it. The web
+/// version doesn't need what the app's window does.
+pub fn missing(web: bool) -> Vec<String> {
     let mut out = Vec::new();
     if version("git").is_none() {
         out.push("Git isn't installed: https://git-scm.com/downloads".into());
@@ -47,7 +48,7 @@ pub fn missing() -> Vec<String> {
     if node.is_some() && version(NPM).is_none() {
         out.push("npm isn't installed. It comes with Node.js: https://nodejs.org/".into());
     }
-    if cfg!(target_os = "linux") && !has_webkit() {
+    if cfg!(target_os = "linux") && !web && !has_webkit() {
         out.push(
             "WebKitGTK isn't installed. On Debian or Ubuntu: \
              sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev"
@@ -55,6 +56,16 @@ pub fn missing() -> Vec<String> {
         );
     }
     out
+}
+
+/// Whether the installed Rust can build for `target`.
+pub fn rust_builds_for(target: &str) -> bool {
+    let args = ["--print", "target-libdir", "--target", target];
+    let Ok(out) = Command::new("rustc").args(args).output() else {
+        return false;
+    };
+    let folder = String::from_utf8_lossy(&out.stdout);
+    out.status.success() && Path::new(folder.trim()).is_dir()
 }
 
 /// Linux only: the library the window is drawn with, found the way the build finds it.
@@ -138,7 +149,18 @@ mod tests {
     #[test]
     fn this_machine_has_every_tool() {
         // Finds git, node and npm the way setup does, on every system CI runs.
-        assert_eq!(missing(), Vec::<String>::new());
+        assert_eq!(missing(false), Vec::<String>::new());
+        assert_eq!(missing(true), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rust_builds_for_this_machine_and_not_for_a_made_up_one() {
+        let here = concat!(env!("CARGO_MANIFEST_DIR"), "/no-such-target");
+        assert!(!rust_builds_for(here));
+        let version = Command::new("rustc").arg("-vV").output().unwrap();
+        let version = String::from_utf8(version.stdout).unwrap();
+        let host = version.lines().find_map(|l| l.strip_prefix("host: "));
+        assert!(rust_builds_for(host.unwrap()));
     }
 
     #[test]

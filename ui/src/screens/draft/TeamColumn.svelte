@@ -44,7 +44,7 @@
   .red .bans { flex-direction: row-reverse; }
   .tag {
     font-family: Inter, 'Segoe UI', sans-serif; font-size: 11px; color: var(--gold); border: 1px solid var(--frame-strong);
-    padding: 0 6px; margin: 0 6px; vertical-align: middle;
+    padding: 0 6px; margin: 0 2px; vertical-align: middle; white-space: nowrap;
   }
   ul, ol { list-style: none; margin: 0; padding: 0; }
   .bans { display: flex; gap: 6px; }
@@ -65,4 +65,8 @@
   }
   .empty.pick { width: 56px; height: 56px; }
   .name { font-weight: 600; }
+  @media (max-width: 1000px) {
+    .team { flex: 1 1 0; width: auto; min-width: 0; }
+    .bans { flex-wrap: wrap; }
+  }
 </style>

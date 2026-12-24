@@ -1,6 +1,6 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
-use crate::games::{load_games, GameStore, GamesReady};
+use crate::games::{GameStore, GamesReady};
 use crate::games_cache::{this_build, GamesCache};
 use crate::models::load_models;
 use crate::saved_draft::{self, DRAFT_FILE};
@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 use tauri::Manager;
 use tauri_specta::Event;
+use views::load::load_games;
 use views::models::{ModelStatus, Models};
 use views::sandbox::Sandbox;
 

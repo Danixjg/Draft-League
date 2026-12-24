@@ -1,9 +1,11 @@
 //! What each screen shows, worked out from the match data, the draft model and the draft
-//! being prepared. Pure functions and plain data: no window, no files, no network. The
-//! desktop app (`crates/app`) and the web version (`crates/web`) both run on this.
+//! being prepared. Pure functions and plain data: no window, no network, and no files but
+//! for `load`. The desktop app (`crates/app`) and the web version (`crates/web`) both run on this.
 
 pub mod draft_view;
 pub mod icons;
+#[cfg(feature = "grid")]
+pub mod load;
 pub mod metrics;
 pub mod models;
 pub mod opponent_view;

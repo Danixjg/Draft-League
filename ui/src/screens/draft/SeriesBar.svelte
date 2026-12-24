@@ -75,7 +75,7 @@
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
   .muted { color: var(--muted); font-size: 12px; }
   .locked { display: flex; flex-wrap: wrap; gap: 16px; }
-  .game { display: flex; align-items: center; gap: 8px; }
+  .game { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .team { display: flex; gap: 2px; padding: 2px 4px; border-left: 2px solid var(--frame); }
   .team.ours { border-color: var(--gold); }
 </style>

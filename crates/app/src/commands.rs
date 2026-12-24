@@ -192,16 +192,13 @@ pub fn assets_download(app: tauri::AppHandle, state: State<'_, AppState>) -> Res
     Ok(())
 }
 
-/// The Scout screen's pickers: load status, teams (most games first), events.
+/// The Scout screen's pickers: load status, teams (most games first), events, and the
+/// team to open on.
 #[tauri::command]
 #[specta::specta]
-pub fn scout_index(state: State<'_, AppState>) -> ScoutIndex {
-    let games = state.games().games();
-    ScoutIndex {
-        status: state.games().status(),
-        teams: scout::teams(&games),
-        events: scout::events(&games),
-    }
+pub fn scout_index(state: State<'_, AppState>) -> Result<ScoutIndex, String> {
+    let (games, status) = (state.games().games(), state.games().status());
+    state.with_sandbox(|s| scout::scout_index(&games, status, s.opponent.as_ref()))
 }
 
 /// One team's picks, bans and first objectives over the filtered games

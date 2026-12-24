@@ -18,10 +18,12 @@ The hackathon build uses GRID pro match data (LCK, LEC, LTA and LCS, 2025–26).
 | `champions` | Champion names and icons from Data Dragon | 01 |
 | `grid-adapter` | GRID feeds → games: draft, line-ups, roles, first objectives | 02 |
 | `draft-engine` | Suggestions, series, opponents, training | 03, 10 |
-| `app` | Tauri backend: commands and view models | 06 |
+| `views` | What each screen shows | 06 |
+| `app` | Desktop app: Tauri commands, files, downloads | 06 |
+| `web` | Web version, compiled to WebAssembly | 12 |
 | `setup` | `cargo setup`: from a clean clone to the running app | README |
 
-`ui/` is the Svelte interface, `e2e/` the smoke test. `core-model` ← `champions` ← `grid-adapter`, `draft-engine` ← `app`, `setup`.
+`ui/` is the Svelte interface, `e2e/` the smoke test. `core-model` ← `champions` ← `grid-adapter`, `draft-engine` ← `views` ← `app`, `web` ← `setup`.
 
 ## Conventions
 - **Rust 2021, stable toolchain.** All analysis lives in Rust; the interface only renders.

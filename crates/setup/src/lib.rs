@@ -6,6 +6,7 @@ pub mod args;
 pub mod data;
 pub mod models;
 pub mod tools;
+pub mod website;
 
 #[cfg(test)]
 mod test_support;

@@ -83,4 +83,8 @@
   .record, .why, .left { color: var(--muted); font-variant-numeric: tabular-nums; }
   .gone { opacity: 0.6; }
   .why { font-style: italic; }
+  @media (max-width: 700px) {
+    .player { grid-template-columns: 1fr auto; gap: 4px 12px; }
+    .picks { grid-row: 2; grid-column: 1 / 3; padding-bottom: 6px; }
+  }
 </style>

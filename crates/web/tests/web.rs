@@ -1,0 +1,171 @@
+//! The web version answers the interface's requests as the desktop app does.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use champions::Champions;
+use core_model::Side;
+use draft_engine::DraftModel;
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use views::scout::ScoutGame;
+use views::testing::game;
+use web::{Page, SiteData};
+
+fn games() -> Vec<ScoutGame> {
+    let mut games = vec![
+        game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
+        game(2, "LCS", "2026-01-11", "LYON", "C9", Side::Blue),
+    ];
+    for g in &mut games {
+        for team in &mut g.record.teams {
+            if team.0 .0 == "C9" {
+                team.1 = "Cloud9".into();
+            }
+        }
+    }
+    games
+}
+
+fn site() -> Vec<u8> {
+    let champions = Champions::load_bundled().unwrap();
+    let records: Vec<_> = games().into_iter().map(|g| g.record).collect();
+    let model = DraftModel::train(&records, &champions);
+    SiteData {
+        model: model.to_bytes().unwrap(),
+        metrics: br#"{"test":{"k":5,"games":1,"pick_model":{"hits":1,"total":2},"pick_baseline":{"hits":1,"total":4}}}"#.to_vec(),
+        games: games(),
+    }
+    .to_bytes()
+    .unwrap()
+}
+
+/// Send a request the way the page does: the reply's `ok`, or its error.
+fn ask(page: &mut Page, command: &str, args: Value) -> Result<Value, String> {
+    let request = json!({ "command": command, "args": args }).to_string();
+    let mut reply: Value = serde_json::from_slice(&page.respond(request.as_bytes())).unwrap();
+    match reply.get("error") {
+        Some(e) => Err(e.as_str().unwrap().into()),
+        None => Ok(reply["ok"].take()),
+    }
+}
+
+fn opened() -> Page {
+    let mut page = Page::default();
+    assert_eq!(page.open(&site()), br#"{"ok":null}"#);
+    page
+}
+
+#[test]
+fn it_opens_on_a_series_against_the_team_cloud9_played_last() {
+    let mut page = opened();
+    let view = ask(&mut page, "draft_suggest", json!({ "role": null })).unwrap();
+    assert_eq!(view["opponent"]["team"]["name"], "Team LYON");
+    assert_eq!(
+        (&view["series"]["game"], &view["series"]["best_of"]),
+        (&json!(1), &json!(3))
+    );
+    assert_eq!(view["stub"], false, "the model is loaded");
+    let index = ask(&mut page, "scout_index", json!({})).unwrap();
+    assert_eq!(index["status"]["games"], 2);
+    assert_eq!(index["open_on"], "LYON");
+}
+
+#[test]
+fn a_draft_is_played_with_the_names_the_interface_sends() {
+    let mut page = opened();
+    let args = json!({ "ourSide": "Red", "weDraftFirst": true });
+    let view = ask(&mut page, "draft_arrange", args).unwrap();
+    assert_eq!(
+        (&view["our_side"], &view["we_draft_first"]),
+        (&json!("Red"), &json!(true))
+    );
+    let view = ask(&mut page, "draft_apply", json!({ "champion": "Ahri" })).unwrap();
+    assert_eq!(view["red"]["bans"][0]["champion"], "Ahri");
+    let twice = ask(&mut page, "draft_apply", json!({ "champion": "Ahri" }));
+    assert!(twice.unwrap_err().contains("Ahri"));
+    ask(&mut page, "draft_skip_ban", json!({})).unwrap();
+    let view = ask(&mut page, "draft_undo", json!({})).unwrap();
+    assert_eq!(view["turn"]["seq"], 1);
+    ask(&mut page, "draft_reset", json!({})).unwrap();
+    ask(&mut page, "draft_series_start", json!({ "bestOf": 5 })).unwrap();
+    let unfinished = ask(&mut page, "draft_series_next", json!({ "weWon": null }));
+    assert!(unfinished.is_err());
+    let view = ask(&mut page, "draft_series_end", json!({})).unwrap();
+    assert_eq!(view["series"], Value::Null);
+    let team = json!({ "team": { "id": "TL", "name": "TL" } });
+    let view = ask(&mut page, "draft_set_opponent", team).unwrap();
+    assert_eq!(view["opponent"]["team"]["name"], "TL");
+    let filter = json!({ "team": "C9", "filter": { "event": null, "from": null, "to": null } });
+    let scout = ask(&mut page, "scout_team", filter).unwrap();
+    assert_eq!(scout["games"], 2);
+}
+
+#[test]
+fn an_edited_draft_is_handed_back_to_keep_and_can_be_restored() {
+    let mut page = opened();
+    let send = |page: &mut Page, request: Value| -> Value {
+        serde_json::from_slice(&page.respond(request.to_string().as_bytes())).unwrap()
+    };
+    let looked = send(
+        &mut page,
+        json!({ "command": "draft_suggest", "args": { "role": null } }),
+    );
+    assert_eq!(looked.get("saved"), None, "nothing changed");
+    let edited = send(
+        &mut page,
+        json!({ "command": "draft_apply", "args": { "champion": "Ahri" } }),
+    );
+    let saved = edited["saved"].as_str().unwrap();
+
+    let mut again = opened();
+    ask(&mut again, "restore", json!({ "saved": saved })).unwrap();
+    let view = ask(&mut again, "draft_suggest", json!({ "role": null })).unwrap();
+    assert_eq!(view["blue"]["bans"][0]["champion"], "Ahri");
+    // Something else kept under the same name changes nothing.
+    assert!(ask(&mut again, "restore", json!({ "saved": "{broken" })).is_err());
+    let view = ask(&mut again, "draft_suggest", json!({ "role": null })).unwrap();
+    assert_eq!(view["blue"]["bans"][0]["champion"], "Ahri");
+}
+
+#[test]
+fn bad_input_is_an_error_and_never_a_crash() {
+    let mut page = Page::default();
+    let early = ask(&mut page, "app_info", json!({}));
+    assert!(early.is_err(), "nothing is open yet");
+    for bad in [&b""[..], b"<!doctype html>", &site()[..200]] {
+        let reply: Value = serde_json::from_slice(&page.open(bad)).unwrap();
+        assert!(reply["error"].is_string(), "{reply}");
+    }
+    page.open(&site());
+    assert!(ask(&mut page, "no_such_command", json!({})).is_err());
+    assert!(ask(&mut page, "draft_apply", json!({})).is_err());
+    let reply: Value = serde_json::from_slice(&page.respond(b"{")).unwrap();
+    assert!(reply["error"].is_string());
+}
+
+/// The commands only the desktop app has: its Settings screen, which the web version
+/// replaces with About.
+const DESKTOP_ONLY: [&str; 3] = ["settings_view", "settings_save", "assets_download"];
+
+#[test]
+fn it_knows_every_command_the_interface_can_send() {
+    let bindings = include_str!("../../../ui/src/lib/bindings.ts");
+    let sent: BTreeSet<&str> = bindings
+        .lines()
+        .filter_map(|l| {
+            l.split_once("__TAURI_INVOKE<")?
+                .1
+                .split_once(">(\"")?
+                .1
+                .split_once('"')
+        })
+        .map(|(command, _)| command)
+        .collect();
+    assert!(sent.len() > 15, "{sent:?}");
+    let mut page = opened();
+    for command in sent {
+        // Without its arguments a known command may fail, but never as an unknown one.
+        let unknown =
+            ask(&mut page, command, json!({})).is_err_and(|e| e.contains("unknown variant"));
+        assert_eq!(unknown, DESKTOP_ONLY.contains(&command), "{command}");
+    }
+}

@@ -21,7 +21,7 @@ done
 step() { printf '\n==> %s\n' "$*"; "$@"; }
 
 # No licensed data in git (tracked files and the index).
-bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|mp4|mkv|webm)$' || true)
+bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$' || true)
 if [ -n "$bad" ]; then echo "Licensed data, caches or videos are tracked:"; echo "$bad"; exit 1; fi
 step scripts/check-no-data.sh
 
@@ -37,6 +37,12 @@ step cargo clippy --workspace --all-targets -- -D warnings
 step cargo clippy --workspace --all-targets --all-features -- -D warnings
 step cargo test --workspace
 step cargo test -p core-model --features specta
+
+# Web version: the page builds, and the compiled program plays a draft on invented games.
+step rustup target add wasm32-unknown-unknown
+step cargo build -p web --target wasm32-unknown-unknown
+step cargo run -p web --example sample -- target/web-sample.data
+step npm --prefix ui run test:web
 
 if $e2e; then
   step npm --prefix e2e ci

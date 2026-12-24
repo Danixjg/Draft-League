@@ -2,9 +2,7 @@
 //! data, with the series' event and date, loaded once in the background (reading every
 //! feed takes a while) and reloaded when the data path changes.
 
-use grid_adapter::{parallel, GridSource};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use views::scout::{GamesState, GamesStatus, ScoutGame};
 
@@ -104,30 +102,6 @@ impl GameStore {
     }
 }
 
-/// `YYYY-MM-DD` from the series' scheduled start (ISO 8601 in `series.csv`).
-pub fn date_of(scheduled_start: &str) -> String {
-    scheduled_start.chars().take(10).collect()
-}
-
-/// Read every series (skipping, and reporting, the ones that fail).
-pub fn load_games(data_dir: &Path) -> Result<(Vec<ScoutGame>, Vec<String>), String> {
-    let source = GridSource::new(data_dir).map_err(|e| e.to_string())?;
-    let mut games = Vec::new();
-    let mut errors = Vec::new();
-    let read = source.each_series(parallel::background_threads(), &|_, _| {});
-    for (entry, series) in source.index().entries.iter().zip(read) {
-        match series {
-            Ok(records) => games.extend(records.into_iter().map(|record| ScoutGame {
-                record,
-                event: entry.event.clone(),
-                date: date_of(&entry.scheduled_start),
-            })),
-            Err(e) => errors.push(format!("{}: {e}", entry.series_id.0)),
-        }
-    }
-    Ok((games, errors))
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -135,13 +109,6 @@ mod tests {
     use crate::games_cache::GamesCache;
     use core_model::Side;
     use views::testing::game;
-
-    #[test]
-    fn date_is_the_day_part_of_the_scheduled_start() {
-        assert_eq!(date_of("2026-01-17T22:00:00Z"), "2026-01-17");
-        assert_eq!(date_of("2026-01-17"), "2026-01-17");
-        assert_eq!(date_of(""), "");
-    }
 
     #[test]
     fn a_late_load_from_an_older_data_path_is_ignored() {
@@ -173,19 +140,13 @@ mod tests {
         assert!(store.games().is_empty());
     }
 
-    #[test]
-    fn a_missing_data_folder_is_an_error_not_a_panic() {
-        let dir = crate::test_support::temp_dir("games-missing");
-        assert!(load_games(&dir.join("nope")).is_err());
-    }
-
     /// Reads the real GRID data (`STL_DATA_DIR`); run locally with `--ignored`.
     #[test]
     #[ignore]
     fn loads_the_grid_games() {
         let dir = grid_adapter::data_dir_from_env();
         let start = std::time::Instant::now();
-        let (games, errors) = load_games(&dir).unwrap();
+        let (games, errors) = views::load::load_games(&dir).unwrap();
         eprintln!("from the feeds: {:?}", start.elapsed());
         assert!(errors.is_empty(), "{errors:?}");
         assert!(games.len() > 50);

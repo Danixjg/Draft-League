@@ -1,0 +1,32 @@
+[package]
+name = "web"
+description = "The app in a browser: the same screens and the same code, compiled to WebAssembly (specs/12-web.md)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+core-model.workspace = true
+champions.workspace = true
+draft-engine = { path = "../draft-engine" }
+views = { path = "../views" }
+serde.workspace = true
+serde_json.workspace = true
+# The site's data file, in the same format as the model file.
+bincode = { version = "2", default-features = false, features = ["std", "serde"] }
+
+[dev-dependencies]
+views = { path = "../views", features = ["test-games"] }
+
+# As the workspace's, but `unsafe_code` can be allowed where functions are exported to
+# the browser (src/exports.rs).
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

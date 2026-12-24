@@ -66,7 +66,7 @@ In the app: a **Book** tab that shows the two sides as they print, for the oppon
 
 ## Limits to say out loud
 - During a draft the app also reacts to each pick; paper can't. The coach fills that in.
-- The device rule is confirmed for MSI 2025 only. The LEC's 2024 rules also expect printed notes in the draft; 2026 and the LCS aren't checked.
+- The device rule differs by league. The LCS 2026 [rulebook](https://cdn.sanity.io/files/dsfx7636/news_live/360cac5b9c29e8891004ca92468a1e2489b2aa71.pdf) keeps wireless devices out of the match area, also between games (8.3.4). It names neither the team rooms nor laptops, so an app may be usable there between LCS games. Ask Cloud9's staff.
 
 ## Tests (write first)
 - For invented teams and any set of locks, the first five open rows equal the app's list.

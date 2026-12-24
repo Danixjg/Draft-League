@@ -81,6 +81,26 @@ pub struct IconSheets {
     pub missing: Vec<String>,
 }
 
+/// The sheets where Riot serves them. Each has 10 icons a row.
+pub fn online_sheets(base: &Champions) -> IconSheets {
+    let mut heights: BTreeMap<&str, u16> = BTreeMap::new();
+    for c in base.all() {
+        let height = heights.entry(&c.icon.sheet).or_default();
+        *height = (*height).max(c.icon.y + c.icon.h);
+    }
+    let sheets = heights.into_iter().map(|(sheet, height)| SheetInfo {
+        sheet: sheet.into(),
+        path: base.sprite_url(sheet),
+        width: 480,
+        height: height.into(),
+    });
+    IconSheets {
+        version: base.version().to_string(),
+        sheets: sheets.collect(),
+        missing: Vec::new(),
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -88,6 +108,20 @@ mod tests {
 
     fn base() -> Champions {
         Champions::load_bundled().unwrap()
+    }
+
+    #[test]
+    fn online_sheets_have_the_size_of_the_real_ones() {
+        let s = online_sheets(&base());
+        assert_eq!(s.sheets.len(), 6);
+        assert!(s.missing.is_empty());
+        for sheet in &s.sheets {
+            // What the downloaded files of 16.23.1 measure.
+            assert_eq!((sheet.width, sheet.height), (480, 144), "{sheet:?}");
+            assert!(sheet
+                .path
+                .starts_with("https://ddragon.leagueoflegends.com/"));
+        }
     }
 
     #[test]

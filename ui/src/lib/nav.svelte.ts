@@ -1,19 +1,26 @@
-// Which screen is showing. The desktop app has one window and no addresses.
-export type ScreenId = 'draft' | 'scout' | 'settings'
+// Which screen is showing. It is also the address (`#scout`), so Back and reload work.
+import { WEB } from './web'
+
+export type ScreenId = 'draft' | 'scout' | 'settings' | 'about'
 
 export const SCREENS: { id: ScreenId; label: string }[] = [
   { id: 'draft', label: 'Draft' },
   { id: 'scout', label: 'Scout' },
-  { id: 'settings', label: 'Settings' },
+  // The web version has no folders to set.
+  WEB ? { id: 'about', label: 'About' } : { id: 'settings', label: 'Settings' },
 ]
 
-let screen = $state<ScreenId>('draft')
+const current = (): ScreenId => SCREENS.find((s) => `#${s.id}` === location.hash)?.id ?? 'draft'
+
+let screen = $state<ScreenId>(current())
+addEventListener('hashchange', () => (screen = current()))
 
 export const nav = {
   get screen() {
     return screen
   },
   go(to: ScreenId) {
+    location.hash = to
     screen = to
   },
 }

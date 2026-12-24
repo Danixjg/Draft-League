@@ -16,7 +16,7 @@ function Invoke-Step {
 }
 
 # No licensed data in git (tracked files and the index).
-$pattern = '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|mp4|mkv|webm)$'
+$pattern = '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$'
 $bad = git ls-files | Where-Object { $_ -match $pattern }
 if ($bad) { throw ("Licensed data, caches or videos are tracked:`n  " + ($bad -join "`n  ")) }
 Invoke-Step powershell @('-NoProfile', '-File', 'scripts/check-no-data.ps1')
@@ -33,6 +33,12 @@ Invoke-Step cargo @('clippy', '--workspace', '--all-targets', '--', '-D', 'warni
 Invoke-Step cargo @('clippy', '--workspace', '--all-targets', '--all-features', '--', '-D', 'warnings')
 Invoke-Step cargo @('test', '--workspace')
 Invoke-Step cargo @('test', '-p', 'core-model', '--features', 'specta')
+
+# Web version: the page builds, and the compiled program plays a draft on invented games.
+Invoke-Step rustup @('target', 'add', 'wasm32-unknown-unknown')
+Invoke-Step cargo @('build', '-p', 'web', '--target', 'wasm32-unknown-unknown')
+Invoke-Step cargo @('run', '-p', 'web', '--example', 'sample', '--', 'target/web-sample.data')
+Invoke-Step npm @('--prefix', 'ui', 'run', 'test:web')
 
 if ($E2E) {
     Invoke-Step npm @('--prefix', 'e2e', 'ci')

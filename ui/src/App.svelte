@@ -6,13 +6,18 @@
   import Draft from './screens/Draft.svelte'
   import Scout from './screens/Scout.svelte'
   import Settings from './screens/Settings.svelte'
+  import About from './screens/About.svelte'
 
   let status = $state('Starting…')
+  let failed = $state<string | null>(null)
 
   commands
     .appInfo()
     .then((info) => (status = describe(info)))
-    .catch((err) => (status = `Backend not reachable: ${err}`))
+    .catch((err) => {
+      status = ''
+      failed = String(err)
+    })
   void settings.refreshModel()
 </script>
 
@@ -29,7 +34,7 @@
     <span class="status" title={status}>{status}</span>
   </header>
 
-  {#if settings.banner}
+  {#if settings.banner && !failed}
     <p class="model-banner" role="status">
       {settings.banner}
       <button class="link" onclick={() => nav.go('settings')}>Open Settings</button>
@@ -37,10 +42,14 @@
   {/if}
 
   <main>
-    {#if nav.screen === 'draft'}
+    {#if failed}
+      <p>Breaking League could not start: {failed}</p>
+    {:else if nav.screen === 'draft'}
       <Draft />
     {:else if nav.screen === 'scout'}
       <Scout />
+    {:else if nav.screen === 'about'}
+      <About />
     {:else}
       <Settings />
     {/if}
@@ -79,4 +88,13 @@
   }
   .link { background: none; border: none; padding: 0 0 0 8px; color: var(--gold-bright); text-decoration: underline; cursor: pointer; }
   footer { padding: 12px 28px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--frame); }
+  /* Phones: the page scrolls as a whole. */
+  @media (max-width: 700px) {
+    .shell { height: auto; min-height: 100vh; }
+    header { flex-wrap: wrap; gap: 0; padding: 10px 14px 0; height: auto; }
+    .brand { width: 100%; }
+    .tab { padding: 10px 14px; }
+    .status { display: none; }
+    main { padding: 14px; overflow: visible; }
+  }
 </style>

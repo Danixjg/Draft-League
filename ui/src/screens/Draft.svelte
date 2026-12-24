@@ -127,4 +127,9 @@
   .turn.red { color: var(--red-side); }
   .board { display: flex; gap: 18px; align-items: flex-start; }
   .center { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  /* Not enough room for three columns: the suggestions first, the teams side by side below. */
+  @media (max-width: 1000px) {
+    .board { flex-wrap: wrap; }
+    .center { order: -1; flex-basis: 100%; }
+  }
 </style>

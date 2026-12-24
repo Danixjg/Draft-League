@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:web": "vite build --mode web --logLevel warn --emptyOutDir --outDir ../target/web",
+    "preview:web": "vite preview --open --outDir ../target/web",
+    "test:web": "vite build --mode web --logLevel warn --emptyOutDir --outDir ../target/web-check && vitest run --mode module"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.3",

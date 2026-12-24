@@ -1,10 +1,33 @@
-import { expect, it } from 'vitest'
-import { nav, SCREENS } from './nav.svelte'
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-it('starts on the draft and opens every screen that has a tab', () => {
-  expect(nav.screen).toBe('draft')
-  for (const { id } of [...SCREENS].reverse()) {
-    nav.go(id)
-    expect(nav.screen).toBe(id)
-  }
+async function fresh(hash: string, mode = 'test') {
+  vi.resetModules()
+  vi.stubEnv('MODE', mode)
+  location.hash = hash
+  return import('./nav.svelte')
+}
+afterEach(() => vi.unstubAllEnvs())
+
+describe('nav', () => {
+  it('opens on the draft, or on the screen in the address', async () => {
+    expect((await fresh('')).nav.screen).toBe('draft')
+    expect((await fresh('#scout')).nav.screen).toBe('scout')
+    expect((await fresh('#nonsense')).nav.screen).toBe('draft')
+  })
+
+  it('follows the browser’s Back button', async () => {
+    const { nav } = await fresh('')
+    nav.go('scout')
+    expect([nav.screen, location.hash]).toEqual(['scout', '#scout'])
+    location.hash = '#draft'
+    dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(nav.screen).toBe('draft')
+  })
+
+  it('has Settings on the desktop and About on the web', async () => {
+    const last = async (mode: string) => (await fresh('', mode)).SCREENS.at(-1)?.id
+    expect(await last('test')).toBe('settings')
+    expect(await last('web')).toBe('about')
+  })
 })

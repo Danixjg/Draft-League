@@ -10,6 +10,8 @@ publish.workspace = true
 champions.workspace = true
 grid-adapter = { path = "../grid-adapter" }
 draft-engine = { path = "../draft-engine" }
+views = { path = "../views", features = ["grid"] }
+web = { path = "../web" }
 
 [lints]
 workspace = true

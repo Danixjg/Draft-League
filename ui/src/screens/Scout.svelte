@@ -20,7 +20,7 @@
       .scoutIndex()
       .then((i) => {
         index = i
-        if (!team && i.teams.length) team = i.teams[0].id
+        team ||= i.open_on ?? ''
       })
       .catch((e) => (error = String(e)))
   }
@@ -142,4 +142,9 @@
   .small { font-size: 12px; }
   .link { background: none; border: none; padding: 0; color: var(--gold-bright); text-decoration: underline; cursor: pointer; }
   .error { color: var(--red-side); }
+  @media (max-width: 1000px) {
+    .columns { grid-template-columns: 1fr; }
+    label { min-width: 0; }
+    select { min-width: 0; max-width: 100%; }
+  }
 </style>

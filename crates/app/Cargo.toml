@@ -21,7 +21,7 @@ tauri-build = { version = "2", features = [] }
 core-model = { workspace = true, features = ["specta"] }
 champions.workspace = true
 draft-engine = { path = "../draft-engine" }
-views = { path = "../views" }
+views = { path = "../views", features = ["grid"] }
 grid-adapter = { path = "../grid-adapter" }
 serde.workspace = true
 serde_json.workspace = true

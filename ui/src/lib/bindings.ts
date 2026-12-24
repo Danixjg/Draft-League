@@ -56,7 +56,10 @@ export const commands = {
 	 *  when done).
 	 */
 	assetsDownload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("assets_download", undefined, options),
-	/**  The Scout screen's pickers: load status, teams (most games first), events. */
+	/**
+	 *  The Scout screen's pickers: load status, teams (most games first), events, and the
+	 *  team to open on.
+	 */
 	scoutIndex: (options?: InvokeOptions) => __TAURI_INVOKE<ScoutIndex>("scout_index", undefined, options),
 	/**
 	 *  One team's picks, bans and first objectives over the filtered games
@@ -250,8 +253,11 @@ export type ScoutFilter = {
 /**  What the Scout screen needs before a team is chosen. */
 export type ScoutIndex = {
 	status: GamesStatus,
+	/**  Most games first. */
 	teams: TeamOption[],
 	events: string[],
+	/**  The team to open on: the one being prepared for, else the first. */
+	open_on: string | null,
 };
 
 export type ScoutView = {

@@ -2,11 +2,13 @@
 
 pub const USAGE: &str = "\
 Get everything ready and start the app. Steps that are already done are skipped.
+With --web, make the web version instead and open it in the browser.
 
 USAGE: cargo setup [OPTIONS]
 
 OPTIONS:
-  --no-launch   Get everything ready, but don't start the app
+  --web         Make the web version in target/web
+  --no-launch   Get everything ready, but don't start or open anything
   --retrain     Train the draft model again, even if it is there
   -h, --help    Show this help
 
@@ -17,6 +19,7 @@ BL_CACHE_DIR   Keep the model in this folder instead of .cache";
 pub struct Options {
     pub launch: bool,
     pub retrain: bool,
+    pub web: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,11 +33,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, ArgError
     let mut options = Options {
         launch: true,
         retrain: false,
+        web: false,
     };
     for arg in args {
         match arg.as_str() {
             "--no-launch" => options.launch = false,
             "--retrain" => options.retrain = true,
+            "--web" => options.web = true,
             "-h" | "--help" => return Err(ArgError::Help),
             _ => return Err(ArgError::Unknown(arg)),
         }
@@ -55,18 +60,20 @@ mod tests {
         let want = Options {
             launch: true,
             retrain: false,
+            web: false,
         };
         assert_eq!(parsed(&[]), Ok(want));
     }
 
     #[test]
-    fn both_options_can_be_changed_in_any_order() {
+    fn options_can_be_given_in_any_order() {
         let want = Options {
             launch: false,
             retrain: true,
+            web: true,
         };
-        assert_eq!(parsed(&["--retrain", "--no-launch"]), Ok(want));
-        assert_eq!(parsed(&["--no-launch", "--retrain"]), Ok(want));
+        assert_eq!(parsed(&["--retrain", "--web", "--no-launch"]), Ok(want));
+        assert_eq!(parsed(&["--no-launch", "--retrain", "--web"]), Ok(want));
     }
 
     #[test]

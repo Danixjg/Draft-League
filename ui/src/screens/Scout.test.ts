@@ -11,7 +11,7 @@ const view: ScoutView = {
 }
 vi.mock('../lib/bindings', () => ({
   commands: {
-    scoutIndex: async () => ({ status: { state: 'Ready', games: 3, message: null }, teams: [view.team], events: [] }),
+    scoutIndex: async () => ({ status: { state: 'Ready', games: 3, message: null }, teams: [view.team], events: [], open_on: view.team.id }),
     scoutTeam: async () => view,
     draftSetOpponent: m.draftSetOpponent,
   },

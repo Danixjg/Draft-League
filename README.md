@@ -38,6 +38,8 @@ cargo setup
 
 `cargo setup` checks the tools, downloads the match data **next to** this folder, builds the app, trains its draft model and starts it. The first run took 4 minutes on a 4-core machine, plus the download. Most of it is compiling, so allow more on a laptop. It needs about 2.5 GB of disk.
 
+**In the browser instead:** `cargo setup --web` makes the same app as a web page and opens it. It doesn't build the desktop app. The page contains match data, so read [Publishing it](specs/12-web.md#publishing-it) before putting it online.
+
 Use `cargo setup` to start the app the next time too: it skips what is already done. `cargo setup --help` lists its options.
 
 In **RustRover**, open the folder and run **Set up and run**.
@@ -82,7 +84,9 @@ These say how well it predicts what pros do, not that following it wins games. T
 | `crates/champions` | Champion names and icons from Riot's Data Dragon |
 | `crates/grid-adapter` | Reads the GRID files: drafts, line-ups, inferred roles, first objectives |
 | `crates/draft-engine` | Suggestions, Fearless series, opponents, training |
-| `crates/app` | The Tauri backend: commands and view models |
+| `crates/views` | What each screen shows, for the desktop app and the web version |
+| `crates/app` | The desktop app: Tauri commands, files, downloads |
+| `crates/web` | The web version: the same screens, compiled to WebAssembly |
 | `crates/setup` | `cargo setup`: from a clean clone to the running app |
 | `ui/` | The Svelte interface |
 | `e2e/` | The smoke test that opens every screen of the real app |

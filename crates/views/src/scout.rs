@@ -1,6 +1,7 @@
 //! Scout screen view model: one team's most-picked and most-banned champions and how
 //! often, and when, it takes each objective first. Filters: event and date range.
 
+use crate::opponent_view::TeamRef;
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, ObjectiveKind, Side, TeamId};
 use serde::{Deserialize, Serialize};
@@ -123,8 +124,47 @@ pub struct GamesStatus {
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct ScoutIndex {
     pub status: GamesStatus,
+    /// Most games first.
     pub teams: Vec<TeamOption>,
     pub events: Vec<String>,
+    /// The team to open on: the one being prepared for, else the first.
+    pub open_on: Option<String>,
+}
+
+pub fn scout_index(
+    games: &[ScoutGame],
+    status: GamesStatus,
+    opponent: Option<&TeamRef>,
+) -> ScoutIndex {
+    let teams = teams(games);
+    let prepared = teams
+        .iter()
+        .find(|t| opponent.is_some_and(|o| o.id == t.id));
+    let open_on = prepared.or(teams.first()).map(|t| t.id.clone());
+    ScoutIndex {
+        status,
+        teams,
+        events: events(games),
+        open_on,
+    }
+}
+
+/// The team that the club `name` played last, whoever sponsors it that season.
+pub fn last_opponent(games: &[ScoutGame], name: &str) -> Option<TeamRef> {
+    let played = games.iter().filter_map(|g| {
+        let [a, b] = &g.record.teams;
+        let them = match (a.1.starts_with(name), b.1.starts_with(name)) {
+            (true, _) => b,
+            (_, true) => a,
+            _ => return None,
+        };
+        Some((&g.date, them))
+    });
+    let (_, (id, name, _)) = played.max_by_key(|(date, _)| *date)?;
+    Some(TeamRef {
+        id: id.0.clone(),
+        name: name.clone(),
+    })
 }
 
 const TOP: usize = 10;
@@ -303,6 +343,41 @@ mod tests {
 
     fn champs() -> Champions {
         Champions::load_bundled().unwrap()
+    }
+
+    #[test]
+    fn scout_opens_on_the_team_being_prepared_for() {
+        let games = vec![
+            game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
+            game(2, "LCS", "2026-01-11", "C9", "FLY", Side::Blue),
+        ];
+        let ready = || GamesStatus {
+            state: GamesState::Ready,
+            games: 2,
+            message: None,
+        };
+        let open_on = |opponent: Option<&TeamRef>| scout_index(&games, ready(), opponent).open_on;
+        let team = |id: &str| TeamRef {
+            id: id.into(),
+            name: id.into(),
+        };
+        assert_eq!(open_on(None).as_deref(), Some("C9"), "most games");
+        assert_eq!(open_on(Some(&team("TL"))).as_deref(), Some("TL"));
+        assert_eq!(open_on(Some(&team("gone"))).as_deref(), Some("C9"));
+        assert_eq!(scout_index(&[], ready(), None).open_on, None);
+    }
+
+    #[test]
+    fn the_last_opponent_is_the_other_team_of_the_latest_game() {
+        let mut games = vec![
+            game(1, "LCS", "2026-02-10", "FLY", "C9", Side::Blue),
+            game(2, "LCS", "2026-01-11", "C9", "TL", Side::Blue),
+            game(3, "LCS", "2026-03-01", "TL", "FLY", Side::Blue),
+        ];
+        games[0].record.teams[1].1 = "Cloud9 Kia".into();
+        games[1].record.teams[0].1 = "Cloud9".into();
+        assert_eq!(last_opponent(&games, "Cloud9").unwrap().id, "FLY");
+        assert_eq!(last_opponent(&games, "T1"), None);
     }
 
     #[test]
