@@ -42,10 +42,6 @@ pub enum EvidenceKind {
     ResponseTo(ChampionId),
     /// Number of roles with share ≥ 0.2. Sample = games with a known role.
     Flex,
-    /// Probability the enemy takes it before our turn. Sample = enemy actions in between.
-    Contested,
-    /// It's in our own players' pools (ban penalty). Value = penalty, sample = players.
-    OwnPool,
     /// One of the opponent's players picks it. Value = picks, sample = their games.
     PickedBy {
         player: String,
@@ -88,10 +84,6 @@ pub struct Weights {
     pub win: f32,
     pub response: f32,
     pub role_fit: f32,
-    /// Subtracted from a ban when the champion is in one of our pools.
-    pub pool_penalty: f32,
-    /// Pick order: bonus per extra role, per turn of delay, for flex champions.
-    pub flex_delay: f32,
     /// How much a known opponent's champion pools move what they are expected to
     /// want. 0 (evidence only) unless the replay shows a gain.
     pub pool: f32,
@@ -106,8 +98,6 @@ impl Default for Weights {
             win: 0.5,
             response: 0.3,
             role_fit: 1.0,
-            pool_penalty: 0.5,
-            flex_delay: 0.02,
             pool: 0.0,
             ban_habit: 0.0,
         }
@@ -274,20 +264,9 @@ impl DraftModel {
         Some(((s as f32 / r.n as f32) / base, s))
     }
 
-    /// Roles `side` still has to fill. Our side uses our players' slots when given;
-    /// otherwise picked champions are assigned to their most likely roles.
+    /// Roles `side` still has to fill, with its picks in their most likely roles.
     pub fn open_roles(&self, s: &DraftState, side: Side) -> Vec<Role> {
-        let picks = s.picks(side);
-        if side == s.our_side && !s.our_players.is_empty() {
-            let filled = self.assign_roles(&picks);
-            return s
-                .our_players
-                .iter()
-                .map(|p| p.role)
-                .filter(|r| !filled.contains(r))
-                .collect();
-        }
-        let filled = self.assign_roles(&picks);
+        let filled = self.assign_roles(&s.picks(side));
         ROLES.into_iter().filter(|r| !filled.contains(r)).collect()
     }
 
@@ -324,34 +303,6 @@ impl DraftModel {
         best.1
     }
 
-    /// `v(c)` for `side`, with the evidence behind it. `role` fixes the role fit;
-    /// otherwise the best of the side's open roles is used.
-    pub fn value(
-        &self,
-        c: &ChampionId,
-        side: Side,
-        s: &DraftState,
-        role: Option<Role>,
-    ) -> (f32, Vec<Evidence>) {
-        let roles = match role {
-            Some(r) => vec![r],
-            None => self.open_roles(s, side),
-        };
-        self.value_in(c, side, s, &roles)
-    }
-
-    /// `v(c)` with the role fit taken as the best share among `roles`.
-    pub(crate) fn value_in(
-        &self,
-        c: &ChampionId,
-        side: Side,
-        s: &DraftState,
-        roles: &[Role],
-    ) -> (f32, Vec<Evidence>) {
-        let ctx = Ctx::new(s, side, roles.to_vec(), None);
-        (self.score(c, &ctx), self.evidence(c, &ctx))
-    }
-
     fn fit(&self, c: &ChampionId, roles: &[Role]) -> f32 {
         roles
             .iter()
@@ -359,7 +310,7 @@ impl DraftModel {
             .fold(0.0, f32::max)
     }
 
-    /// The number behind `value_in`, without building evidence.
+    /// `v(c)` (see [`Weights`]).
     fn score(&self, c: &ChampionId, ctx: &Ctx<'_>) -> f32 {
         let w = &self.weights;
         let response: f32 = if w.response == 0.0 {
@@ -424,29 +375,7 @@ impl DraftModel {
         self.candidates.iter().filter(move |c| !s.is_unavailable(c))
     }
 
-    /// Every available champion ranked by `side`'s value (open roles), best first.
-    pub(crate) fn ranked<'a>(
-        &'a self,
-        s: &'a DraftState,
-        side: Side,
-        opponent: Option<Opponent<'_>>,
-    ) -> Vec<(&'a ChampionId, f32)> {
-        let ctx = Ctx::new(s, side, self.open_roles(s, side), opponent);
-        best_n(
-            self.available(s).map(|c| (c, self.score(c, &ctx))),
-            usize::MAX,
-        )
-    }
-
-    fn own_pool_count(s: &DraftState, c: &ChampionId) -> u32 {
-        s.our_players
-            .iter()
-            .filter(|p| p.pool.as_ref().is_some_and(|pool| pool.contains(c)))
-            .count() as u32
-    }
-
-    /// Bans for our side: the champions the enemy values most, minus a penalty for
-    /// champions in our own players' pools.
+    /// Bans for our side: the champions the enemy values most.
     pub fn suggest_bans(&self, s: &DraftState, n: usize) -> Vec<Suggestion> {
         self.suggest_bans_against(s, None, n)
     }
@@ -464,12 +393,9 @@ impl DraftModel {
         let banning = opponent.filter(|o| o.side == s.our_side).map(|o| o.profile);
         let habit =
             |c: &ChampionId| banning.map_or(0.0, |p| self.weights.ban_habit * p.ban_rate(c));
-        let penalty = self.weights.pool_penalty;
-        let scored = self.available(s).map(|c| {
-            let mine = Self::own_pool_count(s, c);
-            let score = self.score(c, &ctx) + habit(c) - if mine > 0 { penalty } else { 0.0 };
-            (c, score)
-        });
+        let scored = self
+            .available(s)
+            .map(|c| (c, self.score(c, &ctx) + habit(c)));
         best_n(scored, n)
             .into_iter()
             .map(|(c, score)| {
@@ -481,10 +407,6 @@ impl DraftModel {
                         Evidence::new(EvidenceKind::BannedByTeam, bans, p.games()),
                     );
                 }
-                let mine = Self::own_pool_count(s, c);
-                if mine > 0 {
-                    evidence.push(Evidence::new(EvidenceKind::OwnPool, penalty, mine));
-                }
                 Suggestion {
                     champion: c.clone(),
                     score,
@@ -494,8 +416,7 @@ impl DraftModel {
             .collect()
     }
 
-    /// Picks for our side, filtered to `role` (champions played there) and to the
-    /// pool of our player in that role, if given.
+    /// Picks for our side: any role still open, or only champions played in `role`.
     pub fn suggest_picks(&self, s: &DraftState, role: Option<Role>, n: usize) -> Vec<Suggestion> {
         self.suggest_picks_against(s, None, role, n)
     }
@@ -510,10 +431,6 @@ impl DraftModel {
         n: usize,
     ) -> Vec<Suggestion> {
         let side = s.our_side;
-        let players: Vec<_> = match role {
-            Some(r) => s.our_players.iter().filter(|p| p.role == r).collect(),
-            None => Vec::new(),
-        };
         let roles = match role {
             Some(r) => vec![r],
             None => self.open_roles(s, side),
@@ -522,7 +439,6 @@ impl DraftModel {
         let scored = self
             .available(s)
             .filter(|c| role.is_none_or(|r| self.role_share(c, r) > 0.0))
-            .filter(|c| players.is_empty() || players.iter().any(|p| p.plays(c)))
             .map(|c| (c, self.score(c, &ctx)));
         best_n(scored, n)
             .into_iter()

@@ -1,18 +1,16 @@
 <!-- Searchable champion picker. Taken champions are greyed out and can't be clicked. -->
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
-  import type { LibraryChampion } from '../../lib/bindings'
-  import { filterChampions } from '../../lib/libraryFilter'
+  import { filterChampions, type NamedChampion } from '../../lib/search'
 
   let {
     champions,
-    taken = new Set<string>(),
-    disabled = false,
+    taken,
     onpick,
-  }: { champions: LibraryChampion[]; taken?: Set<string>; disabled?: boolean; onpick: (id: string) => void } = $props()
+  }: { champions: NamedChampion[]; taken: Set<string>; onpick: (id: string) => void } = $props()
 
   let query = $state('')
-  const shown = $derived(filterChampions(champions, query, null, null))
+  const shown = $derived(filterChampions(champions, query))
 </script>
 
 <div class="picker">
@@ -20,8 +18,8 @@
   <ul>
     {#each shown as c (c.id)}
       <li>
-        <button disabled={disabled || taken.has(c.id)} onclick={() => onpick(c.id)} title={c.name}>
-          <Icon kind="champion" name={c.id} size={44} banned={taken.has(c.id)} />
+        <button disabled={taken.has(c.id)} onclick={() => onpick(c.id)} title={c.name}>
+          <Icon name={c.id} size={44} banned={taken.has(c.id)} />
           <span>{c.name}</span>
         </button>
       </li>

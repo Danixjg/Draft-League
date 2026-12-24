@@ -56,7 +56,7 @@
           <span class="picks">
             {#each p.champions as c (c.champion)}
               <span class="pick" class:gone={c.unavailable}>
-                <Icon kind="champion" name={c.champion} size={24} banned={c.unavailable !== null} />
+                <Icon name={c.champion} size={24} banned={c.unavailable !== null} />
                 <span>{c.name}</span> <span class="record">{pickRecord(c)}</span>
                 {#if c.unavailable}<span class="why">{c.unavailable}</span>{/if}
               </span>

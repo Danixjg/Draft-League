@@ -14,27 +14,20 @@ export const commands = {
 	iconIndex: (options?: InvokeOptions) => __TAURI_INVOKE<IconIndex>("icon_index", undefined, options),
 	/**  Cached sprite sheets with their sizes, and the ones still downloading. */
 	iconSheets: (options?: InvokeOptions) => __TAURI_INVOKE<IconSheets>("icon_sheets", undefined, options),
-	/**  Path of a champion's 120×120 square (for portraits ≥ 64 px), downloaded on first use. */
-	championSquare: (champion: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("champion_square", { champion }, options),
-	/**  Every champion and Summoner's Rift item for the library screen. */
-	library: (options?: InvokeOptions) => __TAURI_INVOKE<Library>("library", undefined, options),
 	/**
-	 *  The sandbox draft with suggestions for the side to move. `role` filters pick
-	 *  suggestions (default: the role of our next picker).
+	 *  The draft with suggestions for the side to move. `role` narrows pick suggestions to
+	 *  one role (default: any that is still open).
 	 */
 	draftSuggest: (role: Role | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_suggest", { role }, options),
-	/**  Add a pick or ban for the side to move (Ranked bans: `side` chooses the team). */
-	draftApply: (champion: string, side: Side | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_apply", { champion, side }, options),
+	/**  Ban or pick `champion` for the side to move. */
+	draftApply: (champion: string, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_apply", { champion }, options),
+	/**  The side to move doesn't use its ban. */
+	draftSkipBan: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_skip_ban", undefined, options),
 	draftUndo: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_undo", undefined, options),
-	/**  Start a new sandbox draft (keeps players' roles and pools). */
-	draftReset: (format: DraftFormat, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", { format, ourSide }, options),
-	/**  Set one of our players' role and champion pool (empty pool = anything). */
-	draftSetPlayer: (pickSlot: number, role: Role, pool: string[] | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_player", { pickSlot, role, pool }, options),
-	/**
-	 *  Start a best-of series (1, 3 or 5) from an empty game 1, in the current
-	 *  format and side. `Hard` Fearless: champions picked in earlier games are locked.
-	 */
-	draftSeriesStart: (bestOf: number, fearless: FearlessMode, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf, fearless }, options),
+	/**  Start this game's draft over on `our_side`. */
+	draftReset: (ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", { ourSide }, options),
+	/**  Start a best-of series (1, 3 or 5) from an empty game 1. */
+	draftSeriesStart: (bestOf: number, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf }, options),
 	/**
 	 *  Finish the current game (with its result, if known) and start the next one
 	 *  on `our_side`; if that game decided the series, its draft stays on screen.
@@ -44,57 +37,18 @@ export const commands = {
 	draftSeriesEnd: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_end", undefined, options),
 	/**  Choose the team this draft prepares for (`null`: none). */
 	draftSetOpponent: (team: TeamRef | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_opponent", { team }, options),
-	/**  League client connection status (Live mode). */
-	lcuStatus: (options?: InvokeOptions) => __TAURI_INVOKE<LcuStatus>("lcu_status", undefined, options),
-	/**
-	 *  The live champ select with suggestions, or `None` outside champ select.
-	 *  Read-only: Live mode never sends anything to the League client.
-	 */
-	draftLive: (role: Role | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView | null>("draft_live", { role }, options),
-	/**
-	 *  Shows the file dialog and opens the chosen recording. The asset protocol is
-	 *  allowed to serve that one file only. `None` if the user cancelled.
-	 */
-	videoPick: (options?: InvokeOptions) => __TAURI_INVOKE<VideoInfo | null>("video_pick", undefined, options),
-	syncState: (videoId: VideoId, gameId: GameId, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_state", { videoId, gameId }, options),
-	syncAddAnchor: (videoId: VideoId, gameId: GameId, videoS: number | null, gameT: number, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_add_anchor", { videoId, gameId, videoS, gameT }, options),
-	syncRemoveAnchor: (videoId: VideoId, gameId: GameId, index: number, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_remove_anchor", { videoId, gameId, index }, options),
-	syncSetMinimap: (videoId: VideoId, gameId: GameId, rect: NormRect | null, options?: InvokeOptions) => __TAURI_INVOKE<SyncState>("sync_set_minimap", { videoId, gameId, rect }, options),
-	syncGameToVideo: (videoId: VideoId, gameId: GameId, gameT: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("sync_game_to_video", { videoId, gameId, gameT }, options),
-	syncVideoToGame: (videoId: VideoId, gameId: GameId, videoS: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("sync_video_to_game", { videoId, gameId, videoS }, options),
-	/**  Known events the user can pick as anchors. */
-	syncCandidates: (timeline: Timeline, options?: InvokeOptions) => __TAURI_INVOKE<AnchorCandidate[]>("sync_candidates", { timeline }, options),
-	/**  A drag over the displayed video → the rect to save, relative to the frame. */
-	overlayNormRect: (element: Size, video: Size, a: Point, b: Point, options?: InvokeOptions) => __TAURI_INVOKE<NormRect | null>("overlay_norm_rect", { element, video, a, b }, options),
-	/**
-	 *  Pixel geometry for arrows and markers in one target. `bounds` defaults to the
-	 *  bounds seen in GRID data until the timeline carries them.
-	 */
-	overlayLayout: (bounds: MapBounds | null, target: OverlayTarget, arrows: MapArrow[], markers: MapMarker[], options?: InvokeOptions) => __TAURI_INVOKE<OverlayLayout>("overlay_layout", { bounds, target, arrows, markers }, options),
-	overlayCardPosition: (element: Size, video: Size, minimap: NormRect | null, card: Size, options?: InvokeOptions) => __TAURI_INVOKE<Point>("overlay_card_position", { element, video, minimap, card }, options),
-	lessonNewRun: (lesson: Lesson, options?: InvokeOptions) => __TAURI_INVOKE<LessonRun>("lesson_new_run", { lesson }, options),
-	lessonApply: (lesson: Lesson, run: LessonRun, event: RunEvent, options?: InvokeOptions) => __TAURI_INVOKE<Transition>("lesson_apply", { lesson, run, event }, options),
-	lessonScore: (lesson: Lesson, run: LessonRun, options?: InvokeOptions) => __TAURI_INVOKE<Score>("lesson_score", { lesson, run }, options),
-	/**
-	 *  Each trained model, whether it loaded and how to build it, plus the startup
-	 *  banner line when any is missing.
-	 */
-	modelsStatus: (options?: InvokeOptions) => __TAURI_INVOKE<ModelsReport>("models_status", undefined, options),
-	/**
-	 *  The Builds screen: `champion` in `role` (default: its most played role) into
-	 *  `enemy` (0–5 champions; the first one in the same role is the lane opponent).
-	 */
-	buildPlan: (champion: string, role: Role | null, enemy: string[], laneOpponent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BuildsView>("build_plan", { champion, role, enemy, laneOpponent }, options),
-	/**  The Settings screen: paths and where they come from, models, champion data. */
+	/**  Whether the draft model is loaded, and if not, why. */
+	modelStatus: (options?: InvokeOptions) => __TAURI_INVOKE<ModelStatus>("model_status", undefined, options),
+	/**  The Settings screen: paths and where they come from, the model, champion data. */
 	settingsView: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("settings_view", undefined, options),
 	/**
-	 *  Save the data and cache paths (blank = default), then reload the models and
+	 *  Save the data and cache paths (blank = default), then reload the model and
 	 *  let the webview read images from the new cache.
 	 */
 	settingsSave: (settings: Settings, options?: InvokeOptions) => __TAURI_INVOKE<SettingsView>("settings_save", { settings }, options),
 	/**
-	 *  Download any missing sprite sheets and the minimap now (in the background;
-	 *  `SheetsReady` fires when done).
+	 *  Download any missing champion icons now (in the background; `SheetsReady` fires
+	 *  when done).
 	 */
 	assetsDownload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("assets_download", undefined, options),
 	/**  The Scout screen's pickers: load status, teams (most games first), events. */
@@ -104,115 +58,22 @@ export const commands = {
 	 *  (`None` when the team has no games).
 	 */
 	scoutTeam: (team: string, filter: ScoutFilter, options?: InvokeOptions) => __TAURI_INVOKE<ScoutView | null>("scout_team", { team, filter }, options),
-	/**
-	 *  "What would {team} do?" puzzles from the team's newest `games` games
-	 *  (at most 20), for the Puzzles screen (specs/09-opponent-puzzles.md).
-	 */
-	scoutPuzzles: (team: string, games: number, options?: InvokeOptions) => __TAURI_INVOKE<Puzzle[]>("scout_puzzles", { team, games }, options),
-	/**  The Review screen's game picker: event → series → game. */
-	reviewGames: (options?: InvokeOptions) => __TAURI_INVOKE<ReviewIndex>("review_games", undefined, options),
-	/**  The Puzzles screen's board: the minimap file and the map area it covers. */
-	puzzleBoard: (options?: InvokeOptions) => __TAURI_INVOKE<PuzzleBoard>("puzzle_board", undefined, options),
-	/**  Open a game: timeline bar with moment markers and the players. */
-	reviewMoments: (game: GameRef, options?: InvokeOptions) => __TAURI_INVOKE<ReviewGame>("review_moments", { game }, options),
-	/**
-	 *  The minimap at `t`: portraits, nearby events, and predicted/actual arrows for
-	 *  `focus` (a player id).
-	 */
-	reviewFrame: (game: GameRef, t: number, focus: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FrameView>("review_frame", { game, t, focus }, options),
-	/**
-	 *  The prediction model at `t` for `player` in an open Review game: every
-	 *  action's odds, where pros went, and what the player did. `None` without a
-	 *  trained model.
-	 */
-	predictAt: (game: GameRef, t: number, player: string, options?: InvokeOptions) => __TAURI_INVOKE<PredictionView | null>("predict_at", { game, t, player }, options),
-	/**
-	 *  "Start lesson": the focus player's most important moments as lesson steps
-	 *  (question → reveal when a prediction model is loaded, tags only otherwise).
-	 */
-	lessonBuild: (game: GameRef, focus: string, options?: InvokeOptions) => __TAURI_INVOKE<Lesson>("lesson_build", { game, focus }, options),
-	/**  Sync anchors for a recording of `game`: known events from its timeline. */
-	reviewSyncCandidates: (game: GameRef, options?: InvokeOptions) => __TAURI_INVOKE<AnchorCandidate[]>("review_sync_candidates", { game }, options),
 };
 
 /** Events */
 export const events = {
 	gamesReady: makeEvent<GamesReady, GamesReady>("games-ready"),
-	liveDraftChanged: makeEvent<LiveDraftChanged, LiveDraftChanged>("live-draft-changed"),
 	sheetsReady: makeEvent<SheetsReady, SheetsReady>("sheets-ready"),
 };
 
 /* Types */
 export type ActionKind = "Ban" | "Pick";
 
-export type ActionOdds = {
-	action: MacroAction,
-	/**  Percent. */
-	pct: number,
-};
-
-/**
- *  `px = (sx·x + tx, sy·y + ty)`. Handed to the UI so it can place many points
- *  (e.g. while scrubbing) without a round trip per point.
- */
-export type Affine = {
-	sx: number | null,
-	tx: number | null,
-	sy: number | null,
-	ty: number | null,
-};
-
-export type AnchorCandidate = {
-	kind: AnchorKind,
-	game_t: number,
-	/**  e.g. `"First blood (4:10)"`. */
-	label: string,
-	/**  Offered as an extra anchor (pauses), rather than a regular pick. */
-	suggested: boolean,
-};
-
-export type AnchorKind = "GameStart" | "FirstBlood" | "FirstTower" | "FirstDragon" | "Pause" | "Resume";
-
 /**  What the header shows. */
 export type AppInfo = {
 	version: string,
 	data_dragon: string,
 	champions: number,
-	rift_items: number,
-};
-
-/**
- *  An arrow ready to stroke: shaft `from → to`, then the head as a filled
- *  triangle `[wing, tip, wing]`.
- */
-export type ArrowPx = {
-	from: Point,
-	to: Point,
-	head: [Point, Point, Point],
-	style: ArrowStyle,
-};
-
-/**  Predicted moves are dashed ("what pros did here"), what actually happened is solid. */
-export type ArrowStyle = "Dashed" | "Solid";
-
-export type BuildsView = {
-	champion: ChampionChip,
-	role: Role,
-	enemies: ChampionChip[],
-	profile: ProfileBar,
-	boots: ItemRow | null,
-	core: ItemRow[],
-	situational: ItemRow[],
-	comparison: CompColumn[],
-	pro_example: ProExampleView | null,
-	notes: string[],
-	/**  No trained item model: everything above is empty. */
-	model_missing: boolean,
-};
-
-export type ChampionChip = {
-	champion: string,
-	name: string,
 };
 
 export type ChampionCount = {
@@ -236,40 +97,9 @@ export type ChampionData = {
 	champions: number,
 	sheets_cached: number,
 	sheets_missing: number,
-	/**  How to update the bundled data to a newer patch (a developer step). */
-	snapshot_command: string,
 };
-
-/**  Canonical champion ID = Data Dragon `id`, e.g. `"MonkeyKing"` for Wukong. */
-export type ChampionId = string;
-
-/**  Recommended items for one comp type (the comparison table's column). */
-export type CompColumn = {
-	bucket: string,
-	current: boolean,
-	items: ItemRow[],
-};
-
-export type Container = "Mp4" | "WebM" | "Matroska" | "Unknown";
-
-/**
- *  What the UI does after a transition. Times are game seconds; the UI maps them
- *  to video time through the sync (or runs a game clock without a video).
- */
-export type Cue = { cue: "Play"; from_t: number; pause_at_t: number; speed: number | null } | { cue: "SetSpeed"; speed: number | null } | { cue: "ShowQuestion" } | { cue: "ShowReveal" } | { cue: "Finished" };
-
-/**  Which draft rules apply. */
-export type DraftFormat = 
-/**  Ranked Solo/Duo: 10 bans revealed together, then picks B1, R1 R2, B2 B3, R3 R4, B4 B5, R5. */
-"RankedSolo" | 
-/**  Pro draft: bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R. */
-"Tournament";
-
-export type DraftSource = "Sandbox" | "Live";
 
 export type DraftView = {
-	source: DraftSource,
-	format: DraftFormat,
 	our_side: Side,
 	blue: SideView,
 	red: SideView,
@@ -277,109 +107,18 @@ export type DraftView = {
 	/**  Who the suggestions are for (the side whose turn it is). */
 	suggestions_for: Side | null,
 	suggestions: SuggestionView[],
-	/**  Role the pick suggestions were filtered to. */
+	/**  The one role the pick suggestions are for; `None`: any that is still open. */
 	suggestion_role: Role | null,
-	plan: PlanView,
-	players: PlayerView[],
+	/**  Roles the side to move still has to pick for; empty on a ban. */
+	open_roles: Role[],
 	can_undo: boolean,
 	complete: boolean,
 	/**  No trained draft model is loaded: suggestions carry no statistics. */
 	stub: boolean,
-	/**  The sandbox series this draft belongs to (`None` outside a series and in Live mode). */
+	/**  The series this draft belongs to. */
 	series: SeriesView | null,
-	/**  The team this sandbox draft prepares for. */
+	/**  The team this draft prepares for. */
 	opponent: OpponentView | null,
-};
-
-export type EventChoice = {
-	event: string,
-	series: SeriesChoice[],
-};
-
-export type EventMark = {
-	t: number,
-	label: string,
-	at: Vec2,
-};
-
-/**  Fearless rule of a sandbox series (`draft_engine::Fearless`, for the UI). */
-export type FearlessMode = 
-/**  Every game is a fresh draft. */
-"Off" | 
-/**  Champions picked in an earlier game are locked for both teams. */
-"Hard";
-
-/**  Snapshot at game time `t` (a multiple of 60). */
-export type Frame = {
-	t: number,
-	players: PlayerFrame[],
-	/**  `[blue, red]`. */
-	team_gold: [number, number],
-	objectives: ObjectiveTimers,
-};
-
-export type FrameView = {
-	t: number,
-	clock: string,
-	portraits: Portrait[],
-	events: EventMark[],
-	/**  Predicted (dashed) and actual (solid) arrows for the focused player. */
-	arrows: MapArrow[],
-	/**  What pros did here, most likely first (top 3). */
-	predicted: ActionOdds[],
-	/**  "Played for the objective" — what the player did in the next minute. */
-	actual: string | null,
-	/**  Why there are no arrows, when there aren't. */
-	note: string | null,
-};
-
-export type GameChoice = {
-	game: GameRef,
-	/**  "Game 2" */
-	label: string,
-	winner: string | null,
-};
-
-export type GameEvent = ({ Kill: {
-	t: number,
-	killer: PlayerId | null,
-	victim: PlayerId,
-	assists: PlayerId[],
-	at: Vec2 | null,
-} }) & { ItemPurchased?: never; ItemUndone?: never; Objective?: never; Paused?: never; Resumed?: never } | ({ Objective: {
-	t: number,
-	kind: Objective,
-	side: Side,
-	player: PlayerId | null,
-	at: Vec2 | null,
-} }) & { ItemPurchased?: never; ItemUndone?: never; Kill?: never; Paused?: never; Resumed?: never } | ({ ItemPurchased: {
-	t: number,
-	player: PlayerId,
-	item: ItemId,
-} }) & { ItemUndone?: never; Kill?: never; Objective?: never; Paused?: never; Resumed?: never } | 
-/**  `player-!purchased-item` or a sale. */
-({ ItemUndone: {
-	t: number,
-	player: PlayerId,
-	item: ItemId,
-} }) & { ItemPurchased?: never; Kill?: never; Objective?: never; Paused?: never; Resumed?: never } | ({ Paused: {
-	t: number,
-} }) & { ItemPurchased?: never; ItemUndone?: never; Kill?: never; Objective?: never; Resumed?: never } | ({ Resumed: {
-	t: number,
-} }) & { ItemPurchased?: never; ItemUndone?: never; Kill?: never; Objective?: never; Paused?: never };
-
-/**  GRID game ID (one map/game inside a series). */
-export type GameId = string;
-
-/**  Points at one game inside one feed session of a series. */
-export type GameRef = {
-	series_id: SeriesId,
-	game_id: GameId,
-	game_number: number,
-	/**  1 normally; 2 for the second feed session in the few files that have two. */
-	session: number,
-	/**  GRID's `valid` flag at the end of the session. Skip invalid ones in stats and training. */
-	valid: boolean,
 };
 
 /**  Sent when a load of the games finishes (or fails); screens reload. */
@@ -404,14 +143,10 @@ export type IconEntry = {
 	sprite: Sprite,
 };
 
-/**
- *  Every icon the UI can draw. Champions are keyed by Data Dragon id ("MonkeyKing"),
- *  items by their numeric id as a string ("3078").
- */
+/**  Every champion the UI can draw, by Data Dragon id ("MonkeyKing"). */
 export type IconIndex = {
 	version: string,
 	champions: { [key in string]: IconEntry },
-	items: { [key in string]: IconEntry },
 };
 
 export type IconSheets = {
@@ -420,93 +155,6 @@ export type IconSheets = {
 	sheets: SheetInfo[],
 	/**  Sheets not downloaded yet: icons on them render as initials. */
 	missing: string[],
-};
-
-/**  Display groups, in the order the library shows them. */
-export type ItemGroup = "Finished" | "Boots" | "Component" | "Starter";
-
-/**  Data Dragon item ID, e.g. `2504` (resolved from GRID item names). */
-export type ItemId = number;
-
-export type ItemRow = {
-	item: number,
-	name: string,
-	/**  Rate in this situation, in percent. */
-	rate: number,
-	/**  Rate over all games, in percent. */
-	overall: number,
-	/**  `rate / overall` when it's a situational lift ("×1.8 vs this comp"). */
-	lift: string | null,
-	sample: number,
-	/**  Median first purchase, "14:30". */
-	when: string | null,
-	/**  Why it's here: "Core", "vs magic-heavy comps", "vs Ahri". */
-	reason: string,
-};
-
-/**  Connection to the League client, as the Draft screen's Live mode shows it. */
-export type LcuState = 
-/**  No lockfile: the client isn't running (or is installed somewhere else). */
-"NotRunning" | 
-/**  Connected; not in champ select. */
-"Idle" | "InChampSelect" | 
-/**  Connected but a request failed; retried every poll. */
-"Error";
-
-export type LcuStatus = {
-	state: LcuState,
-	/**  One line for the UI. */
-	message: string,
-};
-
-export type Lesson = {
-	game: GameRef,
-	focus: PlayerId,
-	steps: Step[],
-};
-
-export type LessonRun = {
-	/**  [`Lesson::id`] of the lesson this progress belongs to. */
-	lesson_id: string,
-	step: number,
-	phase: Phase,
-	/**  One per step; `None` = not answered (or skipped). */
-	answers: (MacroAction | null)[],
-	slow: boolean,
-};
-
-export type Library = {
-	version: string,
-	champions: LibraryChampion[],
-	items: LibraryItem[],
-	/**  Every champion class, sorted, for the filter. */
-	tags: string[],
-	/**  True when `roles` are filled (the role filter is shown only then). */
-	has_roles: boolean,
-};
-
-export type LibraryChampion = {
-	id: string,
-	name: string,
-	/**  Data Dragon classes ("Fighter", "Mage", …). */
-	tags: string[],
-	/**  Roles seen in pro play (from the draft model); empty until it is loaded. */
-	roles: Role[],
-};
-
-export type LibraryItem = {
-	id: string,
-	name: string,
-	gold: number,
-	group: ItemGroup,
-};
-
-/**
- *  Sent when the League client status or its champ select changes; the Draft
- *  screen's Live mode reloads `draft_live`.
- */
-export type LiveDraftChanged = {
-	status: LcuStatus,
 };
 
 /**  A champion locked by Fearless. */
@@ -519,96 +167,14 @@ export type LockedView = {
 	ours: boolean,
 };
 
-/**  What a player does in the next 60 s. */
-export type MacroAction = "Farm" | "Objective" | "Fight" | "Poke" | "Rotate" | "Vision";
-
-export type MacroRow = {
-	label: string,
-	/**  "62%", "3", "40% (median 3:45)". */
-	value: string,
-	sample: number,
-};
-
-/**  An arrow in map units. */
-export type MapArrow = {
-	from: Vec2,
-	to: Vec2,
-	style: ArrowStyle,
-};
-
-/**  `game.map.bounds` in map units. */
-export type MapBounds = {
-	min: Vec2,
-	max: Vec2,
-};
-
-/**  Something drawn at a map position (a portrait, an event marker), by key. */
-export type MapMarker = {
-	key: string,
-	at: Vec2,
-};
-
-/**  One model as Settings and the "models missing" banner show it. */
+/**  The model file as Settings shows it. */
 export type ModelStatus = {
-	/**  "Draft", "Items" or "Predict". */
-	name: string,
 	path: string,
-	loaded: boolean,
-	/**  Why it isn't loaded (missing, corrupt, outdated); empty when loaded. */
-	problem: string,
-	/**  How to build it (shown when it isn't loaded). */
-	build: string,
-	/**  Headline test-set numbers from the training metrics, when present. */
+	/**  Why it isn't loaded: missing, corrupt or outdated. */
+	problem: string | null,
+	/**  Headline held-out results from training, when present. */
 	metrics: string[],
 };
-
-/**  What `models_status` returns. */
-export type ModelsReport = {
-	models: ModelStatus[],
-	/**  One line for the app's banner; `None` when every model is loaded. */
-	banner: string | null,
-};
-
-export type Moment = {
-	game: GameRef,
-	t: number,
-	/**  `(start, end)` in game seconds. */
-	window: [number, number],
-	trigger: GameEvent,
-	tags: Tag[],
-	focus: PlayerId[],
-};
-
-export type MomentMarker = {
-	t: number,
-	clock: string,
-	window: [number, number],
-	/**  What happened, e.g. "Dragon (Ocean) · Red". */
-	title: string,
-	/**  Position on the timeline bar, 0–100. */
-	left: number | null,
-	/**  Highest tag severity (0 without tags). */
-	severity: number,
-	tags: TagView[],
-	focus: string[],
-};
-
-/**
- *  A rectangle as fractions (0–1) of the video frame, so a minimap rect drawn once
- *  stays put when the window is resized. Saved with the sync.
- */
-export type NormRect = {
-	x: number | null,
-	y: number | null,
-	w: number | null,
-	h: number | null,
-};
-
-export type Objective = 
-/**  Drake type, e.g. `"Ocean"`, `"Hextech"`. */
-({ Dragon: string }) & { Atakhan?: never } | "ElderDragon" | "Baron" | "RiftHerald" | "VoidGrub" | 
-/**  Atakhan variant, e.g. `"Ruinous"`, `"Voracious"`. */
-({ Atakhan: string }) & { Dragon?: never } | "Scuttle" | "Tower" | "TurretPlate" | "Inhibitor" | "Nexus";
 
 export type ObjectiveRow = {
 	objective: string,
@@ -617,12 +183,6 @@ export type ObjectiveRow = {
 	/**  Median time of the first one (either team), "8:15". */
 	median: string,
 	sample: number,
-};
-
-export type ObjectiveTimers = {
-	dragon_spawn_t: number | null,
-	baron_spawn_t: number | null,
-	herald_or_grubs_spawn_t: number | null,
 };
 
 export type OpponentPlayerView = {
@@ -647,25 +207,6 @@ export type OpponentView = {
 	note: string | null,
 };
 
-/**  Pixel geometry for one target. */
-export type OverlayLayout = {
-	target: Rect,
-	/**  Map units → pixels, for anything the UI places itself. */
-	affine: Affine,
-	arrows: ArrowPx[],
-	markers: PlacedMarker[],
-};
-
-/**  Which rectangle a layout is for. */
-export type OverlayTarget = 
-/**  Our own minimap, e.g. a 320×320 canvas next to the video. */
-{ kind: "Side"; rect: Rect } | 
-/**
- *  The video's own minimap: the saved rect inside the displayed frame
- *  (`element` = the `<video>` box, `video` = its intrinsic size).
- */
-{ kind: "InVideo"; element: Size; video: Size; minimap: NormRect };
-
 /**  Where each resolved path came from, so Settings can explain it. */
 export type PathSource = "Setting" | "Environment" | "Workspace" | "AppData" | "Missing";
 
@@ -679,76 +220,6 @@ export type PathView = {
 	ok: boolean,
 };
 
-export type Phase = "Ready" | "Playing" | "Question" | "Reveal" | "Finished";
-
-export type PlacedMarker = {
-	key: string,
-	at: Point,
-};
-
-export type PlanRow = {
-	slot: number,
-	champion: string,
-	name: string,
-	role: Role,
-	for_slot: number,
-	/**  "Slot 2 locks Ahri for Slot 5, then trade". */
-	text: string,
-};
-
-export type PlanView = {
-	rows: PlanRow[],
-	trades: string[],
-	notes: string[],
-};
-
-export type Playability = { kind: "Supported" } | 
-/**  Try to play, but tell the user it may fail and how to fix it. */
-{ kind: "Warn"; message: string } | 
-/**  Don't try: it won't play. */
-{ kind: "NeedsRemux"; message: string } | { kind: "Unsupported"; message: string };
-
-export type PlayerChip = {
-	player: string,
-	name: string,
-	champion: string,
-	side: Side,
-	role: Role | null,
-};
-
-export type PlayerFrame = {
-	player: PlayerId,
-	alive: boolean,
-	/**  Last known position, carried forward. */
-	position: Vec2 | null,
-	/**  Seconds since `position` was last updated. Rules should skip stale (> 10 s) positions. */
-	position_age_s: number | null,
-	level: number,
-	xp: number,
-	net_worth: number,
-	cs: number,
-	kills: number,
-	deaths: number,
-	assists: number,
-	vision_score: number | null,
-	damage_dealt: number,
-};
-
-/**  GRID player ID. */
-export type PlayerId = string;
-
-export type PlayerView = {
-	pick_slot: number,
-	role: Role,
-	/**  Champion ids; `None` = plays anything. */
-	pool: string[] | null,
-};
-
-export type Point = {
-	x: number | null,
-	y: number | null,
-};
-
 export type PoolChampionView = {
 	champion: string,
 	name: string,
@@ -759,206 +230,8 @@ export type PoolChampionView = {
 	unavailable: string | null,
 };
 
-export type Portrait = {
-	player: PlayerId,
-	champion: ChampionId,
-	side: Side,
-	at: Vec2,
-	alive: boolean,
-	stale: boolean,
-	/**  The player the lesson or review is about (drawn larger, with a ring). */
-	focus: boolean,
-};
-
-/**  "What pros did here" for one player at game time `t`. */
-export type Prediction = {
-	player: PlayerId,
-	t: number,
-	probs: ([MacroAction, number | null])[],
-	/**  Where to draw the arrow to. */
-	target: Vec2 | null,
-};
-
-/**
- *  `predict_at`: what pros did in this player's place at `t` (every action,
- *  most likely first) and what the player did in the next minute.
- */
-export type PredictionView = {
-	t: number,
-	player: string,
-	odds: ActionOdds[],
-	/**  Where pros went (map units), when the model gives a target. */
-	target: Vec2 | null,
-	/**  "Kept farming". */
-	actual: string | null,
-	/**  Where the player went (map units). */
-	actual_at: Vec2 | null,
-};
-
-export type ProExampleView = {
-	/**  "Series 2754338 · game 2". */
-	game: string,
-	player: string,
-	items: TimedItem[],
-};
-
-export type Probe = {
-	container: Container,
-	/**  An `hvc1`/`hev1` sample entry was found (H.265). */
-	hevc: boolean,
-};
-
-/**  The enemy team's damage mix: one bar split magic / physical / utility. */
-export type ProfileBar = {
-	magic: number,
-	physical: number,
-	utility: number,
-	/**  Champions the damage table knows (a partial team during champ select). */
-	known: number,
-	/**  "Magic-heavy", "Physical-heavy" or "Mixed". */
-	bucket: string,
-	/**  Extra traits: "Healing-heavy", "Crit carry", "2 tanks". */
-	traits: string[],
-};
-
-/**
- *  The JSON keys of `Puzzle` in `ui/src/lib/puzzle/engine.ts`. The bindings type
- *  allows null numbers and ratings, so the UI converts it with `fromBindings`
- *  (`ui/src/lib/puzzle/opponent.ts`).
- */
-export type Puzzle = {
-	id: string,
-	title: string,
-	/**  Difficulty: unrated (null) for now (specs/09-opponent-puzzles.md). */
-	rating: number | null,
-	toMove: Side,
-	clock: string,
-	objective: string,
-	you: string,
-	pieces: PuzzlePiece[],
-	lastSeen: { [key in string]: Vec2 },
-	steps: PuzzleStep[],
-	solution: string,
-};
-
-export type PuzzleBoard = {
-	/**  The downloaded minimap (Data Dragon map11.png), once it's in the cache. */
-	minimap: string | null,
-	/**  Map units the minimap covers: the bounds the Review overlays use. */
-	bounds: MapBounds,
-};
-
-/**  A circle on the map. */
-export type PuzzleCircle = {
-	at: Vec2,
-	r: number | null,
-};
-
-export type PuzzlePiece = {
-	/**  The player's id (unique in the game). */
-	id: string,
-	/**  Data Dragon champion id. */
-	champion: string,
-	name: string,
-	role: PuzzleRole,
-	side: Side,
-	at: Vec2,
-};
-
-/**  A piece's role, as the puzzle engine's `RoleTag` spells it. */
-export type PuzzleRole = "TOP" | "JGL" | "MID" | "BOT" | "SUP";
-
-export type PuzzleStep = {
-	piece: string,
-	prompt: string,
-	target: PuzzleCircle,
-	wrong: PuzzleWrong[],
-	miss: string,
-	/**  Where the other pieces go after a correct move. */
-	then: { [key in string]: Vec2 },
-};
-
-export type PuzzleWrong = {
-	at: Vec2,
-	r: number | null,
-	reason: string,
-};
-
-export type Question = {
-	prompt: string,
-	/**  3–4 distinct actions, always including the actual one when it's known. */
-	choices: MacroAction[],
-};
-
-/**  Axis-aligned rectangle in CSS pixels, `(x, y)` = top-left. */
-export type Rect = {
-	x: number | null,
-	y: number | null,
-	w: number | null,
-	h: number | null,
-};
-
-/**  How far one anchor is from where the other anchors put it. */
-export type Residual = {
-	index: number,
-	video_s: number | null,
-	game_t: number,
-	/**
-	 *  `video_s` minus the video time the other anchors predict for `game_t`.
-	 *  Large values mean a misclick, or a pause/replay between anchors.
-	 */
-	residual_s: number | null,
-};
-
-export type Reveal = {
-	/**  What the focus player did in the next minute, and where (solid arrow). */
-	actual: [MacroAction, Vec2 | null] | null,
-	/**  What pros did in this spot (dashed arrow to `target`). */
-	predicted: Prediction | null,
-	tags: Tag[],
-	cards: TagCard[],
-	text: string,
-	/**  Where the focus player stood at `moment.t`: both arrows start here. */
-	focus_at: Vec2 | null,
-	/**  Everyone on the side minimap at `moment.t`. */
-	portraits: Portrait[],
-};
-
-export type ReviewGame = {
-	game: GameRef,
-	title: string,
-	duration: number,
-	players: PlayerChip[],
-	moments: MomentMarker[],
-};
-
-/**  What the Review screen needs before a game is chosen. */
-export type ReviewIndex = {
-	status: GamesStatus,
-	events: EventChoice[],
-	/**  Cached Data Dragon `map11.png` (a file path for `convertFileSrc`), once downloaded. */
-	minimap: string | null,
-};
-
 /**  Lane role. GRID never fills it; the Data agent infers it. */
 export type Role = "Top" | "Jungle" | "Mid" | "Bot" | "Support";
-
-export type RunEvent = { kind: "Start" } | 
-/**  Playback reached the step's moment. */
-{ kind: "ReachedPause" } | { kind: "Answer"; choice: MacroAction } | { kind: "Next" } | { kind: "Back" } | { kind: "Replay" } | { kind: "Skip" } | 
-/**  1× ↔ 0.5×. */
-{ kind: "ToggleSlow" } | { kind: "Restart" };
-
-/**  Shown at the end. */
-export type Score = {
-	/**  Answers that match what happened (or, without that, what pros did most). */
-	matched: number,
-	answered: number,
-	/**  Steps that asked a question. */
-	questions: number,
-	/**  Steps with a question that were skipped or answered differently. */
-	rewatch: number[],
-};
 
 export type ScoutFilter = {
 	event: string | null,
@@ -987,40 +260,9 @@ export type ScoutView = {
 	/**  Champions the opponents banned against this team. */
 	banned_against: ChampionCount[],
 	objectives: ObjectiveRow[],
-	/**  Shown when objective timings can't be computed yet. */
-	objectives_note: string | null,
-	/**  The team's early map habits (specs/08-scout-macro.md), with sample sizes. */
-	macro_rows: MacroRow[],
-	/**  Shown when no game has a timeline yet. */
-	macro_note: string | null,
 };
 
-/**
- *  One linear piece of the mapping, for evaluating `video → game` every frame in the
- *  UI without a round trip: `game = g_ref + (video - v_ref) * slope` for
- *  `v_from <= video < v_to` (`None` = unbounded).
- */
-export type Segment = {
-	v_from: number | null,
-	v_to: number | null,
-	v_ref: number | null,
-	g_ref: number | null,
-	/**  Game seconds per video second (1 = real time, 0 = paused). */
-	slope: number | null,
-};
-
-export type SeriesChoice = {
-	series_id: string,
-	/**  "Cloud9 vs Team Liquid" */
-	title: string,
-	date: string,
-	games: GameChoice[],
-};
-
-/**  GRID series ID, e.g. `"2754338"` (same as in the file name). */
-export type SeriesId = string;
-
-/**  A best-of series in the sandbox, with its Fearless locks. */
+/**  A best-of series, with its Fearless locks. */
 export type SeriesView = {
 	/**
 	 *  1-based number of the game on screen: the one being drafted, or the
@@ -1028,7 +270,6 @@ export type SeriesView = {
 	 */
 	game: number,
 	best_of: number,
-	fearless: FearlessMode,
 	wins: number,
 	losses: number,
 	/**  Champions nobody can pick this game, in game and draft order. */
@@ -1049,7 +290,7 @@ export type SettingsView = {
 	saved: Settings,
 	data_dir: PathView,
 	cache_dir: PathView,
-	models: ModelStatus[],
+	model: ModelStatus,
 	champion_data: ChampionData,
 };
 
@@ -1083,11 +324,6 @@ export type SideView = {
 	picks: SlotView[],
 };
 
-export type Size = {
-	w: number | null,
-	h: number | null,
-};
-
 export type SlotView = {
 	/**  Champion id once picked/banned; `None` for a skipped ban. */
 	champion: string | null,
@@ -1095,8 +331,6 @@ export type SlotView = {
 	name: string | null,
 	/**  This slot is the one being filled now. */
 	active: boolean,
-	/**  For our picks: "Slot 2 · Jungle". */
-	label: string | null,
 };
 
 /**  A 48×48 icon's place on a sprite sheet (mirror of `champions::SpriteRef`). */
@@ -1108,62 +342,12 @@ export type Sprite = {
 	h: number,
 };
 
-export type Step = {
-	moment: Moment,
-	/**  Play from `moment.t - lead_in_s` (shorter near the start of the game). */
-	lead_in_s: number,
-	/**
-	 *  Asked while paused at `moment.t`. `None` when there's nothing to compare an
-	 *  answer with (no model).
-	 */
-	question: Question | null,
-	reveal: Reveal,
-};
-
 export type SuggestionView = {
 	champion: string,
 	name: string,
 	score: number | null,
 	/**  One readable line per evidence item ("Picked or banned in 68% of games, n = 412"). */
 	evidence: string[],
-};
-
-/**  Everything the calibration UI shows for one (video, game). */
-export type SyncState = {
-	video_id: VideoId,
-	game_id: GameId,
-	anchors: ([number | null, number])[],
-	residuals: Residual[],
-	/**  For evaluating video → game time every frame in the UI. */
-	segments: Segment[],
-	minimap: NormRect | null,
-};
-
-/**  A rule-based finding on a moment. */
-export type Tag = {
-	/**  Stable code, e.g. `"DIED_BEFORE_OBJECTIVE"`. `String` (not `&'static str`) so it deserializes. */
-	code: string,
-	side: Side,
-	players: PlayerId[],
-	/**  The numbers that triggered it, in plain words. */
-	detail: string,
-};
-
-/**  A tag as a card: title plus the numbers behind it. */
-export type TagCard = {
-	code: string,
-	title: string,
-	detail: string,
-};
-
-export type TagView = {
-	code: string,
-	title: string,
-	detail: string,
-	side: Side,
-	/**  1 (minor) to 5 (major), from `lesson::severity`: colours the marker. */
-	severity: number,
-	players: string[],
 };
 
 export type TeamOption = {
@@ -1178,51 +362,13 @@ export type TeamRef = {
 	name: string,
 };
 
-export type TimedItem = {
-	at: string,
-	item: number,
-	name: string,
-};
-
-export type Timeline = {
-	game: GameRef,
-	/**  One frame every 60 s from `t = 0`. */
-	frames: Frame[],
-	/**  Sorted by `t`. */
-	events: GameEvent[],
-};
-
-export type Transition = {
-	run: LessonRun,
-	cue: Cue,
-};
-
 export type TurnView = {
 	seq: number,
 	side: Side,
 	kind: ActionKind,
 	ours: boolean,
-	/**  "Blue ban 3 of 5", "Ban phase: both teams ban". */
+	/**  "Blue ban 3 of 5". */
 	text: string,
-};
-
-/**  Summoner's Rift units. Bounds come from `game.map.bounds`. */
-export type Vec2 = {
-	x: number | null,
-	y: number | null,
-};
-
-/**  Identifies a recording by content, so renaming or moving it keeps its sync. */
-export type VideoId = string;
-
-/**  A recording the user chose. */
-export type VideoInfo = {
-	video_id: VideoId,
-	/**  Absolute path, for `convertFileSrc`. */
-	path: string,
-	file_name: string,
-	probe: Probe,
-	playability: Playability,
 };
 
 /* Tauri Specta runtime */

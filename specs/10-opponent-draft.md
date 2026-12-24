@@ -1,8 +1,8 @@
-# 10 — Opponent-aware draft (Draft and App agents)
+# 10 — Opponent-aware draft
 
 **Status:** built and measured on the match data on December 22, 2026: both weights ended at 2.0 (results in
 the README). None of the 2,020 real picks in games 2–5 was of a champion we had locked, so hard Fearless
-holds across the data. Design approved December 22, 2026. Plan: `docs/superpowers/plans/2026-12-22-opponent-draft.md`.
+holds across the data.
 
 ## Why
 Scout knows an opponent's habits and Draft plans a Fearless series, but they don't
@@ -18,11 +18,8 @@ the next opponent once and have the whole series planned around that team.
 - Measure suggestions on games 2–5, not only game 1.
 
 ## Not in this version
-- Live mode: the League client doesn't say which pro team you face.
-- Ranked Solo: the opponent panel and evidence show in the `Tournament` format only.
 - Editing the opponent's lineup, comparing several opponents, a profile of our own team.
-- A demo mode without match data. Without data there are no teams to choose. This is a
-  separate item, and judges need it.
+- A demo mode without match data. Without data there are no teams to choose.
 
 ## What would make it a failure
 - A ranking that moved because of the opponent, with no line saying why.
@@ -40,7 +37,7 @@ the next opponent once and have the whole series planned around that team.
 Numbers are invented.
 
 ```
-Series    Game 2 of 3 · Fearless · 1–0
+Series    Game 2 of 3 · 1–0
 Opponent  [Team X ▾]  48 games, latest 2026-10-03
   Top  Player A  K'Sante 9 (6W)  Gnar 5 (3W)  Jax 4 (1W) …      8 of 11 left
   Mid  Player B  Ahri 12 (8W)  [Azir 7: locked, game 1] …       5 of 9 left
@@ -80,8 +77,8 @@ Two terms are added to `v(c)` (specs/03-draft.md):
 - `pool · comfort(c)`, in the **opponent's** value of a champion:
   `comfort(c)` = the highest `picks(p, c) / (games(p) + 10)` over their players `p` whose
   role is still open. The `+ 10` makes small samples count for less.
-  It reaches our bans (what they want), their likely picks, and the pick-order risk that
-  they take a champion first, because all three already use that value.
+  It reaches our bans (what they want) and their likely picks, because both use that
+  value.
 - `ban_habit · rate(c)`, in **their** likely bans only:
   `rate(c)` = `bans(c) / (games + 10)`.
 
@@ -91,10 +88,8 @@ exactly as today and still shows the evidence.
 The profile belongs to a **side** of the draft, not to "the enemy of `our_side`":
 `draft_view` flips `our_side` to score the opponent's turn.
 
-`Weights` gains two fields, so `MODEL_FORMAT` goes up and everyone retrains once.
-
 ## The test that decides
-Run by `--bin train`, reported in `metrics/draft.json` and in Settings → Models.
+Run whenever the model is trained, reported in `metrics/draft.json` and in Settings.
 
 1. **Replay** every valid game of the held-out series. For games 2–5, lock the champions
    both teams picked earlier in the series.
@@ -128,8 +123,7 @@ Settings shows, for example: "Known opponent: bans 41.0% (33.0% without), used i
 ranking" or "… no gain, shown as evidence only". Existing game-1 metrics stay as they are.
 
 ## App
-- The sandbox holds the opponent's team id and name, saved in `draft.json`. Files without
-  it still load. If the match data no longer has the team, the name stays with a message.
+- The draft holds the opponent's team id and name, saved in `draft.json`. If the match data no longer has the team, the name stays with a message.
 - `DraftView` gains the opponent panel (team, games, latest date, players and pools with
   their availability). A command sets or clears the opponent.
 - The team list is Scout's. The Draft screen reloads when the games finish loading.
@@ -154,17 +148,5 @@ ranking" or "… no gain, shown as evidence only". Existing game-1 metrics stay 
   where habits are random, or mislead in the test series, it ends at 0. A game never sees itself, its series or later
   games. Games 2–5 lock both teams' earlier picks.
 - **App:** availability reasons; "left" counts; the opponent survives reset, next game,
-  end series and restart; an old `draft.json` loads.
+  end series and restart.
 - **Interface:** picker, panel, "Prepare against", and the three messages.
-
-## Order of work
-1. Profile, and evidence on suggestions.
-2. App and interface: picker, panel, saving. Useful on its own at this point.
-3. Replay test, weight choice, metrics in Settings.
-4. Run the training on the real data; update the README numbers and `docs/demo.md`.
-
-Starts after `agent/app-save-draft` is merged, because the opponent is saved in its file.
-
-## Left to the builder
-How the profile is passed to the model, whether the app caches it, and the panel's exact
-layout within the Draft screen's existing style.

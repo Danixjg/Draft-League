@@ -1,8 +1,8 @@
 //! Series drafts and Fearless rules (specs/03-draft.md, "Series and Fearless").
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use core_model::{ActionKind, ChampionId, DraftFormat, Side};
-use draft_engine::{DraftError, DraftState, Fearless, Series, SeriesError};
+use core_model::{ActionKind, ChampionId, Side};
+use draft_engine::{DraftError, DraftState, Series, SeriesError};
 
 fn c(id: &str) -> ChampionId {
     ChampionId(id.into())
@@ -38,30 +38,26 @@ fn bans(s: &DraftState) -> Vec<ChampionId> {
 #[test]
 fn only_odd_series_lengths_up_to_five_are_allowed() {
     for n in [1, 3, 5] {
-        assert!(Series::new(DraftFormat::Tournament, n, Fearless::Hard).is_ok());
+        assert!(Series::new(n).is_ok());
     }
     for n in [0, 2, 4, 7] {
-        assert_eq!(
-            Series::new(DraftFormat::Tournament, n, Fearless::Hard).unwrap_err(),
-            SeriesError::BestOf(n)
-        );
+        assert_eq!(Series::new(n).unwrap_err(), SeriesError::BestOf(n));
     }
 }
 
 #[test]
 fn the_first_game_has_nothing_locked() {
-    let s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    let s = Series::new(3).unwrap();
     assert_eq!(s.game_number(), 1);
     let g1 = s.next_game(Side::Blue);
-    assert_eq!(g1.format, DraftFormat::Tournament);
     assert_eq!(g1.our_side, Side::Blue);
     assert!(g1.locked.is_empty());
     assert!(g1.actions.is_empty());
 }
 
 #[test]
-fn hard_fearless_locks_every_earlier_pick_for_both_teams_but_not_bans() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+fn fearless_locks_every_earlier_pick_for_both_teams_but_not_bans() {
+    let mut s = Series::new(3).unwrap();
     let g1 = complete(s.next_game(Side::Blue), "A");
     s.finish_game(&g1, Some(true)).unwrap();
     assert_eq!(s.game_number(), 2);
@@ -96,17 +92,8 @@ fn hard_fearless_locks_every_earlier_pick_for_both_teams_but_not_bans() {
 }
 
 #[test]
-fn without_fearless_nothing_carries_over() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Off).unwrap();
-    let g1 = complete(s.next_game(Side::Blue), "A");
-    s.finish_game(&g1, None).unwrap();
-    assert!(s.next_game(Side::Blue).locked.is_empty());
-    assert!(s.locked().is_empty());
-}
-
-#[test]
 fn locked_champions_remember_which_side_of_us_played_them() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    let mut s = Series::new(3).unwrap();
     // We are red in game 1: red's picks are ours.
     let g1 = complete(s.next_game(Side::Red), "A");
     s.finish_game(&g1, Some(true)).unwrap();
@@ -126,7 +113,7 @@ fn locked_champions_remember_which_side_of_us_played_them() {
 
 #[test]
 fn a_game_can_only_be_finished_when_its_draft_is_complete() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    let mut s = Series::new(3).unwrap();
     let mut g1 = s.next_game(Side::Blue);
     let t = g1.next_turn().unwrap();
     g1.apply(t.side, t.kind, c("Ahri")).unwrap();
@@ -135,15 +122,8 @@ fn a_game_can_only_be_finished_when_its_draft_is_complete() {
 }
 
 #[test]
-fn a_finished_draft_must_belong_to_this_series() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
-    let other = complete(DraftState::new(DraftFormat::RankedSolo, Side::Blue), "A");
-    assert_eq!(s.finish_game(&other, None), Err(SeriesError::WrongFormat));
-}
-
-#[test]
 fn the_series_ends_when_a_team_wins_the_majority_or_all_games_are_played() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    let mut s = Series::new(3).unwrap();
     for (n, won) in [(1, true), (2, true)] {
         assert!(!s.is_over());
         let g = complete(s.next_game(Side::Blue), &format!("G{n}x"));
@@ -155,7 +135,7 @@ fn the_series_ends_when_a_team_wins_the_majority_or_all_games_are_played() {
     assert_eq!(s.finish_game(&g, Some(true)), Err(SeriesError::Over));
 
     // Without results, it ends after best_of games.
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Off).unwrap();
+    let mut s = Series::new(3).unwrap();
     for n in 1..=3 {
         assert!(!s.is_over());
         let g = complete(s.next_game(Side::Blue), &format!("H{n}x"));
@@ -167,7 +147,7 @@ fn the_series_ends_when_a_team_wins_the_majority_or_all_games_are_played() {
 
 #[test]
 fn undoing_the_last_game_unlocks_its_picks() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    let mut s = Series::new(3).unwrap();
     let g1 = complete(s.next_game(Side::Blue), "A");
     s.finish_game(&g1, Some(true)).unwrap();
     let back = s.reopen_last_game().unwrap();
@@ -179,7 +159,7 @@ fn undoing_the_last_game_unlocks_its_picks() {
 
 #[test]
 fn a_series_round_trips_through_json() {
-    let mut s = Series::new(DraftFormat::Tournament, 5, Fearless::Hard).unwrap();
+    let mut s = Series::new(5).unwrap();
     let g1 = complete(s.next_game(Side::Blue), "A");
     s.finish_game(&g1, Some(false)).unwrap();
     let json = serde_json::to_string(&s).unwrap();
@@ -192,7 +172,7 @@ fn suggestions_never_offer_a_champion_locked_by_fearless() {
     let champions = champions::Champions::load_bundled().unwrap();
     let model = draft_engine::DraftModel::train(&[], &champions);
     let all = model.candidates().len();
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    let mut s = Series::new(3).unwrap();
     // Game 1 picks real champions so they are model candidates.
     let real: Vec<ChampionId> = model.candidates().iter().take(20).cloned().collect();
     let mut g1 = s.next_game(Side::Blue);
@@ -217,17 +197,8 @@ fn suggestions_never_offer_a_champion_locked_by_fearless() {
 }
 
 #[test]
-fn a_series_exposes_its_settings_read_only() {
-    let s = Series::new(DraftFormat::Tournament, 5, Fearless::Off).unwrap();
-    assert_eq!(s.format(), DraftFormat::Tournament);
-    assert_eq!(s.best_of(), 5);
-    assert_eq!(s.fearless(), Fearless::Off);
-    assert!(s.games().is_empty());
-}
-
-#[test]
 fn a_saved_series_round_trips_and_a_bad_one_is_refused() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+    let mut s = Series::new(3).unwrap();
     s.finish_game(&complete(s.next_game(Side::Blue), "g1-"), Some(true))
         .unwrap();
     let json = serde_json::to_string(&s).unwrap();
@@ -241,7 +212,7 @@ fn a_saved_series_round_trips_and_a_bad_one_is_refused() {
 
 #[test]
 fn a_saved_series_with_games_after_its_end_is_refused() {
-    let mut s = Series::new(DraftFormat::Tournament, 1, Fearless::Off).unwrap();
+    let mut s = Series::new(1).unwrap();
     s.finish_game(&complete(s.next_game(Side::Blue), "g1-"), Some(true))
         .unwrap();
     let json = serde_json::to_string(&s).unwrap();
@@ -255,7 +226,7 @@ fn a_saved_series_with_games_after_its_end_is_refused() {
 
 #[test]
 fn a_saved_series_decided_by_wins_refuses_a_later_game() {
-    let mut s = Series::new(DraftFormat::Tournament, 3, Fearless::Off).unwrap();
+    let mut s = Series::new(3).unwrap();
     for g in ["g1-", "g2-"] {
         s.finish_game(&complete(s.next_game(Side::Blue), g), Some(true))
             .unwrap();

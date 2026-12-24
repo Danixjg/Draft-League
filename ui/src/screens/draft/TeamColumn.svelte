@@ -13,7 +13,7 @@
     {#each team.bans as b, i (i)}
       <li class:active={b.active}>
         {#if b.champion}
-          <Icon kind="champion" name={b.champion} size={34} banned />
+          <Icon name={b.champion} size={34} banned />
         {:else if b.name}
           <span class="empty ban skipped" role="img" aria-label={b.name} title={b.name}></span>
         {:else}
@@ -26,14 +26,11 @@
     {#each team.picks as p, i (i)}
       <li class:active={p.active}>
         {#if p.champion}
-          <Icon kind="champion" name={p.champion} size={56} side={team.side} />
+          <Icon name={p.champion} size={56} side={team.side} />
         {:else}
           <span class="empty pick" role="img" aria-label="Empty pick slot"></span>
         {/if}
-        <span class="text">
-          <span class="name">{p.name ?? (p.active ? 'Picking…' : '')}</span>
-          {#if p.label}<span class="label">{p.label}</span>{/if}
-        </span>
+        <span class="name">{p.name ?? (p.active ? 'Picking…' : '')}</span>
       </li>
     {/each}
   </ol>
@@ -67,7 +64,5 @@
     background: linear-gradient(135deg, transparent 46%, var(--muted) 46%, var(--muted) 54%, transparent 54%), var(--bg);
   }
   .empty.pick { width: 56px; height: 56px; }
-  .text { display: flex; flex-direction: column; gap: 2px; }
   .name { font-weight: 600; }
-  .label { color: var(--muted); font-size: 12px; }
 </style>

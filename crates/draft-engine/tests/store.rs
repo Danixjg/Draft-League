@@ -1,11 +1,9 @@
-//! Saving/loading the trained model (the App loads it from `.cache/`) and
-//! training straight from a `MatchSource`.
+//! Saving and loading the trained model (the App loads it from `.cache/`).
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 mod synth;
 
 use champions::Champions;
-use core_model::{GameRecord, GameRef, MatchSource, Timeline};
 use draft_engine::{DraftModel, ModelError, Weights, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC};
 use std::path::PathBuf;
 use synth::*;
@@ -21,31 +19,6 @@ fn scratch(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("broken source")]
-struct Broken;
-
-struct Source {
-    games: Vec<GameRecord>,
-    fail: bool,
-}
-
-impl MatchSource for Source {
-    type Error = Broken;
-
-    fn games(&self) -> Box<dyn Iterator<Item = Result<GameRecord, Broken>> + '_> {
-        if self.fail {
-            Box::new(std::iter::once(Err(Broken)))
-        } else {
-            Box::new(self.games.iter().cloned().map(Ok))
-        }
-    }
-
-    fn timeline(&self, _game: &GameRef) -> Result<Timeline, Broken> {
-        Err(Broken)
-    }
 }
 
 #[test]
@@ -125,30 +98,5 @@ fn stale_format_asks_for_a_rebuild() {
                 if found == MODEL_FORMAT + 1 && expected == MODEL_FORMAT));
         }
         other => panic!("expected Format, got {other:?}"),
-    }
-}
-
-#[test]
-fn train_from_source_matches_train_on_the_same_games() {
-    let g = games(150, 5, &meta());
-    let source = Source {
-        games: g.clone(),
-        fail: false,
-    };
-    assert_eq!(
-        DraftModel::train_from(&source, &base()).unwrap(),
-        DraftModel::train(&g, &base())
-    );
-}
-
-#[test]
-fn train_from_source_reports_source_errors() {
-    let source = Source {
-        games: Vec::new(),
-        fail: true,
-    };
-    match DraftModel::train_from(&source, &base()) {
-        Err(ModelError::Source(msg)) => assert!(msg.contains("broken source"), "{msg}"),
-        other => panic!("expected Source, got {other:?}"),
     }
 }

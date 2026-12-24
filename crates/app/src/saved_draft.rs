@@ -1,11 +1,11 @@
-//! The sandbox draft on disk, so a series being prepared survives closing the app.
+//! The draft on disk, so a series being prepared survives closing the app.
 
-use crate::engines::draft::{is_skipped_ban, DraftState, PlayerSlot, Series};
 use crate::files::{with_suffix, write_atomic};
 use crate::opponent_view::TeamRef;
 use crate::sandbox::Sandbox;
 use champions::Champions;
-use core_model::{DraftAction, DraftFormat, Side};
+use core_model::{DraftAction, Side};
+use draft_engine::{is_skipped_ban, DraftState, Series};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -16,22 +16,17 @@ pub const DRAFT_FILE: &str = "draft.json";
 /// series' earlier games, so the two can't disagree.
 #[derive(Serialize, Deserialize)]
 struct SavedDraft {
-    format: DraftFormat,
     our_side: Side,
     actions: Vec<DraftAction>,
-    players: Vec<PlayerSlot>,
     series: Option<Series>,
-    #[serde(default)]
     opponent: Option<TeamRef>,
 }
 
 impl SavedDraft {
     fn of(s: &Sandbox) -> Self {
         Self {
-            format: s.state.format,
             our_side: s.state.our_side,
             actions: s.state.actions.clone(),
-            players: s.state.our_players.clone(),
             series: s.series.clone(),
             opponent: s.opponent.clone(),
         }
@@ -40,12 +35,6 @@ impl SavedDraft {
     /// Replays the draft through the usual rules, so an edited or outdated file
     /// is an error and never a draft the app couldn't have made.
     fn restore(self, champions: &Champions) -> Result<Sandbox, String> {
-        let mut s = Sandbox::new(self.format, self.our_side);
-        for p in self.players {
-            let pool = p.pool.map(|ids| ids.into_iter().map(|c| c.0).collect());
-            s.set_player(champions, p.pick_slot, p.role, pool)?;
-        }
-        let players = std::mem::take(&mut s.state.our_players);
         let state = match &self.series {
             // A decided series shows its last game, which the series holds itself.
             Some(series) if series.is_over() => series
@@ -53,10 +42,10 @@ impl SavedDraft {
                 .reopen_last_game()
                 .ok_or("a decided series without games")?,
             Some(series) => replay(series.next_game(self.our_side), self.actions, champions)?,
-            None => replay(s.state, self.actions, champions)?,
+            None => replay(DraftState::new(self.our_side), self.actions, champions)?,
         };
         Ok(Sandbox {
-            state: state.with_players(players),
+            state,
             series: self.series,
             opponent: self.opponent,
         })
@@ -73,7 +62,9 @@ fn replay(
         if !is_skipped_ban(&a) && champions.by_id(&a.champion).is_none() {
             return Err(format!("unknown champion {}", a.champion));
         }
-        draft.push(a).map_err(|e| e.to_string())?;
+        draft
+            .apply(a.side, a.kind, a.champion)
+            .map_err(|e| e.to_string())?;
     }
     Ok(draft)
 }
@@ -114,10 +105,8 @@ pub fn load_or_default(path: &Path, champions: &Champions) -> Sandbox {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::engines::draft::Fearless;
     use crate::sandbox::tests::finish_draft;
     use crate::test_support::temp_dir;
-    use crate::vm::Role;
 
     fn champs() -> Champions {
         Champions::load_bundled().unwrap()
@@ -137,51 +126,41 @@ mod tests {
     }
 
     #[test]
-    fn a_single_draft_comes_back_with_its_players_and_pools() {
-        let c = champs();
-        let mut s = Sandbox::new(DraftFormat::RankedSolo, Side::Red);
-        s.set_player(&c, 1, Role::Mid, Some(vec!["Ahri".into(), "Zed".into()]))
-            .unwrap();
-        s.set_player(&c, 2, Role::Support, None).unwrap();
-        s.apply(&c, "Jinx", Some(Side::Red)).unwrap();
+    fn a_single_draft_comes_back_with_its_skipped_ban() {
+        let mut s = Sandbox::new(Side::Red);
+        s.skip_ban().unwrap();
+        s.apply(&champs(), "Jinx").unwrap();
         assert_eq!(round_trip("saved-draft-single", &s), Some(s));
     }
 
     #[test]
     fn a_series_in_progress_comes_back_with_its_locks_and_score() {
         let c = champs();
-        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
-        s.start_series(5, Fearless::Hard).unwrap();
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_series(5).unwrap();
         finish_draft(&mut s, &c);
         s.next_game(Some(true), Side::Red).unwrap();
-        s.apply(&c, "Zyra", None).unwrap();
+        s.apply(&c, "Zyra").unwrap();
         let back = round_trip("saved-draft-series", &s).unwrap();
         assert_eq!(back.state.locked.len(), 10);
         assert_eq!(back, s);
     }
 
     #[test]
-    fn the_opponent_comes_back_and_older_files_have_none() {
-        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
-        s.opponent = Some(crate::opponent_view::TeamRef {
+    fn the_opponent_comes_back() {
+        let mut s = Sandbox::new(Side::Blue);
+        s.opponent = Some(TeamRef {
             id: "T1".into(),
             name: "Team One".into(),
         });
         assert_eq!(round_trip("saved-draft-opponent", &s), Some(s));
-        // As written before opponents existed.
-        let path = temp_dir("saved-draft-old").join(DRAFT_FILE);
-        let old =
-            r#"{"format":"Tournament","our_side":"Red","actions":[],"players":[],"series":null}"#;
-        std::fs::write(&path, old).unwrap();
-        let back = load(&path, &champs()).unwrap().unwrap();
-        assert_eq!((back.opponent, back.state.our_side), (None, Side::Red));
     }
 
     #[test]
     fn a_decided_series_comes_back_showing_its_last_game() {
         let c = champs();
-        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
-        s.start_series(3, Fearless::Hard).unwrap();
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_series(3).unwrap();
         for side in [Side::Red, Side::Blue] {
             finish_draft(&mut s, &c);
             s.next_game(Some(true), side).unwrap();
@@ -194,9 +173,9 @@ mod tests {
     fn load_edited(name: &str, edit: impl Fn(&str) -> String) -> Result<Option<Sandbox>, String> {
         let c = champs();
         let path = temp_dir(name).join(DRAFT_FILE);
-        let mut s = Sandbox::new(DraftFormat::Tournament, Side::Blue);
-        s.apply(&c, "Jinx", None).unwrap();
-        s.apply(&c, "Zyra", None).unwrap();
+        let mut s = Sandbox::new(Side::Blue);
+        s.apply(&c, "Jinx").unwrap();
+        s.apply(&c, "Zyra").unwrap();
         save(&path, &s).unwrap();
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         std::fs::write(&path, edit(&text)).unwrap();

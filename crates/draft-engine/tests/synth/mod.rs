@@ -3,8 +3,8 @@
 
 use core_model::split::is_test;
 use core_model::{
-    ActionKind, ChampionId, Draft, DraftAction, DraftFormat, GameId, GameRecord, GameRef,
-    Participant, PlayerId, Role, SeriesId, Side, TeamId,
+    ActionKind, ChampionId, Draft, DraftAction, GameId, GameRecord, GameRef, Participant, PlayerId,
+    Role, SeriesId, Side, TeamId,
 };
 
 pub const ROLES: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
@@ -113,7 +113,7 @@ const ORDER: [(Side, ActionKind); 20] = {
     ]
 };
 
-/// One tournament-format game drawn from `specs`.
+/// One game drawn from `specs`.
 pub fn game(
     series: &str,
     game_number: u8,
@@ -218,14 +218,10 @@ pub fn game(
             (team(Side::Blue), "Blue Team".into(), Side::Blue),
             (team(Side::Red), "Red Team".into(), Side::Red),
         ],
-        draft: Draft {
-            format: DraftFormat::Tournament,
-            actions,
-        },
+        draft: Draft { actions },
         participants,
         winner: Some(winner),
-        final_items: Vec::new(),
-        duration_s: Some(1800),
+        firsts: Vec::new(),
     }
 }
 
@@ -351,13 +347,9 @@ pub fn exact_game(
                 Side::Red,
             ),
         ],
-        draft: Draft {
-            format: DraftFormat::Tournament,
-            actions,
-        },
+        draft: Draft { actions },
         participants,
         winner,
-        final_items: Vec::new(),
-        duration_s: Some(1800),
+        firsts: Vec::new(),
     }
 }

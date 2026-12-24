@@ -1,14 +1,12 @@
-//! Training end to end: games from a `MatchSource` → tuned model + held-out
-//! metrics, written under the cache directory. Used by `--bin train`.
+//! Training end to end: games → tuned model + held-out metrics, written under the
+//! cache directory. Used by `cargo setup`.
 
 use crate::metrics::{is_test_draft, DraftMetrics};
 use crate::model::{is_training_draft, DraftModel, Weights};
 use crate::replay::{tune_opponent, OpponentReport};
-use crate::store::{
-    collect_games, write_atomic, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT,
-};
+use crate::store::{write_atomic, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT};
 use champions::Champions;
-use core_model::{GameRecord, MatchSource};
+use core_model::GameRecord;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -96,14 +94,13 @@ pub fn fit(games: &[GameRecord], champions: &Champions) -> (DraftModel, DraftRep
     (model, report)
 }
 
-/// [`fit`] on every game of `source`, then saves the model and the report.
-pub fn train_and_report<S: MatchSource>(
-    source: &S,
+/// [`fit`] on `games` (in playing order), then saves the model and the report.
+pub fn train_and_report(
+    games: &[GameRecord],
     champions: &Champions,
     out: &OutputPaths,
 ) -> Result<DraftReport, ModelError> {
-    let games = collect_games(source)?;
-    let (model, report) = fit(&games, champions);
+    let (model, report) = fit(games, champions);
     model.save(&out.model)?;
     let json = serde_json::to_vec_pretty(&report).map_err(|source| ModelError::Json {
         path: out.metrics.clone(),

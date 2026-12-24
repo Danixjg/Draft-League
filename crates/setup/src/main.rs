@@ -1,10 +1,8 @@
 //! `cargo setup`: from a clean clone to the running app. See [`setup`].
 
-use champions::Champions;
-use grid_adapter::GridSource;
 use setup::args::{parse, ArgError, Options, USAGE};
 use setup::data::{self, Data, DATA_LICENSE, DATA_REPO};
-use setup::models::{self, Model};
+use setup::models;
 use setup::tools::{self, run, NPM};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -50,17 +48,12 @@ fn setup(options: Options) -> Result<(), String> {
     step(3, "App (the first build takes a few minutes)");
     build_app(&root)?;
 
-    step(4, "Models");
+    step(4, "Draft model");
     let cache = env("BL_CACHE_DIR").map_or_else(|| root.join(".cache"), PathBuf::from);
-    let wanted = if options.retrain {
-        Model::ALL.to_vec()
-    } else {
-        models::missing(&cache)
-    };
-    if wanted.is_empty() {
+    if models::trained(&cache) && !options.retrain {
         println!("Already trained.");
     } else {
-        train(&wanted, &data, &cache)?;
+        train(&data, &cache)?;
     }
 
     println!("\nReady in {}.", minutes(start));
@@ -69,7 +62,7 @@ fn setup(options: Options) -> Result<(), String> {
         return Ok(());
     }
     println!(
-        "Starting the app. The first time, it reads every match: teams appear within a minute."
+        "Starting the app. The first time, it reads every match: teams appear within half a minute."
     );
     run(&mut app(&root, "run"))
 }
@@ -146,25 +139,17 @@ fn app(root: &Path, verb: &str) -> Command {
     command
 }
 
-fn train(wanted: &[Model], data: &Path, cache: &Path) -> Result<(), String> {
+fn train(data: &Path, cache: &Path) -> Result<(), String> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let names: Vec<&str> = wanted.iter().map(|m| m.name()).collect();
-    println!("Reading every match…");
+    println!("Reading every match, then training on them…");
     let start = Instant::now();
-    let source = GridSource::new(data).map_err(|e| e.to_string())?;
-    let games = source
-        .load_all(threads, &|done, of| {
-            if done % 100 == 0 || done == of {
-                println!("  {done} of {of} ({})", minutes(start));
-            }
-        })
-        .map_err(|e| e.to_string())?;
-    println!("Training {}…", names.join(", "));
-    let start = Instant::now();
-    let champions = Champions::load_bundled().map_err(|e| e.to_string())?;
-    models::train(wanted, &games, &champions, cache, threads)?;
+    models::train(data, cache, threads, &|done, of| {
+        if done % 100 == 0 || done == of {
+            println!("  {done} of {of} ({})", minutes(start));
+        }
+    })?;
     println!(
-        "Trained in {}. Settings in the app shows how good they are.",
+        "Trained in {}. Settings in the app shows how good it is.",
         minutes(start)
     );
     Ok(())

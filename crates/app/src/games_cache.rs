@@ -76,10 +76,8 @@ fn stamp(path: &Path) -> String {
 mod tests {
     use super::*;
     use crate::scout::tests::game;
-    use crate::scout::ObjectiveKind;
-    use crate::scout_macro::{GameMacro, GankLane, JungleStart};
     use crate::test_support::temp_dir;
-    use crate::vm::Side;
+    use core_model::Side;
 
     /// A data folder with two feeds (contents don't matter here).
     fn data(name: &str) -> (PathBuf, PathBuf) {
@@ -93,15 +91,10 @@ mod tests {
     }
 
     fn games() -> Vec<ScoutGame> {
-        let mut g = game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue);
-        g.firsts = Some(vec![(ObjectiveKind::Dragon, 312, Side::Red)]);
-        let habits = GameMacro {
-            jungle_start: Some(JungleStart::BotSide),
-            first_gank: Some((190, GankLane::Mid)),
-            ..GameMacro::default()
-        };
-        g.macros = Some([habits, GameMacro::default()]);
-        vec![g, game(2, "LCS", "2026-01-11", "C9", "TL", Side::Red)]
+        vec![
+            game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
+            game(2, "LCS", "2026-01-11", "C9", "TL", Side::Red),
+        ]
     }
 
     #[test]

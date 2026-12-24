@@ -1,25 +1,16 @@
-//! Draft screen view model: a `DraftState` (sandbox or live) plus the draft model →
-//! two columns of ban/pick slots, the current turn, top-5 suggestions with evidence
-//! lines, and the pick-order plan.
+//! Draft screen view model: a `DraftState` plus the draft model → two columns of
+//! ban/pick slots, the current turn, and the top-5 suggestions with evidence lines.
 
-use crate::engines::draft::{
-    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Fearless, Opponent, PickPlan,
-    PlayerSlot, Turn,
-};
 use crate::opponent_view::OpponentView;
-use crate::vm::{ActionKind, DraftFormat, Role, Side};
 use champions::Champions;
-use core_model::{ChampionId, DraftAction};
-use serde::{Deserialize, Serialize};
+use core_model::{ActionKind, ChampionId, DraftAction, Role, Side};
+use draft_engine::{
+    is_skipped_ban, DraftModel, DraftState, Evidence, EvidenceKind, Opponent, Turn,
+};
+use serde::Serialize;
 
 /// Suggestions shown per turn.
 pub const SUGGESTIONS: usize = 5;
-
-#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DraftSource {
-    Sandbox,
-    Live,
-}
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct SlotView {
@@ -29,8 +20,6 @@ pub struct SlotView {
     pub name: Option<String>,
     /// This slot is the one being filled now.
     pub active: bool,
-    /// For our picks: "Slot 2 · Jungle".
-    pub label: Option<String>,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -47,7 +36,7 @@ pub struct TurnView {
     pub side: Side,
     pub kind: ActionKind,
     pub ours: bool,
-    /// "Blue ban 3 of 5", "Ban phase: both teams ban".
+    /// "Blue ban 3 of 5".
     pub text: String,
 }
 
@@ -61,35 +50,7 @@ pub struct SuggestionView {
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct PlanRow {
-    pub slot: u8,
-    pub champion: String,
-    pub name: String,
-    pub role: Role,
-    pub for_slot: u8,
-    /// "Slot 2 locks Ahri for Slot 5, then trade".
-    pub text: String,
-}
-
-#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct PlanView {
-    pub rows: Vec<PlanRow>,
-    pub trades: Vec<String>,
-    pub notes: Vec<String>,
-}
-
-#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct PlayerView {
-    pub pick_slot: u8,
-    pub role: Role,
-    /// Champion ids; `None` = plays anything.
-    pub pool: Option<Vec<String>>,
-}
-
-#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct DraftView {
-    pub source: DraftSource,
-    pub format: DraftFormat,
     pub our_side: Side,
     pub blue: SideView,
     pub red: SideView,
@@ -97,55 +58,27 @@ pub struct DraftView {
     /// Who the suggestions are for (the side whose turn it is).
     pub suggestions_for: Option<Side>,
     pub suggestions: Vec<SuggestionView>,
-    /// Role the pick suggestions were filtered to.
+    /// The one role the pick suggestions are for; `None`: any that is still open.
     pub suggestion_role: Option<Role>,
-    pub plan: PlanView,
-    pub players: Vec<PlayerView>,
+    /// Roles the side to move still has to pick for; empty on a ban.
+    pub open_roles: Vec<Role>,
     pub can_undo: bool,
     pub complete: bool,
     /// No trained draft model is loaded: suggestions carry no statistics.
     pub stub: bool,
-    /// The sandbox series this draft belongs to (`None` outside a series and in Live mode).
+    /// The series this draft belongs to.
     pub series: Option<SeriesView>,
-    /// The team this sandbox draft prepares for.
+    /// The team this draft prepares for.
     pub opponent: Option<OpponentView>,
 }
 
-/// Fearless rule of a sandbox series (`draft_engine::Fearless`, for the UI).
-#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FearlessMode {
-    /// Every game is a fresh draft.
-    Off,
-    /// Champions picked in an earlier game are locked for both teams.
-    Hard,
-}
-
-impl From<FearlessMode> for Fearless {
-    fn from(m: FearlessMode) -> Self {
-        match m {
-            FearlessMode::Off => Fearless::Off,
-            FearlessMode::Hard => Fearless::Hard,
-        }
-    }
-}
-
-impl From<Fearless> for FearlessMode {
-    fn from(f: Fearless) -> Self {
-        match f {
-            Fearless::Off => FearlessMode::Off,
-            Fearless::Hard => FearlessMode::Hard,
-        }
-    }
-}
-
-/// A best-of series in the sandbox, with its Fearless locks.
+/// A best-of series, with its Fearless locks.
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct SeriesView {
     /// 1-based number of the game on screen: the one being drafted, or the
     /// last game played once the series is over.
     pub game: u8,
     pub best_of: u8,
-    pub fearless: FearlessMode,
     pub wins: u8,
     pub losses: u8,
     /// Champions nobody can pick this game, in game and draft order.
@@ -167,26 +100,10 @@ pub struct LockedView {
     pub ours: bool,
 }
 
-/// Our five players in pick order, roles Top → Support, open pools.
-pub fn default_players() -> Vec<PlayerSlot> {
-    crate::vm::ROLES
-        .iter()
-        .zip(1u8..)
-        .map(|(&role, pick_slot)| PlayerSlot {
-            pick_slot,
-            role,
-            pool: None,
-        })
-        .collect()
-}
-
 /// What a skipped ban slot shows.
 pub const NO_BAN_NAME: &str = "No ban";
 
 pub(crate) fn name_of(champions: &Champions, id: &ChampionId) -> String {
-    if lcu_client::is_unknown_champion(id) {
-        return "Unknown champion".into();
-    }
     champions
         .by_id(id)
         .map_or_else(|| id.0.clone(), |c| c.name.clone())
@@ -224,13 +141,6 @@ pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
             e.value.round() as i32,
             e.sample
         ),
-        EvidenceKind::Contested => format!(
-            "{}% chance the enemy takes it before our turn",
-            pct(e.value)
-        ),
-        EvidenceKind::OwnPool => {
-            format!("In {} of our players' pools (ban penalty)", e.sample)
-        }
         EvidenceKind::PickedBy {
             player,
             wins,
@@ -252,32 +162,17 @@ pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
     }
 }
 
-fn slot_label(players: &[PlayerSlot], slot: u8) -> String {
-    match players.iter().find(|p| p.pick_slot == slot) {
-        Some(p) => format!("Slot {slot} · {:?}", p.role),
-        None => format!("Slot {slot}"),
-    }
-}
-
-fn side_view(
-    s: &DraftState,
-    next: Option<Turn>,
-    side: core_model::Side,
-    champions: &Champions,
-) -> SideView {
+fn side_view(s: &DraftState, next: Option<Turn>, side: Side, champions: &Champions) -> SideView {
     let ours = side == s.our_side;
-    let of = |kind: core_model::ActionKind| -> Vec<&DraftAction> {
+    let of = |kind: ActionKind| -> Vec<&DraftAction> {
         s.actions
             .iter()
             .filter(|a| a.side == side && a.kind == kind)
             .collect()
     };
-    let slots = |kind: core_model::ActionKind| -> Vec<SlotView> {
+    let slots = |kind: ActionKind| -> Vec<SlotView> {
         let done = of(kind);
-        let active_here = next.is_some_and(|t| t.side == side && t.kind == kind)
-            || (s.format == core_model::DraftFormat::RankedSolo
-                && kind == core_model::ActionKind::Ban
-                && next.is_some_and(|t| t.kind == kind));
+        let active_here = next.is_some_and(|t| t.side == side && t.kind == kind);
         (0..5)
             .map(|i| {
                 let action = done.get(i).filter(|a| !is_skipped_ban(a));
@@ -290,8 +185,6 @@ fn side_view(
                         action.map(|a| name_of(champions, &a.champion))
                     },
                     active: active_here && i == done.len(),
-                    label: (ours && kind == core_model::ActionKind::Pick)
-                        .then(|| slot_label(&s.our_players, (i + 1) as u8)),
                 }
             })
             .collect()
@@ -299,84 +192,24 @@ fn side_view(
     SideView {
         side,
         ours,
-        bans: slots(core_model::ActionKind::Ban),
-        picks: slots(core_model::ActionKind::Pick),
+        bans: slots(ActionKind::Ban),
+        picks: slots(ActionKind::Pick),
     }
 }
 
-fn turn_view(s: &DraftState, t: Option<Turn>) -> Option<TurnView> {
-    let t = t?;
-    let side: Side = t.side;
-    let kind: ActionKind = t.kind;
-    let text = if s.format == core_model::DraftFormat::RankedSolo && kind == ActionKind::Ban {
-        format!("Ban phase: both teams ban ({} of 10 done)", s.actions.len())
-    } else {
-        let n = s.count(t.side, t.kind) + 1;
-        let what = if kind == ActionKind::Ban {
-            "ban"
-        } else {
-            "pick"
-        };
-        format!("{side:?} {what} {n} of 5")
+fn turn_view(s: &DraftState, t: Turn) -> TurnView {
+    let what = match t.kind {
+        ActionKind::Ban => "ban",
+        ActionKind::Pick => "pick",
     };
-    Some(TurnView {
+    let n = s.count(t.side, t.kind) + 1;
+    TurnView {
         seq: t.seq,
-        side,
-        kind,
+        side: t.side,
+        kind: t.kind,
         ours: t.side == s.our_side,
-        text,
-    })
-}
-
-fn plan_view(plan: &PickPlan, champions: &Champions) -> PlanView {
-    let rows = plan
-        .picks
-        .iter()
-        .map(|p| {
-            let name = name_of(champions, &p.champion);
-            let text = if p.slot == p.for_slot {
-                format!("Slot {} locks {name} ({:?})", p.slot, p.role)
-            } else {
-                format!(
-                    "Slot {} locks {name} for Slot {}, then trade",
-                    p.slot, p.for_slot
-                )
-            };
-            PlanRow {
-                slot: p.slot,
-                champion: p.champion.0.clone(),
-                name,
-                role: p.role,
-                for_slot: p.for_slot,
-                text,
-            }
-        })
-        .collect();
-    PlanView {
-        rows,
-        trades: plan
-            .trades
-            .iter()
-            .map(|(a, b)| format!("Trade: Slot {a} ↔ Slot {b}"))
-            .collect(),
-        notes: plan
-            .rationale
-            .iter()
-            .map(|e| evidence_line(e, champions))
-            .collect(),
+        text: format!("{:?} {what} {n} of 5", t.side),
     }
-}
-
-/// The pick role to suggest for: the explicit filter, else the role of the player
-/// on the side to move who picks next.
-fn pick_role(s: &DraftState, role: Option<Role>) -> Option<core_model::Role> {
-    role.or_else(|| {
-        let slot = s.count(s.our_side, core_model::ActionKind::Pick) + 1;
-        s.our_players
-            .iter()
-            .find(|p| usize::from(p.pick_slot) == slot)
-            .map(|p| p.role)
-    })
 }
 
 /// What the suggestions are based on.
@@ -389,44 +222,11 @@ pub struct Advice<'a> {
     pub opponent: Option<Opponent<'a>>,
 }
 
-/// Whose move it is and whether drafting is over. The sandbox derives both from
-/// its own action list; Live mode takes them from the League client.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Progress {
-    pub turn: Option<Turn>,
-    pub complete: bool,
-}
-
-impl Progress {
-    /// From the state's own action list (sandbox).
-    pub fn of(s: &DraftState) -> Self {
-        let turn = s.next_turn();
-        Self {
-            turn,
-            complete: turn.is_none(),
-        }
-    }
-}
-
-/// The Draft screen for a state whose turn follows from its action list.
+/// The Draft screen. `role` narrows pick suggestions to one role.
 pub fn draft_view(
     s: &DraftState,
     advice: Advice<'_>,
     champions: &Champions,
-    source: DraftSource,
-    role: Option<Role>,
-) -> DraftView {
-    draft_view_at(s, Progress::of(s), advice, champions, source, role)
-}
-
-/// The Draft screen with the turn and completion given by the caller. `role`
-/// filters pick suggestions (None = the next player's role).
-pub fn draft_view_at(
-    s: &DraftState,
-    progress: Progress,
-    advice: Advice<'_>,
-    champions: &Champions,
-    source: DraftSource,
     role: Option<Role>,
 ) -> DraftView {
     let Advice {
@@ -434,69 +234,49 @@ pub fn draft_view_at(
         stub,
         opponent,
     } = advice;
-    let turn = progress.turn;
-    // Suggestions are for whoever moves; for the enemy, score from their side.
-    let (suggestions_for, suggestions, suggestion_role) = match turn {
-        None => (None, Vec::new(), None),
-        Some(t) => {
-            let mut view_state = s.clone();
-            if t.side != s.our_side {
-                view_state.our_side = t.side;
-                view_state.our_players = Vec::new();
+    let turn = s.next_turn();
+    let mut open_roles = Vec::new();
+    let mut suggestion_role = None;
+    let mut list = Vec::new();
+    if let Some(t) = turn {
+        // Suggestions are for whoever moves: score the draft from their side.
+        let theirs = DraftState {
+            our_side: t.side,
+            ..s.clone()
+        };
+        list = match t.kind {
+            ActionKind::Ban => model.suggest_bans_against(&theirs, opponent, SUGGESTIONS),
+            ActionKind::Pick => {
+                open_roles = model.open_roles(s, t.side);
+                suggestion_role = role.filter(|r| open_roles.contains(r));
+                model.suggest_picks_against(&theirs, opponent, suggestion_role, SUGGESTIONS)
             }
-            let (list, r) = if t.kind == core_model::ActionKind::Ban {
-                (
-                    model.suggest_bans_against(&view_state, opponent, SUGGESTIONS),
-                    None,
-                )
-            } else {
-                let r = pick_role(&view_state, role);
-                (
-                    model.suggest_picks_against(&view_state, opponent, r, SUGGESTIONS),
-                    r,
-                )
-            };
-            let views = list
+        };
+    }
+    let suggestions = list
+        .iter()
+        .map(|sg| SuggestionView {
+            champion: sg.champion.0.clone(),
+            name: name_of(champions, &sg.champion),
+            score: sg.score,
+            evidence: sg
+                .evidence
                 .iter()
-                .map(|sg| SuggestionView {
-                    champion: sg.champion.0.clone(),
-                    name: name_of(champions, &sg.champion),
-                    score: sg.score,
-                    evidence: sg
-                        .evidence
-                        .iter()
-                        .map(|e| evidence_line(e, champions))
-                        .collect(),
-                })
-                .collect();
-            (Some(t.side), views, r)
-        }
-    };
+                .map(|e| evidence_line(e, champions))
+                .collect(),
+        })
+        .collect();
     DraftView {
-        source,
-        format: s.format,
         our_side: s.our_side,
-        blue: side_view(s, turn, core_model::Side::Blue, champions),
-        red: side_view(s, turn, core_model::Side::Red, champions),
-        turn: turn_view(s, turn),
-        suggestions_for,
+        blue: side_view(s, turn, Side::Blue, champions),
+        red: side_view(s, turn, Side::Red, champions),
+        turn: turn.map(|t| turn_view(s, t)),
+        suggestions_for: turn.map(|t| t.side),
         suggestions,
         suggestion_role,
-        plan: plan_view(&model.plan_pick_order_against(s, opponent), champions),
-        players: s
-            .our_players
-            .iter()
-            .map(|p| PlayerView {
-                pick_slot: p.pick_slot,
-                role: p.role,
-                pool: p
-                    .pool
-                    .as_ref()
-                    .map(|pool| pool.iter().map(|c| c.0.clone()).collect()),
-            })
-            .collect(),
+        open_roles,
         can_undo: !s.actions.is_empty(),
-        complete: progress.complete,
+        complete: turn.is_none(),
         stub,
         series: None,
         opponent: None,
@@ -507,8 +287,7 @@ pub fn draft_view_at(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::engines::draft::PlannedPick;
-    use core_model::{ActionKind as K, DraftFormat as F, Side as S};
+    use core_model::{ActionKind as K, Side as S};
 
     fn champs() -> Champions {
         Champions::load_bundled().unwrap()
@@ -518,38 +297,22 @@ mod tests {
         ChampionId(s.into())
     }
 
-    fn state(format: F) -> DraftState {
-        DraftState::new(format, S::Blue).with_players(default_players())
+    fn view_with(model: &DraftModel, s: &DraftState, role: Option<Role>) -> DraftView {
+        let advice = Advice {
+            model,
+            stub: true,
+            opponent: None,
+        };
+        draft_view(s, advice, &champs(), role)
     }
 
     fn view(s: &DraftState) -> DraftView {
-        let c = champs();
-        draft_view(
-            s,
-            Advice {
-                model: &DraftModel::train(&[], &c),
-                stub: true,
-                opponent: None,
-            },
-            &c,
-            DraftSource::Sandbox,
-            None,
-        )
+        view_with(&DraftModel::train(&[], &champs()), s, None)
     }
 
     #[test]
-    fn unknown_live_champions_are_named_as_unknown() {
-        let c = champs();
-        assert_eq!(
-            name_of(&c, &lcu_client::unknown_champion(9999)),
-            "Unknown champion"
-        );
-        assert_eq!(name_of(&c, &id("Ahri")), "Ahri");
-    }
-
-    #[test]
-    fn empty_tournament_draft_highlights_blues_first_ban() {
-        let v = view(&state(F::Tournament));
+    fn an_empty_draft_highlights_blues_first_ban() {
+        let v = view(&DraftState::new(S::Blue));
         assert_eq!(v.blue.bans.len(), 5);
         assert_eq!(v.red.picks.len(), 5);
         assert!(v.blue.bans[0].active);
@@ -568,7 +331,7 @@ mod tests {
 
     #[test]
     fn slots_fill_in_order_and_names_are_resolved() {
-        let mut s = state(F::Tournament);
+        let mut s = DraftState::new(S::Blue);
         s.apply(S::Blue, K::Ban, id("MonkeyKing")).unwrap();
         s.apply(S::Red, K::Ban, id("Ahri")).unwrap();
         let v = view(&s);
@@ -581,7 +344,7 @@ mod tests {
 
     #[test]
     fn a_skipped_ban_fills_its_slot_without_a_champion() {
-        let mut s = state(F::Tournament);
+        let mut s = DraftState::new(S::Blue);
         s.skip_ban(S::Blue).unwrap();
         s.apply(S::Red, K::Ban, id("Ahri")).unwrap();
         let v = view(&s);
@@ -596,17 +359,45 @@ mod tests {
     }
 
     #[test]
-    fn our_pick_slots_carry_player_roles() {
-        let v = view(&state(F::Tournament));
-        assert_eq!(v.blue.picks[1].label.as_deref(), Some("Slot 2 · Jungle"));
-        assert!(v.red.picks[0].label.is_none());
-        assert_eq!(v.players.len(), 5);
-        assert_eq!(v.players[4].role, Role::Support);
+    fn picks_are_suggested_for_any_open_role_or_the_chosen_one() {
+        // Garen only plays top in this game, and Jinx bot.
+        let mut played =
+            crate::scout::tests::game(1, "LCS", "2026-01-01", "A", "B", S::Blue).record;
+        played.game.series_id = core_model::SeriesId("s2".into());
+        let garen_and_jinx = [("Garen", Role::Top), ("Jinx", Role::Bot)];
+        for (p, (champion, role)) in played.participants.iter_mut().zip(garen_and_jinx) {
+            p.champion = id(champion);
+            p.role = Some(role);
+        }
+        assert!(draft_engine::is_training_draft(&played));
+        let model = DraftModel::train(&[played], &champs());
+        let mut s = DraftState::new(S::Blue);
+        let play = |s: &mut DraftState, names: &[&str]| {
+            for c in names {
+                let t = s.next_turn().unwrap();
+                s.apply(t.side, t.kind, id(c)).unwrap();
+            }
+        };
+        play(&mut s, &["Ahri", "Zed", "Zyra", "Zoe", "Zac", "Yone"]);
+        let v = view_with(&model, &s, Some(Role::Bot));
+        assert_eq!(v.suggestion_role, Some(Role::Bot));
+        let names: Vec<_> = v.suggestions.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["Jinx"]);
+        assert_eq!(view_with(&model, &s, None).suggestions.len(), SUGGESTIONS);
+
+        // Blue takes Garen, Red picks twice, and it's Blue again.
+        play(&mut s, &["Garen", "Vi", "Lux"]);
+        let v = view_with(&model, &s, Some(Role::Top));
+        assert_eq!(v.suggestion_role, None, "their top is taken");
+        assert_eq!(v.open_roles.len(), 4);
+        assert!(!v.open_roles.contains(&Role::Top));
+        // No role to choose while banning.
+        assert!(view(&DraftState::new(S::Blue)).open_roles.is_empty());
     }
 
     #[test]
     fn suggestions_never_include_taken_champions() {
-        let mut s = state(F::Tournament);
+        let mut s = DraftState::new(S::Blue);
         let c = champs();
         let model = DraftModel::train(&[], &c);
         let first = model.suggest_bans(&s, 1)[0].champion.clone();
@@ -617,7 +408,7 @@ mod tests {
 
     #[test]
     fn enemy_turn_suggestions_are_for_the_enemy() {
-        let mut s = state(F::Tournament);
+        let mut s = DraftState::new(S::Blue);
         s.apply(S::Blue, K::Ban, id("Ahri")).unwrap();
         let v = view(&s);
         assert_eq!(v.suggestions_for, Some(Side::Red));
@@ -625,31 +416,8 @@ mod tests {
     }
 
     #[test]
-    fn ranked_ban_phase_is_simultaneous_and_picks_follow() {
-        let mut s = state(F::RankedSolo);
-        let v = view(&s);
-        assert!(v.blue.bans[0].active && v.red.bans[0].active);
-        assert!(v
-            .turn
-            .unwrap()
-            .text
-            .starts_with("Ban phase: both teams ban"));
-        let all: Vec<ChampionId> = champs().all().take(10).map(|c| c.id.clone()).collect();
-        for (i, c) in all.into_iter().enumerate() {
-            let side = if i % 2 == 0 { S::Blue } else { S::Red };
-            s.apply(side, K::Ban, c).unwrap();
-        }
-        let v = view(&s);
-        let t = v.turn.unwrap();
-        assert_eq!((t.side, t.kind), (Side::Blue, ActionKind::Pick));
-        assert!(v.blue.picks[0].active);
-        // Our first picker is the Top player, so pick suggestions are for Top.
-        assert_eq!(v.suggestion_role, Some(Role::Top));
-    }
-
-    #[test]
     fn a_finished_draft_is_complete_with_no_suggestions() {
-        let mut s = state(F::Tournament);
+        let mut s = DraftState::new(S::Blue);
         let ids: Vec<ChampionId> = champs().all().take(20).map(|c| c.id.clone()).collect();
         for c in ids {
             let t = s.next_turn().unwrap();
@@ -683,10 +451,6 @@ mod tests {
             "Taken after K'Sante ×1.50 more often, n = 23"
         );
         assert_eq!(
-            evidence_line(&e(EvidenceKind::Contested, 0.4, 3), &c),
-            "40% chance the enemy takes it before our turn"
-        );
-        assert_eq!(
             evidence_line(&e(EvidenceKind::Flex, 3.0, 90), &c),
             "Flex pick: played in 3 roles, n = 90"
         );
@@ -711,39 +475,5 @@ mod tests {
             evidence_line(&e(picked_by(0, 0), 2.0, 5), &c),
             "Player B picked it in 2 of 5 games"
         );
-    }
-
-    #[test]
-    fn plan_rows_describe_locks_and_trades() {
-        let c = champs();
-        let plan = PickPlan {
-            assignments: vec![(2, id("Ahri"))],
-            trades: vec![(2, 5)],
-            rationale: vec![],
-            picks: vec![
-                PlannedPick {
-                    slot: 1,
-                    champion: id("KSante"),
-                    role: core_model::Role::Top,
-                    for_slot: 1,
-                    p_taken: 0.0,
-                    score: 0.0,
-                    evidence: vec![],
-                },
-                PlannedPick {
-                    slot: 2,
-                    champion: id("Ahri"),
-                    role: core_model::Role::Support,
-                    for_slot: 5,
-                    p_taken: 0.6,
-                    score: 1.0,
-                    evidence: vec![],
-                },
-            ],
-        };
-        let v = plan_view(&plan, &c);
-        assert_eq!(v.rows[0].text, "Slot 1 locks K'Sante (Top)");
-        assert_eq!(v.rows[1].text, "Slot 2 locks Ahri for Slot 5, then trade");
-        assert_eq!(v.trades, vec!["Trade: Slot 2 ↔ Slot 5"]);
     }
 }

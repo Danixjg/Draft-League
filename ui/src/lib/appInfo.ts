@@ -2,7 +2,7 @@ import type { AppInfo } from './bindings'
 
 /** One-line status shown in the header. */
 export function describe(info: AppInfo): string {
-  return `Breaking League ${info.version} · Data Dragon ${info.data_dragon} · ${info.champions} champions · ${info.rift_items} items`
+  return `Breaking League ${info.version} · Data Dragon ${info.data_dragon} · ${info.champions} champions`
 }
 
 /** Riot's required legal notice; every screen shows it. */

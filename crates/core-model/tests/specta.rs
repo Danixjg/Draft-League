@@ -14,25 +14,14 @@ fn every_public_type_implements_specta_type() {
     is_type::<TeamId>();
     is_type::<PlayerId>();
     is_type::<ChampionId>();
-    is_type::<ItemId>();
     is_type::<Side>();
     is_type::<Role>();
-    is_type::<DraftFormat>();
     is_type::<ActionKind>();
     is_type::<DraftAction>();
     is_type::<Draft>();
     is_type::<GameRef>();
     is_type::<Participant>();
+    is_type::<ObjectiveKind>();
+    is_type::<FirstObjective>();
     is_type::<GameRecord>();
-    is_type::<Vec2>();
-    is_type::<PlayerFrame>();
-    is_type::<ObjectiveTimers>();
-    is_type::<Frame>();
-    is_type::<Objective>();
-    is_type::<GameEvent>();
-    is_type::<Timeline>();
-    is_type::<MacroAction>();
-    is_type::<Tag>();
-    is_type::<Moment>();
-    is_type::<Prediction>();
 }

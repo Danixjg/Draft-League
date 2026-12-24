@@ -124,15 +124,14 @@ jobs:
           if [ "${{ github.event_name }}" != pull_request ]; then echo installer=true >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$files"
-          if echo "$files" | grep -qE '^(crates/app/|ui/|Cargo\.(toml|lock)$|\.github/workflows/)'; then
+          if echo "$files" | grep -qE '^(crates/app/|ui/|e2e/|Cargo\.(toml|lock)$|\.github/workflows/)'; then
             echo installer=true >> "$GITHUB_OUTPUT"
           else
             echo installer=false >> "$GITHUB_OUTPUT"
           fi
 
-  # WebdriverIO + tauri-driver against the debug app: App's smoke test (every
-  # screen) and the video lesson (10 s clip generated with ffmpeg). Same gate as
-  # the installer: only when the app or the UI can have changed.
+  # WebdriverIO + tauri-driver open every screen of the debug app. Same gate as the
+  # installer: only when the app or the interface can have changed.
   e2e:
     name: End-to-end (Windows)
     needs: [ui, changes]
@@ -148,21 +147,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ui/package-lock.json
-      - working-directory: ui
-        run: npm ci
+          cache-dependency-path: |
+            ui/package-lock.json
+            e2e/package-lock.json
+      - run: npm --prefix ui ci
+      - run: npm --prefix e2e ci
       # tauri-driver drives the app (prebuilt binary, cargo fallback).
       - uses: taiki-e/install-action@v2
         with:
           tool: tauri-driver
       # msedgedriver drives WebView2 and must have its version. The runner's own driver
       # matches its Edge browser, which updates separately, so fetch the right one.
-      # ffmpeg generates the test clip.
       - name: Test tools
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          choco install ffmpeg -y --no-progress
           $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
           $version = (Get-ItemProperty $key).pv
           "WebView2 $version"
@@ -171,19 +170,9 @@ jobs:
           Expand-Archive "$dir.zip" $dir
           & "$dir\msedgedriver.exe" --version
           $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - name: Build the app once (debug, frontend embedded)
-        # From the root, like the installer: inside ui/ the Tauri CLI can't find the app.
-        run: ui/node_modules/.bin/tauri build --debug --no-bundle
-      - name: Smoke test (every screen)
-        working-directory: ui
-        env:
-          E2E_SKIP_BUILD: "1"
-        run: npm run test:smoke
-      - name: Video lesson (10 s generated clip)
-        working-directory: ui
-        env:
-          E2E_SKIP_BUILD: "1"
-        run: npm run test:e2e
+      # Builds the app in debug mode first, with the interface built in.
+      - name: Open every screen
+        run: npm --prefix e2e test
 
   installer:
     name: Windows installer

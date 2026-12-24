@@ -7,7 +7,7 @@ import Scout from './Scout.svelte'
 const m = vi.hoisted(() => ({ draftSetOpponent: vi.fn(async () => ({})), go: vi.fn() }))
 const view: ScoutView = {
   team: { id: 'x', name: 'Team X', games: 3 }, games: 3, wins: 2, known_results: 3, blue_games: 1, events: [],
-  most_picked: [], most_banned: [], banned_against: [], objectives: [], objectives_note: null, macro_rows: [], macro_note: null,
+  most_picked: [], most_banned: [], banned_against: [], objectives: [],
 }
 vi.mock('../lib/bindings', () => ({
   commands: {

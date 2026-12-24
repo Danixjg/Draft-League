@@ -2,39 +2,26 @@
   import { settings } from './lib/settingsStore.svelte'
   import { commands } from './lib/bindings'
   import { describe, RIOT_NOTICE } from './lib/appInfo'
-  import { DEV, nav, screenFromHash, visibleScreens } from './lib/nav.svelte'
-  import VideoLab from './lib/video/VideoLab.svelte'
-  import Builds from './screens/Builds.svelte'
+  import { nav, SCREENS } from './lib/nav.svelte'
   import Draft from './screens/Draft.svelte'
-  import Library from './screens/Library.svelte'
-  import Puzzles from './screens/Puzzles.svelte'
-  import Review from './screens/Review.svelte'
   import Scout from './screens/Scout.svelte'
   import Settings from './screens/Settings.svelte'
 
-  const screens = visibleScreens(DEV)
   let status = $state('Starting…')
 
   commands
     .appInfo()
     .then((info) => (status = describe(info)))
     .catch((err) => (status = `Backend not reachable: ${err}`))
-
-  // Follow hash changes too (the Video agent's e2e test switches to #/video-lab).
-  function onHash() {
-    nav.go(screenFromHash(location.hash, DEV))
-  }
-  void settings.refreshModels()
+  void settings.refreshModel()
 </script>
-
-<svelte:window onhashchange={onHash} />
 
 <div class="shell">
   <header>
     <span class="brand">Breaking League</span>
     <nav aria-label="Screens">
-      {#each screens as s (s.id)}
-        <button class="tab" class:active={nav.current.screen === s.id} aria-current={nav.current.screen === s.id ? 'page' : undefined} onclick={() => nav.go(s.id)}>
+      {#each SCREENS as s (s.id)}
+        <button class="tab" class:active={nav.screen === s.id} aria-current={nav.screen === s.id ? 'page' : undefined} onclick={() => nav.go(s.id)}>
           {s.label}
         </button>
       {/each}
@@ -43,29 +30,19 @@
   </header>
 
   {#if settings.banner}
-    <p class="models-banner" role="status">
+    <p class="model-banner" role="status">
       {settings.banner}
       <button class="link" onclick={() => nav.go('settings')}>Open Settings</button>
     </p>
   {/if}
 
   <main>
-    {#if nav.current.screen === 'draft'}
+    {#if nav.screen === 'draft'}
       <Draft />
-    {:else if nav.current.screen === 'builds'}
-      {#key nav.current.params.champion}<Builds />{/key}
-    {:else if nav.current.screen === 'review'}
-      <Review />
-    {:else if nav.current.screen === 'scout'}
+    {:else if nav.screen === 'scout'}
       <Scout />
-    {:else if nav.current.screen === 'settings'}
+    {:else}
       <Settings />
-    {:else if DEV && nav.current.screen === 'puzzles'}
-      <Puzzles />
-    {:else if nav.current.screen === 'library'}
-      <Library />
-    {:else if DEV && nav.current.screen === 'video-lab'}
-      <VideoLab />
     {/if}
   </main>
 
@@ -96,7 +73,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
   }
   main { flex: 1; padding: 22px 28px; overflow: auto; }
-  .models-banner {
+  .model-banner {
     margin: 0; padding: 8px 28px; font-size: 12px; color: var(--gold);
     border-bottom: 1px solid var(--frame); background: rgba(200, 155, 60, 0.08);
   }

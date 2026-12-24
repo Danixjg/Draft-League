@@ -1,4 +1,4 @@
-//! Tauri backend for Breaking League (App agent, specs/06-app.md).
+//! Tauri backend for Breaking League (specs/06-app.md).
 //!
 //! Everything the screens show is computed by pure view-model functions in the
 //! modules below (unit-tested without a window). `commands` holds the thin
@@ -6,34 +6,24 @@
 //! tauri-specta into `ui/src/lib/bindings.ts` (see [`specta_builder`]).
 
 mod automation;
-pub mod builds;
 mod commands;
 pub mod ddragon;
 pub mod draft_view;
-pub mod engines;
 mod files;
 pub mod games;
 pub mod games_cache;
 pub mod icons;
-pub mod library;
-pub mod live;
 pub mod metrics;
 pub mod models;
-pub mod opponent_puzzles;
 pub mod opponent_view;
 pub mod paths;
-pub mod positions;
-pub mod puzzles;
-pub mod review;
 pub mod sandbox;
 pub mod saved_draft;
 pub mod scout;
-pub mod scout_macro;
 pub mod settings;
 mod state;
 #[cfg(test)]
 mod test_support;
-pub mod vm;
 
 use serde::{Deserialize, Serialize};
 
@@ -45,17 +35,14 @@ pub struct AppInfo {
     pub version: String,
     pub data_dragon: String,
     pub champions: u32,
-    pub rift_items: u32,
 }
 
 /// Pure function behind the `app_info` command.
 pub fn app_info(base: &champions::Champions) -> AppInfo {
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         data_dragon: base.version().to_string(),
-        champions: count(base.all().count()),
-        rift_items: count(base.rift_items().count()),
+        champions: u32::try_from(base.all().count()).unwrap_or(u32::MAX),
     }
 }
 
@@ -73,53 +60,24 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::app_info,
             commands::icon_index,
             commands::icon_sheets,
-            commands::champion_square,
-            commands::library,
             commands::draft_suggest,
             commands::draft_apply,
+            commands::draft_skip_ban,
             commands::draft_undo,
             commands::draft_reset,
-            commands::draft_set_player,
             commands::draft_series_start,
             commands::draft_series_next,
             commands::draft_series_end,
             commands::draft_set_opponent,
-            commands::lcu_status,
-            commands::draft_live,
-            // Video agent (crates/video, crates/lesson, specs/07-video.md).
-            video::commands::video_pick,
-            video::commands::sync_state,
-            video::commands::sync_add_anchor,
-            video::commands::sync_remove_anchor,
-            video::commands::sync_set_minimap,
-            video::commands::sync_game_to_video,
-            video::commands::sync_video_to_game,
-            video::commands::sync_candidates,
-            video::commands::overlay_norm_rect,
-            video::commands::overlay_layout,
-            video::commands::overlay_card_position,
-            lesson::commands::lesson_new_run,
-            lesson::commands::lesson_apply,
-            lesson::commands::lesson_score,
-            commands::models_status,
-            commands::build_plan,
+            commands::model_status,
             commands::settings_view,
             commands::settings_save,
             commands::assets_download,
             commands::scout_index,
             commands::scout_team,
-            commands::scout_puzzles,
-            commands::review_games,
-            commands::puzzle_board,
-            commands::review_moments,
-            commands::review_frame,
-            commands::predict_at,
-            commands::lesson_build,
-            commands::review_sync_candidates,
         ])
         .events(tauri_specta::collect_events![
             state::SheetsReady,
-            state::LiveDraftChanged,
             games::GamesReady
         ])
 }
@@ -138,13 +96,10 @@ pub fn run() {
         automation::Driver::hold_windows(context.config_mut());
     }
     let result = tauri::Builder::default()
-        // The recording file dialog (`video_pick`).
-        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
             state::setup(app)?;
-            video::commands::manage(app)?;
             if let Some(driver) = &driver {
                 driver.open_windows(app)?;
             }
@@ -168,37 +123,7 @@ mod tests {
         let info = app_info(&champions::Champions::load_bundled().unwrap());
         assert_eq!(info.data_dragon, "16.23.1");
         assert_eq!(info.champions, 173);
-        assert_eq!(info.rift_items, 221);
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
-    }
-
-    /// The Video agent's commands (crates/video, crates/lesson) share App's one
-    /// invoke handler and generated bindings.
-    #[test]
-    fn video_and_lesson_commands_are_registered() {
-        let out = test_support::temp_dir("bindings-video").join("bindings.ts");
-        specta_builder()
-            .export(typescript_exporter(), &out)
-            .expect("bindings export");
-        let ts = std::fs::read_to_string(&out).unwrap();
-        for name in [
-            "video_pick",
-            "sync_state",
-            "sync_add_anchor",
-            "sync_remove_anchor",
-            "sync_set_minimap",
-            "sync_game_to_video",
-            "sync_video_to_game",
-            "sync_candidates",
-            "overlay_norm_rect",
-            "overlay_layout",
-            "overlay_card_position",
-            "lesson_new_run",
-            "lesson_apply",
-            "lesson_score",
-        ] {
-            assert!(ts.contains(&format!(">(\"{name}\"")), "{name} missing");
-        }
     }
 
     /// `ui/src/lib/bindings.ts` must match the Rust types. Set `UPDATE_BINDINGS=1`

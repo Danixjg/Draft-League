@@ -1,16 +1,14 @@
-//! Bans, picks and pick-order suggestions (Draft agent, specs/03-draft.md).
+//! Ban and pick suggestions, series and opponents (specs/03-draft.md, specs/10).
 //!
-//! One scoring core ([`DraftModel`]) with three views: [`DraftModel::suggest_bans`],
-//! [`DraftModel::suggest_picks`] and [`DraftModel::plan_pick_order`]. Every
-//! suggestion carries [`Evidence`] with sample sizes.
-//!
-//! The App loads the trained model with [`DraftModel::load`] from
-//! `<cache>/`[`DRAFT_MODEL_FILE`]; `cargo run --release -p draft-engine --bin train`
-//! writes it (and `<cache>/`[`DRAFT_METRICS_FILE`]) from the GRID data.
+//! One scoring core ([`DraftModel`]) with two views: [`DraftModel::suggest_bans`] and
+//! [`DraftModel::suggest_picks`]. Every suggestion carries [`Evidence`] with sample
+//! sizes. The App loads the trained model with [`DraftModel::load`] from
+//! `<cache>/`[`DRAFT_MODEL_FILE`]; `cargo setup` trains it and writes it there, with its
+//! held-out results in `<cache>/`[`DRAFT_METRICS_FILE`].
 
 mod state;
 
-pub use state::{is_skipped_ban, sequence, DraftError, DraftState, PlayerSlot, Turn, NO_BAN};
+pub use state::{is_skipped_ban, DraftError, DraftState, Turn, NO_BAN};
 mod model;
 
 pub use model::{
@@ -20,12 +18,9 @@ pub use model::{
 mod opponent;
 
 pub use opponent::{Opponent, OpponentProfile, PlayerPool, PoolEntry, POOL_GAMES};
-mod plan;
-
-pub use plan::{PickPlan, PlannedPick};
 mod series;
 
-pub use series::{Fearless, Series, SeriesError, SeriesGame, UsedChampion};
+pub use series::{Series, SeriesError, SeriesGame, UsedChampion};
 mod metrics;
 
 pub use metrics::{
@@ -39,9 +34,7 @@ pub use replay::{
 };
 mod store;
 
-pub use store::{
-    collect_games, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC,
-};
+pub use store::{ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC};
 mod train;
 
 pub use train::{fit, train_and_report, DraftReport, OutputPaths, METRIC_K};

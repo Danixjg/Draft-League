@@ -1,5 +1,5 @@
 //! Settings screen: the user's path overrides (saved as JSON in the app's config
-//! folder) and what the screen shows about paths, models and champion data.
+//! folder) and what the screen shows about paths, the model and champion data.
 
 use crate::models::ModelStatus;
 use crate::paths::{PathSource, ResolvedPaths};
@@ -71,8 +71,6 @@ pub struct ChampionData {
     pub champions: u32,
     pub sheets_cached: u32,
     pub sheets_missing: u32,
-    /// How to update the bundled data to a newer patch (a developer step).
-    pub snapshot_command: String,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -80,11 +78,9 @@ pub struct SettingsView {
     pub saved: Settings,
     pub data_dir: PathView,
     pub cache_dir: PathView,
-    pub models: Vec<ModelStatus>,
+    pub model: ModelStatus,
     pub champion_data: ChampionData,
 }
-
-const SNAPSHOT: &str = "cargo run -p champions --features refresh --bin refresh -- --snapshot";
 
 fn explain(source: PathSource, var: &str) -> String {
     match source {
@@ -126,7 +122,6 @@ pub fn champion_data(
         champions: n(base.all().count()),
         sheets_cached: n(sheets.sheets.len()),
         sheets_missing: n(sheets.missing.len()),
-        snapshot_command: SNAPSHOT.into(),
     }
 }
 
@@ -152,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn applying_settings_moves_the_cache_and_reloads_the_models() {
+    fn applying_settings_moves_the_cache_and_reloads_the_model() {
         let root = temp_dir("settings-apply");
         let state = crate::AppState::new(
             champions::Champions::load_bundled().unwrap(),
@@ -176,7 +171,10 @@ mod tests {
         assert_eq!(resolved.cache_dir, cache);
         assert_eq!(resolved.cache_source, PathSource::Setting);
         assert_eq!(state.cache_dir().unwrap(), cache);
-        assert!(state.models().unwrap().status[0]
+        assert!(state
+            .models()
+            .unwrap()
+            .status
             .path
             .starts_with(&*cache.to_string_lossy()));
         // Saved (normalized) for the next start.

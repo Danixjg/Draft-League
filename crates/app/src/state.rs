@@ -1,16 +1,13 @@
 //! Process-wide state owned by the Tauri app and the startup sequence.
 
-use crate::games::{grid_first_objectives, load_games, GameStore, GamesReady};
+use crate::games::{load_games, GameStore, GamesReady};
 use crate::games_cache::{this_build, GamesCache};
-use crate::live::LcuStatus;
 use crate::models::{load_models, Models};
-use crate::review::LoadedGame;
 use crate::sandbox::Sandbox;
 use crate::saved_draft::{self, DRAFT_FILE};
 use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
 use champions::Champions;
-use lcu_client::{LcuClient, LiveDraft};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -25,13 +22,6 @@ pub struct SheetsReady {
     pub errors: Vec<String>,
 }
 
-/// Sent when the League client status or its champ select changes; the Draft
-/// screen's Live mode reloads `draft_live`.
-#[derive(Serialize, Deserialize, specta::Type, tauri_specta::Event, Clone, Debug)]
-pub struct LiveDraftChanged {
-    pub status: LcuStatus,
-}
-
 pub struct AppState {
     champions: RwLock<Arc<Champions>>,
     paths: RwLock<paths::ResolvedPaths>,
@@ -40,12 +30,9 @@ pub struct AppState {
     /// Environment and directories, without the user's settings.
     inputs: paths::PathInputs,
     settings_file: PathBuf,
-    /// Where the sandbox draft is saved, next to `settings_file`.
+    /// Where the draft is saved, next to `settings_file`.
     draft_file: PathBuf,
-    live: Mutex<(LcuStatus, Option<LiveDraft>)>,
     games: GameStore,
-    /// The game open on the Review screen.
-    review: Mutex<Option<Arc<LoadedGame>>>,
 }
 
 impl AppState {
@@ -63,9 +50,7 @@ impl AppState {
             inputs,
             settings_file,
             draft_file,
-            live: Mutex::new((LcuStatus::not_running(), None)),
             games: GameStore::default(),
-            review: Mutex::new(None),
         }
     }
 
@@ -88,7 +73,7 @@ impl AppState {
         Ok(self.paths()?.cache_dir)
     }
 
-    /// The trained models (loaded once at startup; untrained fallbacks if missing).
+    /// The trained model (loaded once at startup; an untrained one if missing).
     pub fn models(&self) -> Result<Arc<Models>, String> {
         self.models
             .read()
@@ -101,37 +86,11 @@ impl AppState {
         &self.games
     }
 
-    /// The Review game `game`, loaded (timeline + moments) on first use.
-    pub fn review_game(&self, game: &core_model::GameRef) -> Result<Arc<LoadedGame>, String> {
-        let mut slot = self
-            .review
-            .lock()
-            .map_err(|_| "review lock poisoned".to_string())?;
-        if let Some(g) = slot.as_ref().filter(|g| &g.record.game == game) {
-            return Ok(Arc::clone(g));
-        }
-        let data_dir = self
-            .paths()?
-            .data_dir
-            .ok_or("No GRID data folder is set (see Settings).")?;
-        let loaded = Arc::new(crate::review::load_game(&self.games.games(), game, &|g| {
-            crate::review::grid_timeline(&data_dir, g)
-        })?);
-        *slot = Some(Arc::clone(&loaded));
-        Ok(loaded)
-    }
-
-    pub fn close_review_game(&self) {
-        if let Ok(mut slot) = self.review.lock() {
-            *slot = None;
-        }
-    }
-
     pub fn settings(&self) -> Settings {
         Settings::load(&self.settings_file)
     }
 
-    /// Save new settings, resolve the paths again and reload the models from
+    /// Save new settings, resolve the paths again and reload the model from
     /// the (possibly new) cache.
     pub fn apply_settings(&self, settings: Settings) -> Result<paths::ResolvedPaths, String> {
         let settings = settings.normalized();
@@ -149,32 +108,12 @@ impl AppState {
         Ok(resolved)
     }
 
-    /// Latest League client status and champ select (updated by the poller).
-    pub fn live(&self) -> Result<(LcuStatus, Option<LiveDraft>), String> {
-        self.live
-            .lock()
-            .map(|l| l.clone())
-            .map_err(|_| "live lock poisoned".to_string())
-    }
-
-    /// Store a poll result; true when it differs from the previous one.
-    pub fn set_live(&self, status: LcuStatus, draft: Option<LiveDraft>) -> Result<bool, String> {
-        let mut guard = self
-            .live
-            .lock()
-            .map_err(|_| "live lock poisoned".to_string())?;
-        let next = (status, draft);
-        let changed = *guard != next;
-        *guard = next;
-        Ok(changed)
-    }
-
-    /// Read the sandbox draft while holding its lock.
+    /// Read the draft while holding its lock.
     pub fn with_sandbox<T>(&self, f: impl FnOnce(&Sandbox) -> T) -> Result<T, String> {
         Ok(f(&*self.lock_sandbox()?))
     }
 
-    /// Change the sandbox draft and save it. If saving fails the change still
+    /// Change the draft and save it. If saving fails the change still
     /// stands and the failure is logged.
     pub fn edit_sandbox<T>(&self, f: impl FnOnce(&mut Sandbox) -> T) -> Result<T, String> {
         let mut sandbox = self.lock_sandbox()?;
@@ -232,7 +171,7 @@ pub fn allow_assets(app: &tauri::AppHandle, cache_dir: &Path) -> Result<(), Stri
         .map_err(|e| e.to_string())
 }
 
-/// Download missing sprite sheets and the minimap off the main thread.
+/// Download missing sprite sheets off the main thread.
 pub fn download_missing_assets(app: tauri::AppHandle, base: Arc<Champions>, cache_dir: PathBuf) {
     std::thread::spawn(move || {
         let plan = ddragon::missing_assets(&base, &cache_dir);
@@ -253,64 +192,6 @@ pub fn download_missing_assets(app: tauri::AppHandle, base: Arc<Champions>, cach
     });
 }
 
-/// Follow the League client and notify the UI on change: connect (lockfile,
-/// else the client process), read the session once (GET), then follow the
-/// client's WebSocket pushes. If the socket can't be opened, poll once a second
-/// instead. Reconnects when the client restarts (new port and password).
-pub fn follow_league_client(app: tauri::AppHandle) {
-    std::thread::spawn(move || {
-        let publish = |result: Result<Option<LiveDraft>, lcu_client::LcuError>| {
-            let state = app.state::<AppState>();
-            let status = LcuStatus::from_poll(&result);
-            if let Ok(true) = state.set_live(status.clone(), result.ok().flatten()) {
-                if let Err(e) = (LiveDraftChanged { status }).emit(&app) {
-                    eprintln!("could not notify the UI: {e}");
-                }
-            }
-        };
-        let resolve = |key: u32| {
-            let base = app.state::<AppState>().champions().ok()?;
-            base.by_key(key).map(|c| c.id.clone())
-        };
-        let pause = || std::thread::sleep(std::time::Duration::from_secs(1));
-        loop {
-            let Ok(client) = LcuClient::connect() else {
-                publish(Err(lcu_client::LcuError::NotRunning));
-                pause();
-                continue;
-            };
-            let first = client.session(resolve);
-            let connected = first.is_ok();
-            publish(first);
-            if !connected {
-                pause();
-                continue;
-            }
-            match client.subscribe() {
-                Ok(mut sub) => {
-                    // Until the client quits or the socket drops; then reconnect.
-                    while let Ok(draft) = sub.next_draft(resolve) {
-                        publish(Ok(draft));
-                    }
-                }
-                Err(e) => {
-                    eprintln!("League client WebSocket unavailable, polling instead: {e}");
-                    loop {
-                        pause();
-                        let result = client.session(resolve);
-                        let failed = result.is_err();
-                        publish(result);
-                        if failed {
-                            break;
-                        }
-                    }
-                }
-            }
-            pause();
-        }
-    });
-}
-
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let base = Champions::load_bundled()?;
     let settings_file = app.path().app_config_dir()?.join(SETTINGS_FILE);
@@ -322,8 +203,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     allow_assets(&handle, &cache_dir)?;
     download_missing_assets(handle.clone(), champions, cache_dir);
-    load_games_in_background(handle.clone());
-    follow_league_client(handle);
+    load_games_in_background(handle);
     Ok(())
 }
 
@@ -336,42 +216,29 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
     let cache_dir = paths.as_ref().map(|p| p.cache_dir.clone());
     let data_dir = paths.and_then(|p| p.data_dir);
     let generation = state.games().begin(data_dir.is_some());
-    // A game opened from the old data path is gone with it.
-    state.close_review_game();
     let (Some(dir), Some(cache_dir)) = (data_dir, cache_dir) else {
         return;
     };
     std::thread::spawn(move || {
-        let notify = |status| {
+        let cache = GamesCache::new(&cache_dir, &dir, &this_build());
+        let result = match cache.load() {
+            Some(games) => Ok((games, vec![])),
+            None => {
+                let read = load_games(&dir);
+                if let Ok((games, errors)) = &read {
+                    // Files that couldn't be read this time may be readable next time.
+                    if errors.is_empty() {
+                        if let Err(e) = cache.save(games) {
+                            eprintln!("games not kept for the next start: {e}");
+                        }
+                    }
+                }
+                read
+            }
+        };
+        if let Some(status) = app.state::<AppState>().games().finish(generation, result) {
             if let Err(e) = (GamesReady { status }).emit(&app) {
                 eprintln!("could not notify the UI: {e}");
-            }
-        };
-        let state = app.state::<AppState>();
-        let cache = GamesCache::new(&cache_dir, &dir, &this_build());
-        if let Some(games) = cache.load() {
-            if let Some(status) = state.games().finish(generation, Ok((games, vec![]))) {
-                notify(status);
-            }
-            return;
-        }
-        let result = load_games(&dir);
-        // Files that couldn't be read this time may be readable next time.
-        let complete = matches!(&result, Ok((_, errors)) if errors.is_empty());
-        let Some(status) = state.games().finish(generation, result) else {
-            return;
-        };
-        notify(status);
-        // Then first-objective timings, which read every timeline (slow).
-        let (games, any) = grid_first_objectives(&dir, state.games().games().to_vec());
-        if any {
-            if complete {
-                if let Err(e) = cache.save(&games) {
-                    eprintln!("games not kept for the next start: {e}");
-                }
-            }
-            if let Some(status) = state.games().update(generation, games) {
-                notify(status);
             }
         }
     });
@@ -401,7 +268,7 @@ mod tests {
         let dir = temp_dir("state-draft");
         let app = start(&dir);
         let champions = app.champions().unwrap();
-        app.edit_sandbox(|s| s.apply(&champions, "Jinx", None))
+        app.edit_sandbox(|s| s.apply(&champions, "Jinx"))
             .unwrap()
             .unwrap();
         let before = app.with_sandbox(|s| s.clone()).unwrap();

@@ -5,7 +5,7 @@
 mod synth;
 
 use champions::Champions;
-use core_model::{ActionKind, DraftFormat, GameRecord, Role, Side, TeamId};
+use core_model::{ActionKind, GameRecord, Side, TeamId};
 use draft_engine::{
     DraftModel, DraftState, EvidenceKind, Opponent, OpponentProfile, Suggestion, Weights,
 };
@@ -59,7 +59,7 @@ fn score(list: &[Suggestion], champ: &str) -> f32 {
 }
 
 fn draft(our_side: Side) -> DraftState {
-    DraftState::new(DraftFormat::Tournament, our_side)
+    DraftState::new(our_side)
 }
 
 /// `(champion, score)` of a list, without evidence.
@@ -100,10 +100,8 @@ fn a_pool_stops_counting_once_that_role_is_filled() {
     let (m, p) = (model(2.0, 0.0), profile(30));
     let mut s = draft(Side::Blue);
     // Their mid (Azir only plays mid in this meta) is already picked.
-    for t in s.remaining_turns() {
-        if s.count(Side::Red, ActionKind::Pick) == 1 {
-            break;
-        }
+    while s.count(Side::Red, ActionKind::Pick) == 0 {
+        let t = s.next_turn().unwrap();
         let id = match (t.kind, t.side) {
             (ActionKind::Pick, Side::Red) => "Azir",
             (ActionKind::Pick, Side::Blue) => "Gnar",
@@ -205,19 +203,4 @@ fn evidence_names_the_player_first_even_when_the_ranking_ignores_them() {
         })
         .collect();
     assert_eq!(names, vec!["X Jungle", "X Mid"]);
-}
-
-#[test]
-fn the_pick_plan_expects_them_to_take_what_they_play() {
-    let p = profile(40);
-    let mut s = draft(Side::Red);
-    s.our_players = vec![draft_engine::PlayerSlot {
-        pick_slot: 1,
-        role: Role::Mid,
-        pool: Some(vec![c("Taliyah")]),
-    }];
-    let m = model(4.0, 0.0);
-    let risk = |plan: draft_engine::PickPlan| plan.picks[0].p_taken;
-    let known = risk(m.plan_pick_order_against(&s, on(Side::Blue, &p)));
-    assert!(known > risk(m.plan_pick_order(&s)), "{known}");
 }

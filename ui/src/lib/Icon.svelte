@@ -1,15 +1,13 @@
 <!--
-  The one icon component. `name` is the Data Dragon champion id ("MonkeyKing") or the
-  item id ("3078"). Champions are circles with a team-coloured 2 px ring, items squares
-  with a 1 px gold frame. Bans render in greyscale (never struck through). Missing
-  icons show initials in the same frame, never a broken image.
+  A champion's icon: `name` is the Data Dragon id ("MonkeyKing"). A circle with a 2 px
+  ring in the team's colour; bans render in greyscale (never struck through). A missing
+  icon shows initials in the same ring, never a broken image.
 -->
 <script lang="ts">
-  import { ariaLabel, frameWidth, iconStyle, resolveIcon, useSquare, type IconKind } from './icon'
+  import { ariaLabel, iconStyle, resolveIcon, RING } from './icon'
   import { iconStore, type IconStore } from './iconStore.svelte'
 
   interface Props {
-    kind: IconKind
     name: string
     size?: number
     side?: 'Blue' | 'Red' | null
@@ -18,37 +16,27 @@
     store?: IconStore
   }
 
-  let { kind, name, size = 48, side = null, banned = false, store = iconStore() }: Props = $props()
+  let { name, size = 48, side = null, banned = false, store = iconStore() }: Props = $props()
 
   $effect(() => {
     void store.load()
   })
-  $effect(() => {
-    if (useSquare(kind, size)) void store.square(name)
-  })
 
-  const icon = $derived(resolveIcon(store.lookup, kind, name, size))
-  const border = $derived(frameWidth(kind))
-
-  function squareFailed() {
-    delete store.lookup.squares[name]
-  }
+  const icon = $derived(resolveIcon(store.lookup, name))
 </script>
 
 <span
-  class="icon {kind}"
+  class="icon"
   class:banned
   class:blue={side === 'Blue'}
   class:red={side === 'Red'}
   role="img"
   aria-label={ariaLabel(icon.label, banned)}
   title={icon.label}
-  style="width: {size}px; height: {size}px; border-width: {border}px"
+  style="width: {size}px; height: {size}px; border-width: {RING}px"
 >
   {#if icon.mode === 'sprite'}
-    <span class="inner" style={iconStyle(icon.sprite, icon.sheet, size, border)}></span>
-  {:else if icon.mode === 'square'}
-    <img class="inner" src={icon.url} alt="" width={size - 2 * border} height={size - 2 * border} onerror={squareFailed} />
+    <span class="inner" style={iconStyle(icon.sprite, icon.sheet, size)}></span>
   {:else}
     <span class="inner initials" style="font-size: {Math.max(8, Math.round(size * 0.36))}px">{icon.text}</span>
   {/if}
@@ -62,32 +50,22 @@
     overflow: hidden;
     border-style: solid;
     border-color: var(--frame-strong);
+    border-radius: 50%;
     background: var(--panel);
     vertical-align: middle;
   }
-  .champion {
-    border-radius: 50%;
-  }
-  .champion.blue {
+  .icon.blue {
     border-color: var(--blue-side);
   }
-  .champion.red {
+  .icon.red {
     border-color: var(--red-side);
-  }
-  .item {
-    border-color: var(--gold);
   }
   .inner {
     display: block;
     width: 100%;
     height: 100%;
-    background-repeat: no-repeat;
-  }
-  img.inner {
-    object-fit: cover;
-  }
-  .champion .inner {
     border-radius: 50%;
+    background-repeat: no-repeat;
   }
   .initials {
     display: flex;

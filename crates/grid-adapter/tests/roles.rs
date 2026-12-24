@@ -5,7 +5,7 @@ mod common;
 
 use champions::Champions;
 use common::*;
-use core_model::{Role, Side};
+use core_model::Role;
 use grid_adapter::roles::{apart, assign, lane_distances, RoleEvidence};
 use grid_adapter::{read_series, FeedReader};
 use serde_json::{json, Value};
@@ -49,7 +49,7 @@ fn lane_distances_are_small_on_the_lane() {
 }
 
 #[test]
-fn clear_evidence_gives_the_obvious_roles_with_high_confidence() {
+fn clear_evidence_gives_the_obvious_roles() {
     // Shuffled order: support, mid, jungle, top, bot.
     let at = [BOT, MID, JUNGLE, TOP, BOT];
     let team = [
@@ -59,12 +59,11 @@ fn clear_evidence_gives_the_obvious_roles_with_high_confidence() {
         ev(at[3], false, false, 0.05, 0.3),
         ev(at[4], false, false, 0.1, 0.3),
     ];
-    let a = assign(&team, &apart_at(at)).unwrap();
+    let roles = assign(&team, &apart_at(at)).unwrap();
     assert_eq!(
-        a.roles,
+        roles,
         [Role::Support, Role::Mid, Role::Jungle, Role::Top, Role::Bot]
     );
-    assert!(a.confidence > 0.9, "{}", a.confidence);
 }
 
 #[test]
@@ -77,12 +76,11 @@ fn without_items_jungle_comes_from_monsters_and_support_from_low_cs() {
         ev(at[3], false, false, 0.05, 0.33),
         ev(at[4], false, false, 0.0, 0.02),
     ];
-    let a = assign(&team, &apart_at(at)).unwrap();
+    let roles = assign(&team, &apart_at(at)).unwrap();
     assert_eq!(
-        a.roles,
+        roles,
         [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support]
     );
-    assert!(a.confidence > 0.0);
 }
 
 #[test]
@@ -96,18 +94,11 @@ fn a_lane_swap_keeps_the_bot_laner_with_the_support() {
         ev(at[3], false, false, 0.05, 0.33),
         ev(at[4], false, true, 0.0, 0.02),
     ];
-    let a = assign(&team, &apart_at(at)).unwrap();
+    let roles = assign(&team, &apart_at(at)).unwrap();
     assert_eq!(
-        a.roles,
+        roles,
         [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support]
     );
-    assert!(a.confidence > 0.5, "{}", a.confidence);
-}
-
-#[test]
-fn identical_evidence_has_zero_confidence() {
-    let team = std::array::from_fn::<_, 5, _>(|_| RoleEvidence::default());
-    assert_eq!(assign(&team, &[[0.25; 5]; 5]).unwrap().confidence, 0.0);
 }
 
 #[test]
@@ -163,7 +154,7 @@ fn role_feed() -> Vec<Value> {
 }
 
 #[test]
-fn participants_get_inferred_roles_and_the_session_keeps_confidence() {
+fn participants_get_inferred_roles() {
     let champs = Champions::load_bundled().unwrap();
     let series = read_series(
         SERIES,
@@ -171,41 +162,10 @@ fn participants_get_inferred_roles_and_the_session_keeps_confidence() {
         &champs,
     )
     .unwrap();
-    let s = &series.sessions[0];
-    let g = &s.games[0];
+    let g = &series.sessions[0].games[0];
     let expected = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
     for p in &g.participants {
         let i: usize = p.player.0.rsplit('-').next().unwrap().parse().unwrap();
         assert_eq!(p.role, Some(expected[i]), "{}", p.player.0);
     }
-    assert_eq!(s.role_confidence.len(), 2);
-    for c in &s.role_confidence {
-        assert_eq!(c.game.0, "g1");
-        assert!(matches!(c.side, Side::Blue | Side::Red));
-        assert!(c.confidence > 0.5, "{}", c.confidence);
-    }
-}
-
-#[test]
-fn census_reports_role_confidence_and_consistency() {
-    use grid_adapter::census::Census;
-    let champs = Champions::load_bundled().unwrap();
-    let mut census = Census::default();
-    for _ in 0..3 {
-        let s = read_series(
-            SERIES,
-            FeedReader::new(Cursor::new(feed(role_feed()))),
-            &champs,
-        )
-        .unwrap();
-        census.add(&s, Vec::new());
-    }
-    census.finish();
-    assert_eq!(census.roles.teams, 6);
-    assert_eq!(census.roles.teams_without_roles, 0);
-    assert_eq!(census.roles.confidence_deciles.iter().sum::<usize>(), 6);
-    // Every player kept one role in all three games.
-    assert_eq!(census.roles.players, 10);
-    assert_eq!(census.roles.player_games_off_main_role, 0);
-    assert_eq!(census.roles.consistency, 1.0);
 }

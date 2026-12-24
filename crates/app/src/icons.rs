@@ -1,4 +1,4 @@
-//! Icon view models: where every champion and item icon sits on the Data Dragon
+//! Icon view models: where every champion icon sits on the Data Dragon
 //! sprite sheets, and where the cached sheets are on disk.
 //!
 //! The frontend loads both once per session (`icon_index`, `icon_sheets`) and the
@@ -39,13 +39,11 @@ pub struct IconEntry {
     pub sprite: Sprite,
 }
 
-/// Every icon the UI can draw. Champions are keyed by Data Dragon id ("MonkeyKing"),
-/// items by their numeric id as a string ("3078").
+/// Every champion the UI can draw, by Data Dragon id ("MonkeyKing").
 #[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct IconIndex {
     pub version: String,
     pub champions: BTreeMap<String, IconEntry>,
-    pub items: BTreeMap<String, IconEntry>,
 }
 
 pub fn icon_index(base: &Champions) -> IconIndex {
@@ -59,18 +57,6 @@ pub fn icon_index(base: &Champions) -> IconIndex {
                     IconEntry {
                         name: c.name.clone(),
                         sprite: (&c.icon).into(),
-                    },
-                )
-            })
-            .collect(),
-        items: base
-            .rift_items()
-            .map(|i| {
-                (
-                    i.id.0.to_string(),
-                    IconEntry {
-                        name: i.name.clone(),
-                        sprite: (&i.icon).into(),
                     },
                 )
             })
@@ -141,20 +127,14 @@ mod tests {
     }
 
     #[test]
-    fn index_has_every_champion_and_rift_item_with_names() {
+    fn index_has_every_champion_with_its_name() {
         let idx = icon_index(&base());
         assert_eq!(idx.version, "16.23.1");
         assert_eq!(idx.champions.len(), 173);
-        assert_eq!(idx.items.len(), 221);
         let wukong = &idx.champions["MonkeyKing"];
         assert_eq!(wukong.name, "Wukong");
         assert_eq!(wukong.sprite.w, 48);
         assert!(wukong.sprite.sheet.starts_with("champion"));
-        let thornmail = &idx.items["3075"];
-        assert_eq!(thornmail.name, "Thornmail");
-        assert!(thornmail.sprite.sheet.starts_with("item"));
-        // Mode variants of the same item are not in the index.
-        assert!(!idx.items.contains_key("323075"));
     }
 
     #[test]
@@ -162,7 +142,6 @@ mod tests {
         let b = base();
         let cache = temp_cache("sheets");
         let all = b.sprite_sheets(&cache);
-        assert_eq!(all.len(), 14);
         // Cache only the first sheet.
         let (first, path) = &all[0];
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -173,7 +152,7 @@ mod tests {
         assert_eq!(&s.sheets[0].sheet, first);
         assert_eq!((s.sheets[0].width, s.sheets[0].height), (480, 144));
         assert!(Path::new(&s.sheets[0].path).is_absolute());
-        assert_eq!(s.missing.len(), 13);
+        assert_eq!(s.missing.len(), all.len() - 1);
         assert!(!s.missing.contains(first));
     }
 
@@ -181,9 +160,10 @@ mod tests {
     fn a_truncated_sheet_counts_as_missing() {
         let b = base();
         let cache = temp_cache("truncated");
-        let (_, path) = &b.sprite_sheets(&cache)[0];
+        let all = b.sprite_sheets(&cache);
+        let (_, path) = &all[0];
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, b"\x89PNG").unwrap();
-        assert_eq!(icon_sheets(&b, &cache).missing.len(), 14);
+        assert_eq!(icon_sheets(&b, &cache).missing.len(), all.len());
     }
 }

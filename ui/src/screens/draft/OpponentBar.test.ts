@@ -5,7 +5,7 @@ import type { OpponentView, TeamOption, TeamRef } from '../../lib/bindings'
 import OpponentBar from './OpponentBar.svelte'
 
 vi.mock('../../lib/iconStore.svelte', () => ({
-  iconStore: () => ({ lookup: { index: null, sheets: {}, squares: {} }, load() {}, square() {} }),
+  iconStore: () => ({ lookup: { index: null, sheets: {} }, load() {} }),
 }))
 
 const teams: TeamOption[] = [

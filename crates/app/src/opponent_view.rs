@@ -2,12 +2,11 @@
 //! player's champions, and what is left of them in this draft.
 
 use crate::draft_view::name_of;
-use crate::engines::draft::{DraftState, OpponentProfile, PlayerPool, Series};
 use crate::games::{GamesState, GamesStatus};
 use crate::scout::ScoutGame;
-use crate::vm::Role;
 use champions::Champions;
-use core_model::{ActionKind, ChampionId, DraftFormat, GameRecord, TeamId};
+use core_model::{ActionKind, ChampionId, GameRecord, Role, TeamId};
+use draft_engine::{DraftState, OpponentProfile, PlayerPool, Series};
 use serde::{Deserialize, Serialize};
 
 /// Champions shown per player.
@@ -88,27 +87,20 @@ pub fn opponent_view(
     series: Option<&Series>,
     champions: &Champions,
 ) -> OpponentView {
-    let note = if state.format != DraftFormat::Tournament {
-        Some("Opponents are used in the Tournament format.")
-    } else if known.is_some() {
-        None
-    } else {
-        Some(match status.state {
-            GamesState::NoData => "Opponents need the match data (see Settings).",
-            GamesState::Loading => "Match data is still loading…",
-            GamesState::Failed => "The match data could not be read (see Settings).",
-            GamesState::Ready => "No games for this team.",
-        })
+    let note = match (known, status.state) {
+        (Some(_), _) => None,
+        (None, GamesState::NoData) => Some("Opponents need the match data (see Settings)."),
+        (None, GamesState::Loading) => Some("Match data is still loading…"),
+        (None, GamesState::Failed) => Some("The match data could not be read (see Settings)."),
+        (None, GamesState::Ready) => Some("No games for this team."),
     };
-    let players = match known {
-        Some(k) if note.is_none() => k
-            .profile
+    let players = known.map_or_else(Vec::new, |k| {
+        k.profile
             .lineup()
             .iter()
             .map(|p| player_view(p, state, series, champions))
-            .collect(),
-        _ => Vec::new(),
-    };
+            .collect()
+    });
     OpponentView {
         team: team.clone(),
         games: known.map_or(0, |k| k.games),
@@ -169,9 +161,8 @@ fn why_unavailable(c: &ChampionId, state: &DraftState, series: Option<&Series>) 
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::engines::draft::Fearless;
     use crate::scout::tests::game;
-    use crate::vm::Side;
+    use core_model::Side;
 
     /// RED's bot laner picks these, one per game; RED wins the first.
     fn games(picks: &[&str]) -> Vec<ScoutGame> {
@@ -220,7 +211,7 @@ mod tests {
         let known = find_team(&games(&pool), "RED").unwrap();
 
         // Game 1 of the series used Ezreal; game 2 bans Jinx and picks Varus.
-        let mut series = Series::new(DraftFormat::Tournament, 3, Fearless::Hard).unwrap();
+        let mut series = Series::new(3).unwrap();
         let fill = |s: &mut DraftState, names: &[&str]| {
             for n in names {
                 let t = s.next_turn().unwrap();

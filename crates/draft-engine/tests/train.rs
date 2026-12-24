@@ -1,13 +1,13 @@
-//! End-to-end training (what `--bin train` runs) on synthetic games.
+//! End-to-end training (what `cargo setup` runs) on synthetic games.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 mod synth;
 
 use champions::Champions;
-use core_model::{ActionKind, GameRecord, GameRef, MatchSource, Timeline};
+use core_model::{ActionKind, GameRecord};
 use draft_engine::{
-    fit, is_test_draft, train_and_report, DraftModel, DraftReport, ModelError, OutputPaths,
-    METRIC_K, MODEL_FORMAT,
+    fit, is_test_draft, train_and_report, DraftModel, DraftReport, OutputPaths, METRIC_K,
+    MODEL_FORMAT,
 };
 use std::path::{Path, PathBuf};
 use synth::*;
@@ -21,25 +21,6 @@ fn scratch(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("draft-engine-train-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("broken source")]
-struct Broken;
-
-struct Source(Option<Vec<GameRecord>>);
-
-impl MatchSource for Source {
-    type Error = Broken;
-    fn games(&self) -> Box<dyn Iterator<Item = Result<GameRecord, Broken>> + '_> {
-        match &self.0 {
-            Some(g) => Box::new(g.iter().cloned().map(Ok)),
-            None => Box::new(std::iter::once(Err(Broken))),
-        }
-    }
-    fn timeline(&self, _game: &GameRef) -> Result<Timeline, Broken> {
-        Err(Broken)
-    }
 }
 
 /// Training series plus held-out test series.
@@ -72,7 +53,7 @@ fn train_and_report_writes_a_loadable_model_and_metrics() {
     let dir = scratch("e2e");
     let out = OutputPaths::under(&dir);
     let g = dataset();
-    let report = train_and_report(&Source(Some(g.clone())), &base(), &out).unwrap();
+    let report = train_and_report(&g, &base(), &out).unwrap();
 
     let (expected, expected_report) = fit(&g, &base());
     assert_eq!(report, expected_report);
@@ -100,17 +81,6 @@ fn fitting_never_reads_test_series() {
     let g = dataset();
     let without_test: Vec<GameRecord> = g.iter().filter(|x| !is_test_draft(x)).cloned().collect();
     assert_eq!(fit(&g, &base()).0, fit(&without_test, &base()).0);
-}
-
-#[test]
-fn source_errors_are_reported_and_nothing_is_written() {
-    let dir = scratch("broken");
-    let out = OutputPaths::under(&dir);
-    match train_and_report(&Source(None), &base(), &out) {
-        Err(ModelError::Source(msg)) => assert!(msg.contains("broken source"), "{msg}"),
-        other => panic!("expected Source, got {other:?}"),
-    }
-    assert!(!out.model.exists() && !out.metrics.exists());
 }
 
 #[test]

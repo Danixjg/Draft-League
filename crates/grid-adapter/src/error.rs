@@ -32,6 +32,4 @@ pub enum GridError {
     UnknownSeries(String),
     #[error(transparent)]
     Champions(#[from] champions::ChampionsError),
-    #[error("game {0} is not in that feed session")]
-    UnknownGame(String),
 }

@@ -19,9 +19,7 @@
 //!   geometric lane only breaks ties.
 //!
 //! The five players get the five roles that minimise the summed cost, by brute
-//! force over the 120 permutations. **Confidence** = (second-best total − best
-//! total) / 0.5, clamped to 0..1: 0 means two assignments tie, 1 means the next
-//! best costs at least half a lane-width more.
+//! force over the 120 permutations.
 
 use core_model::Role;
 
@@ -158,14 +156,6 @@ impl RoleEvidence {
     }
 }
 
-/// The inferred roles of one team, in the order the evidence was given.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Assignment {
-    pub roles: [Role; 5],
-    /// 0..1, see the module docs.
-    pub confidence: f32,
-}
-
 const ROLES: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
 
 fn permutations(k: usize, items: &mut [usize; 5], out: &mut Vec<[usize; 5]>) {
@@ -207,35 +197,20 @@ pub fn apart(snapshots: &[[Option<(f64, f64)>; 5]]) -> [[f64; 5]; 5] {
     out
 }
 
-/// Assigns five distinct roles to exactly five players; `None` otherwise.
-/// `apart` comes from [`apart`], players in the same order as `team`.
-pub fn assign(team: &[RoleEvidence], apart: &[[f64; 5]; 5]) -> Option<Assignment> {
+/// Assigns five distinct roles to exactly five players, in the order given; `None`
+/// otherwise. `apart` comes from [`apart`], players in the same order as `team`.
+pub fn assign(team: &[RoleEvidence], apart: &[[f64; 5]; 5]) -> Option<[Role; 5]> {
     let team: &[RoleEvidence; 5] = team.try_into().ok()?;
-    let cost: Vec<[f64; 5]> = team.iter().map(|e| ROLES.map(|r| e.cost(r))).collect();
+    let cost = team.each_ref().map(|e| ROLES.map(|r| e.cost(r)));
     let mut perms = Vec::with_capacity(120);
     permutations(0, &mut [0, 1, 2, 3, 4], &mut perms);
-    let mut best: Option<([usize; 5], f64)> = None;
-    let mut second = f64::INFINITY;
-    for p in perms {
+    let total = |p: &[usize; 5]| {
         // p[i] = role index of player i; ROLES[3] = Bot, ROLES[4] = Support.
         let bot = p.iter().position(|&r| r == 3).unwrap_or(0);
         let support = p.iter().position(|&r| r == 4).unwrap_or(0);
-        let total: f64 =
-            p.iter().enumerate().map(|(i, &r)| cost[i][r]).sum::<f64>() + DUO * apart[bot][support];
-        match best {
-            Some((_, b)) if total >= b => second = second.min(total),
-            _ => {
-                if let Some((_, b)) = best {
-                    second = second.min(b);
-                }
-                best = Some((p, total));
-            }
-        }
-    }
-    let (perm, total) = best?;
-    let confidence = ((second - total) / 0.5).clamp(0.0, 1.0) as f32;
-    Some(Assignment {
-        roles: perm.map(|r| ROLES[r]),
-        confidence,
-    })
+        let own: f64 = p.iter().enumerate().map(|(i, &r)| cost[i][r]).sum();
+        own + DUO * apart[bot][support]
+    };
+    let best = perms.iter().min_by(|a, b| total(a).total_cmp(&total(b)))?;
+    Some(best.map(|r| ROLES[r]))
 }

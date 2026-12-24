@@ -5,7 +5,7 @@ mod common;
 
 use champions::Champions;
 use common::*;
-use core_model::{ActionKind, DraftFormat, Side};
+use core_model::{ActionKind, Side};
 use grid_adapter::{read_series, FeedReader, SeriesIndex};
 use serde_json::json;
 use std::io::Cursor;
@@ -62,7 +62,6 @@ fn draft_becomes_twenty_ordered_actions() {
     let series = read_series(SERIES, FeedReader::new(Cursor::new(text)), &champs()).unwrap();
     assert_eq!(series.sessions.len(), 1);
     let g = &series.sessions[0].games[0];
-    assert_eq!(g.draft.format, DraftFormat::Tournament);
     assert_eq!(g.draft.actions.len(), 20);
     let seqs: Vec<u8> = g.draft.actions.iter().map(|a| a.seq).collect();
     assert_eq!(seqs, (0..20).collect::<Vec<u8>>());
@@ -79,7 +78,7 @@ fn draft_becomes_twenty_ordered_actions() {
 }
 
 #[test]
-fn game_record_has_winner_teams_participants_and_items() {
+fn game_record_has_winner_teams_and_participants() {
     let text = feed(one_game_feed());
     let series = read_series(SERIES, FeedReader::new(Cursor::new(text)), &champs()).unwrap();
     let s = &series.sessions[0];
@@ -92,7 +91,6 @@ fn game_record_has_winner_teams_participants_and_items() {
     assert!(g.game.valid);
     assert_eq!(g.winner, Some(Side::Blue));
     assert_eq!(g.patch.as_deref(), Some("99.1"));
-    assert_eq!(g.duration_s, Some(1800));
     let blue = g.teams.iter().find(|t| t.2 == Side::Blue).unwrap();
     assert_eq!((blue.0 .0.as_str(), blue.1.as_str()), (BLUE, "Team blue"));
     assert_eq!(g.participants.len(), 10);
@@ -106,10 +104,6 @@ fn game_record_has_winner_teams_participants_and_items() {
         ("LeeSin", Side::Blue, BLUE)
     );
     assert_eq!(p.name, "Playerblue1");
-    assert_eq!(g.final_items.len(), 10);
-    let (_, items) = &g.final_items[0];
-    let ids: Vec<u32> = items.iter().map(|i| i.0).collect();
-    assert_eq!(ids, vec![1055, 3006]);
 }
 
 #[test]
@@ -189,7 +183,6 @@ fn second_session_is_separate_and_keeps_its_own_valid_flag() {
     let g2 = &series.sessions[1].games[0];
     assert_eq!((g2.game.session, g2.game.valid), (2, false));
     assert_eq!(g2.winner, None);
-    assert_eq!(g2.duration_s, None);
     assert_eq!(g2.draft.actions.len(), 1);
 }
 
@@ -197,55 +190,10 @@ fn second_session_is_separate_and_keeps_its_own_valid_flag() {
 fn unresolved_names_are_reported_not_dropped_silently() {
     let mut ev = vec![started_feed(), started_game("g1")];
     ev.push(draft_action("g1", BLUE, false, "Notachampion"));
-    let mut state = full_state(&[("g1", true, 100, Some(BLUE))], true);
-    state["seriesState"]["games"][0]["teams"][0]["players"][0]["inventory"]["items"] =
-        json!([{"id": "x", "name": "Imaginary Sword"}]);
-    ev.push(state);
-    let series = read_series(SERIES, FeedReader::new(Cursor::new(feed(ev))), &champs()).unwrap();
-    assert!(series.unresolved_champions.contains_key("Notachampion"));
-    assert!(series.unresolved_items.contains_key("Imaginary Sword"));
-    assert!(series.sessions[0].games[0].draft.actions.is_empty());
-}
-
-#[test]
-fn unresolved_purchase_names_and_unknown_undone_items_are_reported() {
-    let mut ev = vec![started_feed(), started_game("g1")];
-    let mut buy = event(
-        "player-purchased-item",
-        ("player", "p-blue-0"),
-        ("item", "i-x"),
-        json!({"seriesState": {"id": SERIES, "games": [{"id": "g1", "clock": {"currentSeconds": 30}}]}}),
-    );
-    buy["target"]["state"] = json!({"id": "i-x", "name": "Imaginary Shield"});
-    ev.push(buy);
-    let mut undo = event(
-        "player-sold-item",
-        ("player", "p-blue-0"),
-        ("item", "i-never-named"),
-        json!({"seriesState": {"id": SERIES, "games": [{"id": "g1", "clock": {"currentSeconds": 40}}]}}),
-    );
-    undo["target"]["state"] = json!({"id": "i-never-named"});
-    ev.push(undo);
     ev.push(full_state(&[("g1", true, 100, Some(BLUE))], true));
     let series = read_series(SERIES, FeedReader::new(Cursor::new(feed(ev))), &champs()).unwrap();
-    assert_eq!(series.unresolved_items.get("Imaginary Shield"), Some(&1));
-    assert_eq!(
-        series.unresolved_items.get("GRID item i-never-named"),
-        Some(&1)
-    );
-}
-
-#[test]
-fn counts_event_types() {
-    let series = read_series(
-        SERIES,
-        FeedReader::new(Cursor::new(feed(one_game_feed()))),
-        &champs(),
-    )
-    .unwrap();
-    assert_eq!(series.event_counts["team-picked-character"], 10);
-    assert_eq!(series.event_counts["team-banned-character"], 10);
-    assert_eq!(series.event_counts["grid-started-feed"], 1);
+    assert!(series.unresolved_champions.contains_key("Notachampion"));
+    assert!(series.sessions[0].games[0].draft.actions.is_empty());
 }
 
 #[test]

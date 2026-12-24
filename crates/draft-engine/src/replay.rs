@@ -177,7 +177,7 @@ fn replay(
     let mut hits = Hits::default();
     for case in cases {
         let phase = usize::from(case.game.game.game_number > 1);
-        let mut s = DraftState::new(case.game.draft.format, Side::Blue);
+        let mut s = DraftState::new(Side::Blue);
         s.locked = case.locked.clone();
         for a in &case.game.draft.actions {
             if !is_skipped_ban(a) {

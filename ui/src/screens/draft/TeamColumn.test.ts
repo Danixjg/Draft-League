@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { SideView, SlotView } from '../../lib/bindings'
 import TeamColumn from './TeamColumn.svelte'
 
-const empty: SlotView = { champion: null, name: null, active: false, label: null }
+const empty: SlotView = { champion: null, name: null, active: false }
 
 let mounted: ReturnType<typeof mount>[] = []
 afterEach(() => {

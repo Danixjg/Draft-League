@@ -7,11 +7,11 @@ USAGE: cargo setup [OPTIONS]
 
 OPTIONS:
   --no-launch   Get everything ready, but don't start the app
-  --retrain     Train the models again, even if they are there
+  --retrain     Train the draft model again, even if it is there
   -h, --help    Show this help
 
 STL_DATA_DIR   Use the match data in this folder instead of downloading it
-BL_CACHE_DIR   Keep the models in this folder instead of .cache";
+BL_CACHE_DIR   Keep the model in this folder instead of .cache";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {

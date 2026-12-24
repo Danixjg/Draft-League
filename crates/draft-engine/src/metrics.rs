@@ -109,7 +109,7 @@ impl DraftModel {
         };
         for g in games {
             m.games += 1;
-            let mut s = DraftState::new(g.draft.format, Side::Blue);
+            let mut s = DraftState::new(Side::Blue);
             for a in &g.draft.actions {
                 if is_skipped_ban(a) {
                     s.actions.push(a.clone());

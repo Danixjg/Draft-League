@@ -1,8 +1,8 @@
 # The definition of "green" (AGENTS.md): run before merging. .github/workflows/ci.yml mirrors it (manual runs only).
 #   scripts/check.ps1              # everything except the installer
 #   scripts/check.ps1 -Installer   # also build the Windows installer (tauri build --bundles nsis)
-#   scripts/check.ps1 -E2E         # also run the end-to-end tests (smoke + video lesson); needs
-#                                  # tauri-driver and msedgedriver on PATH, ffmpeg for the lesson
+#   scripts/check.ps1 -E2E         # also open every screen of the real app; needs tauri-driver
+#                                  # and msedgedriver on PATH
 # Keep this list in step with ci.yml and scripts/check.sh.
 param([switch]$Installer, [switch]$E2E)
 $ErrorActionPreference = 'Stop'
@@ -35,17 +35,8 @@ Invoke-Step cargo @('test', '--workspace')
 Invoke-Step cargo @('test', '-p', 'core-model', '--features', 'specta')
 
 if ($E2E) {
-    # One debug build (dev screens on, frontend embedded), shared by both suites.
-    Invoke-Step 'ui/node_modules/.bin/tauri.cmd' @('build', '--debug', '--no-bundle')
-    Push-Location ui
-    try {
-        $env:E2E_SKIP_BUILD = '1'
-        Invoke-Step npm @('run', 'test:smoke')
-        Invoke-Step npm @('run', 'test:e2e')
-    } finally {
-        Remove-Item Env:E2E_SKIP_BUILD -ErrorAction SilentlyContinue
-        Pop-Location
-    }
+    Invoke-Step npm @('--prefix', 'e2e', 'ci')
+    Invoke-Step npm @('--prefix', 'e2e', 'test')
 }
 if ($Installer) {
     Invoke-Step 'ui/node_modules/.bin/tauri.cmd' @('build', '--bundles', 'nsis')

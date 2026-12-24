@@ -5,8 +5,7 @@ so the Data agent's output can be checked against something it didn't produce.
 Every value is cross-checked against Cloud9's meta/games.csv and meta/rosters.csv
 before anything is written.
 
-Writes small JSON summaries (draft, winner, participants, frame count, first kills,
-final item names) to .cache/fixtures/expected/. They are extracts of licensed data,
+Writes small JSON summaries (draft, winner, participants, first kills) to .cache/fixtures/expected/. They are extracts of licensed data,
 so they stay local: .cache/ is ignored and must never be committed.
 
     STL_DATA_DIR=../stl-hackathon-2026-grid-starter python tools/fixtures/make_expected.py
@@ -77,7 +76,7 @@ def summarise(data_dir, series_id, ids):
                         continue
                     current = gid
                     if gid not in s["games"]:
-                        s["games"][gid] = {"draft": [], "kills": [], "won_t": None}
+                        s["games"][gid] = {"draft": [], "kills": []}
                         s["order"].append(gid)
                     s["clock"][gid] = clock_of(g, s["clock"].get(gid, 0))
                 if e.get("includesFullState") and state:
@@ -106,8 +105,6 @@ def summarise(data_dir, series_id, ids):
                             "victim": e["target"]["state"].get("name"),
                         }
                     )
-                elif t == "team-won-game":
-                    g["won_t"] = s["clock"][current]
 
     out_sessions = []
     for n, s in enumerate(sessions, start=1):
@@ -133,7 +130,7 @@ def summarise(data_dir, series_id, ids):
                         "champion": ids.get(normalise(a["champion_name"])),
                     }
                 )
-            participants, items = [], {}
+            participants = []
             for t in teams:
                 for p in t.get("players") or []:
                     name = (p.get("character") or {}).get("name")
@@ -147,9 +144,7 @@ def summarise(data_dir, series_id, ids):
                             "champion": ids.get(normalise(name or "")),
                         }
                     )
-                    items[p["id"]] = [i["name"] for i in (p.get("inventory") or {}).get("items", [])]
             winner = next((t for t in teams if t.get("won")), None)
-            duration = s["games"][gid]["won_t"]
             games.append(
                 {
                     "game_id": gid,
@@ -158,12 +153,9 @@ def summarise(data_dir, series_id, ids):
                     "winner_team_id": winner["id"] if winner else None,
                     "winner_side": winner.get("side", "").capitalize() if winner else None,
                     "teams": [{"team_id": t["id"], "name": t.get("name"), "side": (t.get("side") or "").capitalize()} for t in teams],
-                    "duration_s": duration,
-                    "frames": duration // 60 + 1 if duration is not None else None,
                     "draft": draft,
                     "participants": participants,
                     "first_kills": s["games"][gid]["kills"],
-                    "final_items": items,
                 }
             )
         out_sessions.append({"session": n, "valid": bool(final.get("valid")), "games": games})

@@ -1,29 +1,41 @@
-<!-- Top 5 bans or picks for the side to move, each with its evidence lines. -->
+<!-- Top 5 bans or picks for the side to move, each with its evidence lines. Picks can be
+     narrowed to one of the roles still open. -->
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
-  import type { DraftView } from '../../lib/bindings'
+  import type { DraftView, Role } from '../../lib/bindings'
   import { suggestionTitle } from '../../lib/draft'
 
-  let { view, onpick }: { view: DraftView; onpick?: (id: string) => void } = $props()
+  let {
+    view,
+    onpick,
+    onrole,
+  }: { view: DraftView; onpick: (id: string) => void; onrole: (role: Role | null) => void } = $props()
 </script>
 
 <div class="panel suggestions">
   <h2>
     {suggestionTitle(view)}
-    {#if view.stub}<span class="stub-badge" title="No trained draft model loaded: suggestions carry no statistics. See Settings for how to build it.">no model</span>{/if}
+    {#if view.stub}<span class="stub-badge" title="No trained draft model loaded: suggestions carry no statistics. See Settings.">no model</span>{/if}
   </h2>
+  {#if view.open_roles.length > 1}
+    <div class="roles" role="group" aria-label="Role">
+      {#each [null, ...view.open_roles] as r (r)}
+        <button class="chip" aria-pressed={view.suggestion_role === r} onclick={() => onrole(r)}>{r ?? 'Any role'}</button>
+      {/each}
+    </div>
+  {/if}
   <ol>
     {#each view.suggestions as s, i (s.champion)}
       <li>
-        <button class="row" disabled={!onpick} onclick={() => onpick?.(s.champion)} title={onpick ? `Add ${s.name}` : s.name}>
+        <button class="row" onclick={() => onpick(s.champion)} title="Add {s.name}">
           <span class="rank">{i + 1}</span>
-          <Icon kind="champion" name={s.champion} size={40} side={view.suggestions_for} />
+          <Icon name={s.champion} size={40} side={view.suggestions_for} />
           <span class="body">
             <span class="name">{s.name}</span>
             {#each s.evidence as e, j (j)}
               <span class="evidence">{e}</span>
             {:else}
-              <span class="evidence">No statistics (model not built)</span>
+              <span class="evidence">No statistics (model not trained)</span>
             {/each}
           </span>
         </button>
@@ -33,11 +45,11 @@
 </div>
 
 <style>
+  .roles { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
   h2 { margin-bottom: 10px; }
   ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px solid transparent; padding: 4px 6px; }
-  .row:hover:not(:disabled) { border-color: var(--frame-strong); background: var(--panel-2); }
-  .row:disabled { opacity: 1; cursor: default; }
+  .row:hover { border-color: var(--frame-strong); background: var(--panel-2); }
   .rank { width: 16px; color: var(--gold); font-family: var(--heading-font); }
   .body { display: flex; flex-direction: column; gap: 1px; }
   .name { font-weight: 600; }

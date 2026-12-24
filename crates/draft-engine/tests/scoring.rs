@@ -4,8 +4,8 @@
 mod synth;
 
 use champions::Champions;
-use core_model::{ActionKind, DraftFormat, Role, Side};
-use draft_engine::{is_validation_draft, DraftModel, DraftState, EvidenceKind, PlayerSlot, NO_BAN};
+use core_model::{ActionKind, Role, Side};
+use draft_engine::{is_validation_draft, DraftModel, DraftState, EvidenceKind, NO_BAN};
 use synth::*;
 
 fn base() -> Champions {
@@ -23,8 +23,8 @@ fn as_side(s: &DraftState, side: Side) -> DraftState {
 }
 
 /// Plays `n` actions, each side taking its own top suggestion.
-fn tournament_after(n: usize, model: &DraftModel) -> DraftState {
-    let mut s = DraftState::new(DraftFormat::Tournament, Side::Blue);
+fn draft_after(n: usize, model: &DraftModel) -> DraftState {
+    let mut s = DraftState::new(Side::Blue);
     for _ in 0..n {
         let t = s.next_turn().unwrap();
         let pick = match t.kind {
@@ -62,7 +62,7 @@ fn skipped_bans_are_not_champions() {
     let m = DraftModel::train(&g, &base());
     assert!(m.stats(&c(NO_BAN)).is_none());
     assert!(!m.candidates().contains(&c(NO_BAN)));
-    let s = DraftState::new(DraftFormat::Tournament, Side::Blue);
+    let s = DraftState::new(Side::Blue);
     assert!(m
         .suggest_bans(&s, 200)
         .iter()
@@ -110,7 +110,7 @@ fn presence_and_win_follow_the_formulas() {
 #[test]
 fn never_suggests_picked_banned_or_locked() {
     let m = model();
-    let mut s = tournament_after(9, &m);
+    let mut s = draft_after(9, &m);
     s.locked.insert(c("Orianna"));
     s.locked.insert(c("Jinx"));
     let gone: Vec<_> = s.actions.iter().map(|a| a.champion.clone()).collect();
@@ -132,7 +132,7 @@ fn never_suggests_picked_banned_or_locked() {
 #[test]
 fn every_suggestion_has_evidence_with_samples() {
     let m = model();
-    let s = tournament_after(8, &m);
+    let s = draft_after(8, &m);
     let all: Vec<_> = m
         .suggest_bans(&s, 5)
         .into_iter()
@@ -151,7 +151,7 @@ fn every_suggestion_has_evidence_with_samples() {
 #[test]
 fn suggestions_are_sorted_and_truncated() {
     let m = model();
-    let s = DraftState::new(DraftFormat::Tournament, Side::Red);
+    let s = DraftState::new(Side::Red);
     let bans = m.suggest_bans(&s, 7);
     assert_eq!(bans.len(), 7);
     assert!(bans.windows(2).all(|w| w[0].score >= w[1].score));
@@ -160,7 +160,7 @@ fn suggestions_are_sorted_and_truncated() {
 #[test]
 fn role_filter_only_returns_champions_played_in_role() {
     let m = model();
-    let s = tournament_after(6, &m);
+    let s = draft_after(6, &m);
     let jg = m.suggest_picks(&s, Some(Role::Jungle), 10);
     assert!(!jg.is_empty());
     for sug in &jg {
@@ -177,33 +177,9 @@ fn role_filter_only_returns_champions_played_in_role() {
 }
 
 #[test]
-fn pool_filter_restricts_picks_and_penalises_own_bans() {
-    let m = model();
-    let pool = vec![c("Syndra"), c("Ahri")];
-    let mid = |pool: Vec<_>| {
-        DraftState::new(DraftFormat::Tournament, Side::Blue).with_players(vec![PlayerSlot {
-            pick_slot: 1,
-            role: Role::Mid,
-            pool: Some(pool),
-        }])
-    };
-    let picks = m.suggest_picks(&mid(pool.clone()), Some(Role::Mid), 5);
-    assert!(!picks.is_empty());
-    assert!(picks.iter().all(|p| pool.contains(&p.champion)));
-    // Azir is a top ban without pools, much lower when our mid plays it.
-    let rank = |s: &DraftState| {
-        m.suggest_bans(s, 30)
-            .iter()
-            .position(|x| x.champion == c("Azir"))
-    };
-    let open = DraftState::new(DraftFormat::Tournament, Side::Blue);
-    assert!(rank(&open).unwrap() < rank(&mid(vec![c("Azir")])).unwrap_or(usize::MAX));
-}
-
-#[test]
 fn bans_target_what_the_enemy_values() {
     let m = model();
-    let s = DraftState::new(DraftFormat::Tournament, Side::Blue);
+    let s = DraftState::new(Side::Blue);
     let top5: Vec<_> = m
         .suggest_bans(&s, 5)
         .into_iter()
@@ -236,7 +212,7 @@ fn response_lift_shows_up_as_evidence() {
         }
     }
     let m = DraftModel::train(&g, &base());
-    let mut s = DraftState::new(DraftFormat::Tournament, Side::Red);
+    let mut s = DraftState::new(Side::Red);
     for x in ["Aatrox", "Vi", "Azir", "Varus", "Rell", "Gnar"] {
         let t = s.next_turn().unwrap();
         s.apply(t.side, t.kind, c(x)).unwrap();

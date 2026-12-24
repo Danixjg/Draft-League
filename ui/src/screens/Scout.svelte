@@ -53,10 +53,10 @@
     <ol class="counts">
       {#each rows as c (c.champion)}
         <li>
-          <button class="champ" onclick={() => nav.go('builds', { champion: c.champion })} title="Open {c.name} in Builds">
-            <Icon kind="champion" name={c.champion} size={32} />
+          <span class="champ">
+            <Icon name={c.champion} size={32} />
             <span class="name">{c.name}</span>
-          </button>
+          </span>
           <span class="stat">{c.count} · {c.share}%</span>
           {#if showWins}<span class="muted small">Win rate {winRate(c.wins, c.known_results, c.count)}</span>{/if}
         </li>
@@ -116,22 +116,9 @@
             {/each}
           </tbody>
         </table>
+      {:else}
+        <p class="muted">None in these games.</p>
       {/if}
-      {#if view.objectives_note}<p class="muted">{view.objectives_note}</p>{/if}
-    </div>
-    <div class="panel">
-      <h2>Map habits</h2>
-      {#if view.macro_rows.length}
-        <table>
-          <thead><tr><th>Habit</th><th>Value</th><th>Sample</th></tr></thead>
-          <tbody>
-            {#each view.macro_rows as r (r.label)}
-              <tr><td>{r.label}</td><td>{r.value}</td><td>{r.sample}</td></tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
-      {#if view.macro_note}<p class="muted">{view.macro_note}</p>{/if}
     </div>
   {:else if index?.status.state === 'Ready' && team}
     <p class="muted">No games for this team with these filters.</p>
@@ -147,7 +134,7 @@
   .counts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .counts li { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
   .counts li .small { grid-column: 1 / 3; padding-left: 40px; }
-  .champ { display: flex; align-items: center; gap: 8px; background: none; border: none; padding: 0; color: inherit; text-align: left; }
+  .champ { display: flex; align-items: center; gap: 8px; }
   .stat { color: var(--gold-bright); font-variant-numeric: tabular-nums; }
   table { border-collapse: collapse; font-size: 13px; }
   th, td { padding: 4px 16px 4px 0; text-align: left; }

@@ -1,13 +1,13 @@
 [package]
 name = "core-model"
-description = "Shared types every Breaking League crate builds on (Foundation agent, specs/01-foundation.md)"
+description = "Shared types every Breaking League crate builds on (specs/01-foundation.md)"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [features]
-# `specta::Type` on every public type, for tauri-specta bindings (video, lesson, app).
+# `specta::Type` on every public type, for the app's tauri-specta bindings.
 specta = ["dep:specta"]
 
 [dependencies]

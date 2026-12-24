@@ -1,8 +1,8 @@
-<!-- Sandbox series: start a Bo1/Bo3/Bo5 (optionally Fearless), then record each game and
-     move on. Under Fearless, champions picked in earlier games are shown here and locked. -->
+<!-- The series: start a best of 1, 3 or 5, then record each game and move on. Champions
+     picked in earlier games are shown here; Fearless locks them for both teams. -->
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
-  import type { FearlessMode, SeriesView } from '../../lib/bindings'
+  import type { SeriesView } from '../../lib/bindings'
   import { lockedByGame, seriesLabel } from '../../lib/draft'
 
   let {
@@ -12,13 +12,12 @@
     onend,
   }: {
     series: SeriesView | null
-    onstart: (bestOf: number, fearless: FearlessMode) => void
+    onstart: (bestOf: number) => void
     onnext: (weWon: boolean | null) => void
     onend: () => void
   } = $props()
 
   let bestOf = $state(3)
-  let fearless = $state(true)
   const groups = $derived(series ? lockedByGame(series.locked) : [])
 </script>
 
@@ -41,10 +40,10 @@
           <div class="game">
             <span class="muted">Game {g.game}</span>
             <span class="team ours" title="Played by us">
-              {#each g.ours as l (l.champion)}<span title={l.name}><Icon kind="champion" name={l.champion} size={28} banned /></span>{/each}
+              {#each g.ours as l (l.champion)}<span title={l.name}><Icon name={l.champion} size={28} banned /></span>{/each}
             </span>
             <span class="team theirs" title="Played by the opponent">
-              {#each g.theirs as l (l.champion)}<span title={l.name}><Icon kind="champion" name={l.champion} size={28} banned /></span>{/each}
+              {#each g.theirs as l (l.champion)}<span title={l.name}><Icon name={l.champion} size={28} banned /></span>{/each}
             </span>
           </div>
         {/each}
@@ -61,8 +60,7 @@
           <option value={5}>5</option>
         </select>
       </label>
-      <label><input type="checkbox" bind:checked={fearless} /> Fearless</label>
-      <button onclick={() => onstart(bestOf, fearless ? 'Hard' : 'Off')}>Start series</button>
+      <button onclick={() => onstart(bestOf)}>Start series</button>
       <span class="muted">Starts game 1 from an empty draft.</span>
     </div>
   {/if}
