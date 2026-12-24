@@ -3,7 +3,9 @@
 One scoring core with two views: bans and picks. Every suggestion carries evidence with its sample size. The app offers options with reasons and never picks for the coach.
 
 ## Draft order
-Bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R. A team can use a ban turn without banning (`skip_ban`): they ran out of time, or lost it to a penalty.
+Bans 1 2 1 2 1 2, picks 1 2 2 1 1 2, bans 2 1 2 1, picks 2 1 1 2, where team 1 drafts first. A team can use a ban turn without banning (`skip_ban`): they ran out of time, or lost it to a penalty.
+
+**Side and draft order are separate** (First Selection, since 2026). The team that has the choice takes a side or a place in the draft order, and the other team chooses the rest. After game 1 the loser of the last game has it. In the 2026 match data red drafted first in 143 of 212 LCS games and 96 of 232 LEC games; before 2026, never. `DraftState::arrange` changes either at any time and keeps what was entered. All but 2 of the 1,718 complete real drafts can be entered turn by turn; in those two, GRID filed two neighbouring actions the wrong way round.
 
 `DraftState` is plain data: `apply` and `undo`, no hidden state. Champions in `locked` can't be banned or picked by either team.
 

@@ -92,6 +92,8 @@ pub struct ScoutView {
     /// Games with a known result, the denominator of the win rate.
     pub known_results: u32,
     pub blue_games: u32,
+    /// Games in which this team drafted first.
+    pub first_games: u32,
     pub events: Vec<String>,
     pub most_picked: Vec<ChampionCount>,
     pub most_banned: Vec<ChampionCount>,
@@ -216,6 +218,7 @@ pub fn scout_view(
     let mut wins = 0;
     let mut known_results = 0;
     let mut blue = 0;
+    let mut first = 0;
     let mut firsts: BTreeMap<ObjectiveKind, (u32, Vec<u32>)> = BTreeMap::new();
     for (g, side) in &ours {
         let won = g.record.winner == Some(*side);
@@ -223,6 +226,10 @@ pub fn scout_view(
         wins += u32::from(won);
         known_results += known;
         blue += u32::from(*side == Side::Blue);
+        // The first pick tells: a skipped first ban isn't in the data.
+        let mut actions = g.record.draft.actions.iter();
+        let pick = actions.find(|a| a.kind == ActionKind::Pick);
+        first += u32::from(pick.is_some_and(|a| a.side == *side));
         for a in &g.record.draft.actions {
             let entry = match (a.kind, a.side == *side) {
                 (ActionKind::Pick, true) => picks.entry(a.champion.clone()).or_default(),
@@ -261,6 +268,7 @@ pub fn scout_view(
         wins,
         known_results,
         blue_games: blue,
+        first_games: first,
         events: events(games),
         most_picked: counts(picks, n, champions),
         most_banned: counts(bans, n, champions),
@@ -346,6 +354,7 @@ pub(crate) mod tests {
         ];
         let v = scout_view(&games, "C9", &ScoutFilter::default(), &champs()).unwrap();
         assert_eq!((v.games, v.wins, v.blue_games), (2, 1, 1));
+        assert_eq!(v.first_games, 1, "blue drafts first in both");
         assert_eq!(v.team.name, "Team C9");
         assert_eq!(v.known_results, 2);
         assert!(v.most_picked.iter().all(|pick| pick.known_results == 1));

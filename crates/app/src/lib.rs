@@ -64,6 +64,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::draft_apply,
             commands::draft_skip_ban,
             commands::draft_undo,
+            commands::draft_arrange,
             commands::draft_reset,
             commands::draft_series_start,
             commands::draft_series_next,

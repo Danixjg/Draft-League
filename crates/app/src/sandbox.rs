@@ -67,28 +67,47 @@ impl Sandbox {
         view
     }
 
-    /// Start the current game over on `our_side`. Inside an undecided series the
-    /// Fearless locks stay; resetting a decided one ends it.
-    pub fn reset(&mut self, our_side: Side) {
-        self.series = self.series.take().filter(|s| !s.is_over());
-        self.state = match &self.series {
-            Some(series) => series.next_game(our_side),
-            None => DraftState::new(our_side),
-        };
+    /// An empty draft with the sides and draft order of the one on screen, and the locks
+    /// of `series`.
+    fn fresh(&self, series: Option<&Series>) -> DraftState {
+        let now = &self.state;
+        let mut next = series.map_or_else(
+            || DraftState::new(now.our_side),
+            |s| s.next_game(now.our_side),
+        );
+        next.arrange(now.our_side, now.we_draft_first());
+        next
     }
 
-    /// Start a best-of-`best_of` series on the current side, from an empty draft.
+    /// Start the current game over. Inside an undecided series the Fearless locks stay;
+    /// resetting a decided one ends it.
+    pub fn reset(&mut self) {
+        self.series = self.series.take().filter(|s| !s.is_over());
+        self.state = self.fresh(self.series.as_ref());
+    }
+
+    /// Set our side and whether we draft first. What was entered stays, with the team
+    /// whose turn it was.
+    pub fn arrange(&mut self, our_side: Side, we_draft_first: bool) -> Result<(), String> {
+        if self.series.as_ref().is_some_and(Series::is_over) {
+            return Err("the series is over: undo first to change its last game".into());
+        }
+        self.state.arrange(our_side, we_draft_first);
+        Ok(())
+    }
+
+    /// Start a best-of-`best_of` series from an empty draft.
     pub fn start_series(&mut self, best_of: u8) -> Result<(), String> {
         let series = Series::new(best_of).map_err(|e| e.to_string())?;
-        self.state = series.next_game(self.state.our_side);
+        self.state = self.fresh(Some(&series));
         self.series = Some(series);
         Ok(())
     }
 
-    /// Record the finished draft (and its result, if known) and start the next
-    /// game on `our_side`, with the series' locks. If that game decided the
-    /// series, its draft stays: there is no next game.
-    pub fn next_game(&mut self, we_won: Option<bool>, our_side: Side) -> Result<(), String> {
+    /// Record the finished draft (and its result, if known) and start the next game with
+    /// the series' locks. Sides and draft order stay until they are changed. If that game
+    /// decided the series, its draft stays: there is no next game.
+    pub fn next_game(&mut self, we_won: Option<bool>) -> Result<(), String> {
         let series = self
             .series
             .as_mut()
@@ -96,8 +115,9 @@ impl Sandbox {
         series
             .finish_game(&self.state, we_won)
             .map_err(|e| e.to_string())?;
-        if !series.is_over() {
-            self.state = series.next_game(our_side);
+        let over = series.is_over();
+        if !over {
+            self.state = self.fresh(self.series.as_ref());
         }
         Ok(())
     }
@@ -138,6 +158,9 @@ impl Sandbox {
             losses,
             locked,
             can_next: !over && self.state.next_turn().is_none(),
+            we_choose: series
+                .we_choose()
+                .filter(|_| !over && self.state.actions.is_empty()),
             over,
         })
     }
@@ -281,7 +304,8 @@ pub(crate) mod tests {
         assert!(s.state.locked.is_empty());
         finish_draft(&mut s, &c);
         let game1 = our_picks(&s);
-        s.next_game(Some(true), Side::Red).unwrap();
+        s.next_game(Some(true)).unwrap();
+        s.arrange(Side::Red, true).unwrap();
         assert!(s.state.actions.is_empty());
         assert_eq!(s.state.our_side, Side::Red);
         assert_eq!(s.state.locked.len(), 10);
@@ -294,10 +318,10 @@ pub(crate) mod tests {
     fn the_next_game_needs_a_finished_draft_and_a_series() {
         let c = champs();
         let mut s = Sandbox::new(Side::Blue);
-        assert!(s.next_game(None, Side::Blue).is_err(), "no series");
+        assert!(s.next_game(None).is_err(), "no series");
         s.start_series(3).unwrap();
         s.apply(&c, "Ahri").unwrap();
-        assert!(s.next_game(None, Side::Blue).is_err(), "draft not finished");
+        assert!(s.next_game(None).is_err(), "draft not finished");
         assert_eq!(s.state.actions.len(), 1);
         assert!(s.start_series(2).is_err());
     }
@@ -308,9 +332,9 @@ pub(crate) mod tests {
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(3).unwrap();
         finish_draft(&mut s, &c);
-        s.next_game(None, Side::Blue).unwrap();
+        s.next_game(None).unwrap();
         s.apply(&c, "Zyra").unwrap();
-        s.reset(Side::Red);
+        s.reset();
         assert!(s.state.actions.is_empty());
         assert_eq!(s.state.locked.len(), 10);
         assert!(s.series.is_some());
@@ -323,7 +347,8 @@ pub(crate) mod tests {
         s.start_series(3).unwrap();
         finish_draft(&mut s, &c);
         let game1 = s.state.actions.clone();
-        s.next_game(None, Side::Red).unwrap();
+        s.next_game(None).unwrap();
+        s.arrange(Side::Red, false).unwrap();
         assert!(s.can_undo(), "an empty game 2 can still go back to game 1");
         assert!(s.undo());
         assert_eq!(s.state.actions, game1);
@@ -346,8 +371,8 @@ pub(crate) mod tests {
         s.opponent = Some(team("RED"));
         s.start_series(3).unwrap();
         finish_draft(&mut s, &c);
-        s.next_game(Some(true), Side::Red).unwrap();
-        s.reset(Side::Blue);
+        s.next_game(Some(true)).unwrap();
+        s.reset();
         s.undo();
         s.end_series();
         assert_eq!(s.opponent, Some(team("RED")));
@@ -431,7 +456,7 @@ pub(crate) mod tests {
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(3).unwrap();
         finish_draft(&mut s, &c);
-        s.next_game(None, Side::Blue).unwrap();
+        s.next_game(None).unwrap();
         s.end_series();
         assert!(s.series.is_none());
         assert!(s.state.locked.is_empty());
@@ -449,7 +474,7 @@ pub(crate) mod tests {
         finish_draft(&mut s, &c);
         assert!(s.series_view(&c).unwrap().can_next);
         let game1 = our_picks(&s);
-        s.next_game(Some(true), Side::Blue).unwrap();
+        s.next_game(Some(true)).unwrap();
         let v = s.series_view(&c).unwrap();
         assert_eq!((v.game, v.wins, v.losses), (2, 1, 0));
         assert_eq!(v.locked.len(), 10);
@@ -470,11 +495,11 @@ pub(crate) mod tests {
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(1).unwrap();
         finish_draft(&mut s, &c);
-        s.next_game(Some(false), Side::Blue).unwrap();
+        s.next_game(Some(false)).unwrap();
         let v = s.series_view(&c).unwrap();
         assert!(v.over);
         assert!(!v.can_next);
-        assert!(s.next_game(None, Side::Blue).is_err());
+        assert!(s.next_game(None).is_err());
     }
 
     #[test]
@@ -483,10 +508,11 @@ pub(crate) mod tests {
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(3).unwrap();
         finish_draft(&mut s, &c);
-        s.next_game(Some(true), Side::Red).unwrap();
+        s.next_game(Some(true)).unwrap();
+        s.arrange(Side::Red, true).unwrap();
         finish_draft(&mut s, &c);
         let game2 = s.state.actions.clone();
-        s.next_game(Some(true), Side::Blue).unwrap();
+        s.next_game(Some(true)).unwrap();
         // 2–0 in a best of 3: no game 3. The finished game 2 stays.
         assert_eq!(s.state.actions, game2);
         assert_eq!(s.state.our_side, Side::Red);
@@ -496,6 +522,35 @@ pub(crate) mod tests {
         // Game 2's own picks aren't shown as locked; game 1's are.
         assert_eq!(v.locked.len(), 10);
         assert!(v.locked.iter().all(|l| l.game == 1));
+        // It's recorded, so its sides can't change under it.
+        assert!(s.arrange(Side::Blue, true).is_err());
+    }
+
+    #[test]
+    fn side_and_draft_order_are_kept_until_changed() {
+        let c = champs();
+        let mut s = Sandbox::new(Side::Blue);
+        s.arrange(Side::Red, true).unwrap();
+        s.apply(&c, "Ahri").unwrap();
+        assert_eq!(s.state.actions[0].side, Side::Red, "we ban first, on red");
+        s.start_series(3).unwrap();
+        for step in ["start", "reset", "next game"] {
+            assert_eq!(s.state.our_side, Side::Red, "{step}");
+            assert!(s.state.we_draft_first(), "{step}");
+            match step {
+                "start" => s.reset(),
+                "reset" => {
+                    finish_draft(&mut s, &c);
+                    s.next_game(Some(false)).unwrap();
+                }
+                _ => {}
+            }
+        }
+        // We lost game 1, so we choose, until the first ban.
+        let we_choose = |s: &Sandbox| s.series_view(&c).unwrap().we_choose;
+        assert_eq!(we_choose(&s), Some(true));
+        s.apply(&c, "Zyra").unwrap();
+        assert_eq!(we_choose(&s), None);
     }
 
     #[test]
@@ -505,7 +560,7 @@ pub(crate) mod tests {
         s.start_series(1).unwrap();
         finish_draft(&mut s, &c);
         let game1 = s.state.actions.clone();
-        s.next_game(Some(false), Side::Blue).unwrap();
+        s.next_game(Some(false)).unwrap();
         // The decided game is on screen, not an empty next one.
         assert_eq!(s.state.actions, game1);
         assert!(s.series_view(&c).unwrap().over);
@@ -524,8 +579,8 @@ pub(crate) mod tests {
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(1).unwrap();
         finish_draft(&mut s, &c);
-        s.next_game(Some(true), Side::Blue).unwrap();
-        s.reset(Side::Blue);
+        s.next_game(Some(true)).unwrap();
+        s.reset();
         assert!(s.series.is_none());
         assert!(s.state.actions.is_empty() && s.state.locked.is_empty());
     }

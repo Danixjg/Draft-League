@@ -17,15 +17,23 @@ pub const DRAFT_FILE: &str = "draft.json";
 #[derive(Serialize, Deserialize)]
 struct SavedDraft {
     our_side: Side,
+    /// Files from before 2026 rules were supported don't say: blue drafted first.
+    #[serde(default = "blue")]
+    first: Side,
     actions: Vec<DraftAction>,
     series: Option<Series>,
     opponent: Option<TeamRef>,
+}
+
+fn blue() -> Side {
+    Side::Blue
 }
 
 impl SavedDraft {
     fn of(s: &Sandbox) -> Self {
         Self {
             our_side: s.state.our_side,
+            first: s.state.first,
             actions: s.state.actions.clone(),
             series: s.series.clone(),
             opponent: s.opponent.clone(),
@@ -35,14 +43,24 @@ impl SavedDraft {
     /// Replays the draft through the usual rules, so an edited or outdated file
     /// is an error and never a draft the app couldn't have made.
     fn restore(self, champions: &Champions) -> Result<Sandbox, String> {
+        let start = |mut draft: DraftState| {
+            draft.arrange(self.our_side, self.first == self.our_side);
+            draft
+        };
         let state = match &self.series {
             // A decided series shows its last game, which the series holds itself.
             Some(series) if series.is_over() => series
                 .clone()
                 .reopen_last_game()
                 .ok_or("a decided series without games")?,
-            Some(series) => replay(series.next_game(self.our_side), self.actions, champions)?,
-            None => replay(DraftState::new(self.our_side), self.actions, champions)?,
+            Some(series) => {
+                let draft = start(series.next_game(self.our_side));
+                replay(draft, self.actions, champions)?
+            }
+            None => {
+                let draft = start(DraftState::new(self.our_side));
+                replay(draft, self.actions, champions)?
+            }
         };
         Ok(Sandbox {
             state,
@@ -139,7 +157,8 @@ mod tests {
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(5).unwrap();
         finish_draft(&mut s, &c);
-        s.next_game(Some(true), Side::Red).unwrap();
+        s.next_game(Some(true)).unwrap();
+        s.arrange(Side::Red, true).unwrap();
         s.apply(&c, "Zyra").unwrap();
         let back = round_trip("saved-draft-series", &s).unwrap();
         assert_eq!(back.state.locked.len(), 10);
@@ -157,13 +176,26 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_the_draft_order_could_change_still_loads() {
+        let path = temp_dir("saved-draft-old").join(DRAFT_FILE);
+        let old = r#"{"format":"Tournament","our_side":"Red","actions":[],"players":[],"series":null,"opponent":null}"#;
+        std::fs::write(&path, old).unwrap();
+        let back = load(&path, &champs()).unwrap().unwrap();
+        assert_eq!(
+            (back.state.our_side, back.state.first),
+            (Side::Red, Side::Blue)
+        );
+    }
+
+    #[test]
     fn a_decided_series_comes_back_showing_its_last_game() {
         let c = champs();
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(3).unwrap();
-        for side in [Side::Red, Side::Blue] {
+        s.arrange(Side::Blue, false).unwrap();
+        for _ in 0..2 {
             finish_draft(&mut s, &c);
-            s.next_game(Some(true), side).unwrap();
+            s.next_game(Some(true)).unwrap();
         }
         assert!(s.series.as_ref().unwrap().is_over());
         assert_eq!(round_trip("saved-draft-decided", &s), Some(s));

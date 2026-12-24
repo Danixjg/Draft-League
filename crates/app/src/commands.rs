@@ -2,6 +2,7 @@
 //! a serde type. No logic lives here. Errors are plain strings for the UI.
 
 use crate::draft_view::DraftView;
+use crate::sandbox::Sandbox;
 use crate::{icons, AppInfo, AppState};
 use core_model::{Role, Side};
 use tauri::State;
@@ -68,11 +69,24 @@ pub fn draft_undo(state: State<'_, AppState>) -> Result<DraftView, String> {
     sandbox_view(&state, None)
 }
 
-/// Start this game's draft over on `our_side`.
+/// Set our side and whether we draft first. What was entered stays, with the team whose
+/// turn it was.
 #[tauri::command]
 #[specta::specta]
-pub fn draft_reset(state: State<'_, AppState>, our_side: Side) -> Result<DraftView, String> {
-    state.edit_sandbox(|s| s.reset(our_side))?;
+pub fn draft_arrange(
+    state: State<'_, AppState>,
+    our_side: Side,
+    we_draft_first: bool,
+) -> Result<DraftView, String> {
+    state.edit_sandbox(|s| s.arrange(our_side, we_draft_first))??;
+    sandbox_view(&state, None)
+}
+
+/// Start this game's draft over.
+#[tauri::command]
+#[specta::specta]
+pub fn draft_reset(state: State<'_, AppState>) -> Result<DraftView, String> {
+    state.edit_sandbox(Sandbox::reset)?;
     sandbox_view(&state, None)
 }
 
@@ -84,16 +98,15 @@ pub fn draft_series_start(state: State<'_, AppState>, best_of: u8) -> Result<Dra
     sandbox_view(&state, None)
 }
 
-/// Finish the current game (with its result, if known) and start the next one
-/// on `our_side`; if that game decided the series, its draft stays on screen.
+/// Finish the current game (with its result, if known) and start the next one; if that
+/// game decided the series, its draft stays on screen.
 #[tauri::command]
 #[specta::specta]
 pub fn draft_series_next(
     state: State<'_, AppState>,
     we_won: Option<bool>,
-    our_side: Side,
 ) -> Result<DraftView, String> {
-    state.edit_sandbox(|s| s.next_game(we_won, our_side))??;
+    state.edit_sandbox(|s| s.next_game(we_won))??;
     sandbox_view(&state, None)
 }
 

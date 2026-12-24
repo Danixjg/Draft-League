@@ -24,15 +24,20 @@ export const commands = {
 	/**  The side to move doesn't use its ban. */
 	draftSkipBan: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_skip_ban", undefined, options),
 	draftUndo: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_undo", undefined, options),
-	/**  Start this game's draft over on `our_side`. */
-	draftReset: (ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", { ourSide }, options),
+	/**
+	 *  Set our side and whether we draft first. What was entered stays, with the team whose
+	 *  turn it was.
+	 */
+	draftArrange: (ourSide: Side, weDraftFirst: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_arrange", { ourSide, weDraftFirst }, options),
+	/**  Start this game's draft over. */
+	draftReset: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", undefined, options),
 	/**  Start a best-of series (1, 3 or 5) from an empty game 1. */
 	draftSeriesStart: (bestOf: number, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf }, options),
 	/**
-	 *  Finish the current game (with its result, if known) and start the next one
-	 *  on `our_side`; if that game decided the series, its draft stays on screen.
+	 *  Finish the current game (with its result, if known) and start the next one; if that
+	 *  game decided the series, its draft stays on screen.
 	 */
-	draftSeriesNext: (weWon: boolean | null, ourSide: Side, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_next", { weWon, ourSide }, options),
+	draftSeriesNext: (weWon: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_next", { weWon }, options),
 	/**  Leave the series; the current draft stays, without locks. */
 	draftSeriesEnd: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_end", undefined, options),
 	/**  Choose the team this draft prepares for (`null`: none). */
@@ -101,6 +106,7 @@ export type ChampionData = {
 
 export type DraftView = {
 	our_side: Side,
+	we_draft_first: boolean,
 	blue: SideView,
 	red: SideView,
 	turn: TurnView | null,
@@ -254,6 +260,8 @@ export type ScoutView = {
 	/**  Games with a known result, the denominator of the win rate. */
 	known_results: number,
 	blue_games: number,
+	/**  Games in which this team drafted first. */
+	first_games: number,
 	events: string[],
 	most_picked: ChampionCount[],
 	most_banned: ChampionCount[],
@@ -278,6 +286,11 @@ export type SeriesView = {
 	can_next: boolean,
 	/**  A team has won the majority, or every game was played. */
 	over: boolean,
+	/**
+	 *  Before the first ban of a later game: whether we choose a side or the draft order
+	 *  (we lost the last game) or they do. `None` otherwise.
+	 */
+	we_choose: boolean | null,
 };
 
 /**  What the user set on the Settings screen. Empty means "not set". */
@@ -320,6 +333,8 @@ export type Side = "Blue" | "Red";
 export type SideView = {
 	side: Side,
 	ours: boolean,
+	/**  This side drafts first. */
+	first: boolean,
 	bans: SlotView[],
 	picks: SlotView[],
 };

@@ -20,9 +20,10 @@ About 4 minutes, on the Windows machine.
 
 ## 3. Game 2, where Fearless bites (1.5 min)
 1. Finish the draft and click **We won**. All ten picks lock for both teams.
-2. Their locked champions grey out with the reason, and the counts drop.
-3. The top bans change, because a ban on a locked champion would be wasted.
-4. Close the app and open it again: the series is still there.
+2. They lost, so the bar says they choose a side or the draft order. Set both at the top; nothing else changes.
+3. Their locked champions grey out with the reason, and the counts drop.
+4. The top bans change, because a ban on a locked champion would be wasted.
+5. Close the app and open it again: the series is still there.
 
 ## 4. Can you trust it? (30 s)
 **Settings** shows how often the real ban or pick was in the top 5, on series the model never saw, next to a ranking by popularity.

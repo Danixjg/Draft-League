@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DraftView, PoolChampionView, SeriesView, SideView } from './bindings'
-import { lockedByGame, pickRecord, seriesLabel, suggestionTitle, takenChampions } from './draft'
+import { firstSelection, lockedByGame, pickRecord, seriesLabel, suggestionTitle, takenChampions } from './draft'
 
 describe('pickRecord', () => {
   const pick = (picks: number, wins: number, known_results: number): PoolChampionView => ({
@@ -42,6 +42,7 @@ describe('takenChampions', () => {
     const side = (bans: (string | null)[], picks: (string | null)[]): SideView => ({
       side: 'Blue',
       ours: true,
+      first: true,
       bans: bans.map(slot),
       picks: picks.map(slot),
     })
@@ -54,6 +55,7 @@ describe('Fearless series', () => {
   const side = (champions: string[]): SideView => ({
     side: 'Blue',
     ours: true,
+    first: true,
     bans: [],
     picks: champions.map((c) => ({ champion: c, name: c, active: false })),
   })
@@ -68,7 +70,14 @@ describe('Fearless series', () => {
     ],
     can_next: false,
     over: false,
+    we_choose: null,
     ...over,
+  })
+
+  it('says who chooses a side or the draft order after a loss', () => {
+    expect(firstSelection(series())).toBeNull()
+    expect(firstSelection(series({ we_choose: true }))).toBe('We lost the last game, so we choose a side or the draft order, and they choose the other.')
+    expect(firstSelection(series({ we_choose: false }))).toBe('They lost the last game, so they choose a side or the draft order, and we choose the other.')
   })
 
   it('counts champions locked by the series as taken', () => {

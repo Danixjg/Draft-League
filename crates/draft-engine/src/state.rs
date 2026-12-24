@@ -6,30 +6,30 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use ActionKind::{Ban, Pick};
-use Side::{Blue, Red};
 
-/// Pro draft: bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R.
-const SEQUENCE: [(Side, ActionKind); 20] = [
-    (Blue, Ban),
-    (Red, Ban),
-    (Blue, Ban),
-    (Red, Ban),
-    (Blue, Ban),
-    (Red, Ban),
-    (Blue, Pick),
-    (Red, Pick),
-    (Red, Pick),
-    (Blue, Pick),
-    (Blue, Pick),
-    (Red, Pick),
-    (Red, Ban),
-    (Blue, Ban),
-    (Red, Ban),
-    (Blue, Ban),
-    (Red, Pick),
-    (Blue, Pick),
-    (Blue, Pick),
-    (Red, Pick),
+/// The pro draft: `(does the team that drafts first act, what it does)`. Bans 1 2 1 2 1 2,
+/// picks 1 2 2 1 1 2, bans 2 1 2 1, picks 2 1 1 2.
+const SEQUENCE: [(bool, ActionKind); 20] = [
+    (true, Ban),
+    (false, Ban),
+    (true, Ban),
+    (false, Ban),
+    (true, Ban),
+    (false, Ban),
+    (true, Pick),
+    (false, Pick),
+    (false, Pick),
+    (true, Pick),
+    (true, Pick),
+    (false, Pick),
+    (false, Ban),
+    (true, Ban),
+    (false, Ban),
+    (true, Ban),
+    (false, Pick),
+    (true, Pick),
+    (true, Pick),
+    (false, Pick),
 ];
 
 /// Champion id of a skipped ban: a team ran out of time, or lost the ban to a penalty.
@@ -65,26 +65,60 @@ pub enum DraftError {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DraftState {
     pub our_side: Side,
+    /// The side that drafts first. Until 2025 always blue; since then teams choose side
+    /// and draft order separately ("First Selection").
+    pub first: Side,
     pub actions: Vec<DraftAction>,
     /// Champions nobody can pick: played earlier in the series (Fearless).
     pub locked: HashSet<ChampionId>,
 }
 
 impl DraftState {
+    /// An empty draft with blue drafting first; [`Self::arrange`] changes that.
     pub fn new(our_side: Side) -> Self {
         DraftState {
             our_side,
+            first: Side::Blue,
             actions: Vec::new(),
             locked: HashSet::new(),
         }
     }
 
-    /// The next action, or `None` when all 20 are done.
-    pub fn next_turn(&self) -> Option<Turn> {
-        let n = self.actions.len();
-        let (side, kind) = *SEQUENCE.get(n)?;
+    pub fn we_draft_first(&self) -> bool {
+        self.first == self.our_side
+    }
+
+    /// Sets our side and whether we draft first. What was entered so far stays, in the
+    /// same order: each action goes to the team whose turn it was.
+    pub fn arrange(&mut self, our_side: Side, we_draft_first: bool) {
+        self.our_side = our_side;
+        self.first = if we_draft_first {
+            our_side
+        } else {
+            our_side.opponent()
+        };
+        for i in 0..self.actions.len() {
+            if let Some(turn) = self.turn(i) {
+                self.actions[i].side = turn.side;
+            }
+        }
+    }
+
+    /// The `n`th action (0-based) of the draft.
+    fn turn(&self, n: usize) -> Option<Turn> {
+        let (by_first, kind) = *SEQUENCE.get(n)?;
+        let side = if by_first {
+            self.first
+        } else {
+            self.first.opponent()
+        };
         let seq = u8::try_from(n).ok()?;
         Some(Turn { seq, side, kind })
+    }
+
+    /// The next action, or `None` when all 20 are done.
+    pub fn next_turn(&self) -> Option<Turn> {
+        self.turn(self.actions.len())
     }
 
     /// Number of actions of this kind taken by `side` so far.

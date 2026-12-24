@@ -3,7 +3,7 @@
 A desktop app that prepares a League of Legends team for a Fearless series against a known opponent.
 
 - **Scout:** what a team picks, bans and gets banned, and which objectives it takes first, by event and date.
-- **Draft the series:** a best of 1, 3 or 5 in which every pick locks for both teams. Choose the opponent and see each of their players' champions, and what is left of them after every game.
+- **Draft the series:** a best of 1, 3 or 5 in which every pick locks for both teams. Side and draft order are set separately, as the 2026 rules allow. Choose the opponent and see each of their players' champions, and what is left of them after every game.
 - **Suggestions with reasons:** five bans or picks each turn, with the numbers behind them, such as how often their mid laner picked a champion and won.
 
 It does these few things and nothing else. A feature stays only if it does its job really well, and [the overview](specs/00-overview.md#removed) says what was cut and why.

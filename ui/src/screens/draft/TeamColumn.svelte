@@ -8,7 +8,7 @@
 </script>
 
 <div class="team {team.side.toLowerCase()}">
-  <h2>{team.side} side {#if team.ours}<span class="you">You</span>{/if}</h2>
+  <h2>{team.side} side {#if team.ours}<span class="tag">You</span>{/if} {#if team.first}<span class="tag">Drafts first</span>{/if}</h2>
   <ul class="bans" aria-label="{team.side} bans">
     {#each team.bans as b, i (i)}
       <li class:active={b.active}>
@@ -42,7 +42,7 @@
   .red h2 { color: var(--red-side); text-align: right; }
   .red .picks li { flex-direction: row-reverse; text-align: right; }
   .red .bans { flex-direction: row-reverse; }
-  .you {
+  .tag {
     font-family: Inter, 'Segoe UI', sans-serif; font-size: 11px; color: var(--gold); border: 1px solid var(--frame-strong);
     padding: 0 6px; margin: 0 6px; vertical-align: middle;
   }

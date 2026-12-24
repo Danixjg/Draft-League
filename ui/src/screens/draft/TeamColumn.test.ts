@@ -25,11 +25,12 @@ describe('TeamColumn', () => {
   it('shows a skipped ban as "No ban", apart from an empty slot', () => {
     const bans = Array.from({ length: 5 }, () => ({ ...empty }))
     bans[0] = { ...empty, name: 'No ban' }
-    const el = render({ side: 'Blue', ours: false, bans, picks: Array.from({ length: 5 }, () => ({ ...empty })) })
+    const el = render({ side: 'Blue', ours: false, first: true, bans, picks: Array.from({ length: 5 }, () => ({ ...empty })) })
     const slots = el.querySelectorAll('.bans li')
     expect(slots[0].querySelector('[aria-label="No ban"]')).not.toBeNull()
     expect(slots[0].querySelector('[title="No ban"]')).not.toBeNull()
     expect(slots[1].querySelector('[aria-label="Empty ban slot"]')).not.toBeNull()
     expect(el.querySelectorAll('[aria-label="No ban"]')).toHaveLength(1)
+    expect(el.querySelector('h2')?.textContent).toContain('Drafts first')
   })
 })

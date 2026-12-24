@@ -158,6 +158,31 @@ fn undoing_the_last_game_unlocks_its_picks() {
 }
 
 #[test]
+fn a_reopened_game_remembers_who_drafted_first() {
+    let mut s = Series::new(3).unwrap();
+    let mut g1 = s.next_game(Side::Blue);
+    g1.arrange(Side::Blue, false);
+    let g1 = complete(g1, "A");
+    s.finish_game(&g1, None).unwrap();
+    assert_eq!(s.reopen_last_game().unwrap(), g1);
+}
+
+#[test]
+fn the_loser_of_the_last_game_chooses_first() {
+    let mut s = Series::new(5).unwrap();
+    assert_eq!(s.we_choose(), None, "game 1 is up to the league");
+    for (prefix, we_won, we_choose) in [
+        ("A", Some(true), Some(false)),
+        ("B", Some(false), Some(true)),
+        ("C", None, None),
+    ] {
+        s.finish_game(&complete(s.next_game(Side::Blue), prefix), we_won)
+            .unwrap();
+        assert_eq!(s.we_choose(), we_choose);
+    }
+}
+
+#[test]
 fn a_series_round_trips_through_json() {
     let mut s = Series::new(5).unwrap();
     let g1 = complete(s.next_game(Side::Blue), "A");

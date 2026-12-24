@@ -16,6 +16,13 @@ export function seriesLabel(s: SeriesView): string {
   return `${head} · ${s.wins}–${s.losses}`
 }
 
+/** Who has First Selection, before the first ban of a later game. */
+export function firstSelection(s: SeriesView): string | null {
+  if (s.we_choose === null) return null
+  const [loser, first, rest] = s.we_choose ? ['We', 'we', 'they'] : ['They', 'they', 'we']
+  return `${loser} lost the last game, so ${first} choose a side or the draft order, and ${rest} choose the other.`
+}
+
 export type LockedGame = { game: number; ours: LockedView[]; theirs: LockedView[] }
 
 /** Locked champions grouped by the game they were played in. */

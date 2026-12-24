@@ -59,6 +59,46 @@ fn pro_draft_sequence() {
     assert_eq!(seq(), expected);
 }
 
+/// Since 2026 side and draft order are chosen separately: red may draft first.
+#[test]
+fn either_side_can_draft_first() {
+    let mut s = DraftState::new(Side::Blue);
+    assert_eq!((s.first, s.we_draft_first()), (Side::Blue, true));
+    s.arrange(Side::Blue, false);
+    assert_eq!((s.first, s.we_draft_first()), (Side::Red, false));
+    let blue_first = seq();
+    let mut red_first = Vec::new();
+    while let Some(t) = s.next_turn() {
+        red_first.push((t.side.opponent(), t.kind));
+        s.apply(t.side, t.kind, c(&format!("Champ{}", red_first.len())))
+            .unwrap();
+    }
+    assert_eq!(red_first, blue_first, "the same order, sides swapped");
+}
+
+#[test]
+fn rearranging_keeps_what_was_entered() {
+    // We're blue and draft first: our ban, theirs, ours.
+    let mut s = filled(3);
+    let champions = |s: &DraftState| -> Vec<_> {
+        let ours = s.actions.iter().map(|a| a.side == s.our_side);
+        ours.zip(s.actions.iter().map(|a| a.champion.0.clone()))
+            .collect()
+    };
+    let before = champions(&s);
+    // We turn out to be on red, still drafting first: our bans stay ours.
+    s.arrange(Side::Red, true);
+    assert_eq!((s.our_side, s.first), (Side::Red, Side::Red));
+    assert_eq!(champions(&s), before);
+    assert_eq!(s.actions[0].side, Side::Red);
+    // They draft first after all: the first ban was theirs.
+    s.arrange(Side::Red, false);
+    let swapped: Vec<_> = before.iter().map(|(ours, c)| (!ours, c.clone())).collect();
+    assert_eq!(champions(&s), swapped);
+    // And the draft goes on from there.
+    assert_eq!(s.next_turn().unwrap().side, Side::Red);
+}
+
 #[test]
 fn next_turn_after_n_actions() {
     let t = filled(9).next_turn().unwrap();

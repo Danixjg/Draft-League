@@ -9,9 +9,9 @@ vi.mock('../../lib/iconStore.svelte', () => ({
 }))
 
 const view: DraftView = {
-  our_side: 'Blue',
-  blue: { side: 'Blue', ours: true, bans: [], picks: [] },
-  red: { side: 'Red', ours: false, bans: [], picks: [] },
+  our_side: 'Blue', we_draft_first: true,
+  blue: { side: 'Blue', ours: true, first: true, bans: [], picks: [] },
+  red: { side: 'Red', ours: false, first: false, bans: [], picks: [] },
   turn: { seq: 6, side: 'Blue', kind: 'Pick', ours: true, text: 'Blue pick 1 of 5' },
   suggestions_for: 'Blue',
   suggestions: [{ champion: 'Ahri', name: 'Ahri', score: 1, evidence: ['Won 52% of games, n = 40'] }],

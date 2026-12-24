@@ -1,6 +1,6 @@
 # AGENTS.md — Breaking League (app repo)
 
-Prepares a League of Legends team for a Fearless series against a known opponent. Rust workspace + Tauri 2 desktop app (thin TypeScript/Svelte UI). Primary target: Windows.
+Prepares a League of Legends team for a Fearless series against a known opponent. Rust workspace + Tauri 2 desktop app (thin TypeScript/Svelte UI), built by agents in parallel (JetBrains Air). Primary target: Windows.
 
 ## Read first
 1. `specs/00-overview.md` — what the app does, the bar for a feature, conventions, facts about the data.

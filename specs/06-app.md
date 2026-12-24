@@ -16,7 +16,8 @@
    - Top 5 bans or picks for the side to move, each with its evidence. Picks are for any open role, or one the coach chooses.
    - Series bar: start a best of 1, 3 or 5, record each result, see what is locked and who played it.
    - Opponent bar: each of their players' champions, and what is left of them (specs/10-opponent-draft.md).
-   - Opens on game 1 of a best of 3, blue side. "No ban" for a lost ban. Undo goes back through earlier games.
+   - "We are" sets the side and "and draft" the order. Changing them keeps the bans and picks. After a loss, the series bar says who has First Selection.
+   - Opens on game 1 of a best of 3, blue side, drafting first. "No ban" for a lost ban. Undo goes back through earlier games.
    - Every change is saved to `draft.json` next to the settings and restored at start (`saved_draft.rs`). A file that can't be restored is kept as `draft.json.bad`.
 2. **Scout:** choose a team → most picked, most banned, banned against them, first objectives. Filters: event and dates. "Prepare against" makes it the opponent in Draft.
 3. **Settings:** match data and cache folders, the model with its held-out results, champion icons.

@@ -97,7 +97,7 @@
 
   {#if view}
     <p class="summary">
-      <strong>{view.team.name}</strong> · {view.games} games · {view.wins} wins ({winRate(view.wins, view.known_results, view.games)}) · blue side in {view.blue_games}
+      <strong>{view.team.name}</strong> · {view.games} games · {view.wins} wins ({winRate(view.wins, view.known_results, view.games)}) · blue side in {view.blue_games} · drafted first in {view.first_games}
       <button class="action" onclick={() => view && prepare(view.team)}>Prepare against {view.team.name}</button>
     </p>
     <div class="columns">

@@ -111,6 +111,13 @@ impl Series {
         us >= needed || them >= needed || self.games.len() >= usize::from(self.best_of)
     }
 
+    /// Whether we choose a side or the draft order for the next game: the loser of the
+    /// last one does (LCS and LEC 2026), and the other team gets what is left. `None` for
+    /// game 1, which each league decides its own way, and after a game without a result.
+    pub fn we_choose(&self) -> Option<bool> {
+        self.games.last()?.we_won.map(|won| !won)
+    }
+
     /// Every champion picked in an earlier game, in game and draft order.
     pub fn used(&self) -> Vec<UsedChampion> {
         self.games
@@ -134,7 +141,7 @@ impl Series {
         self.used().into_iter().map(|u| u.champion).collect()
     }
 
-    /// The empty draft of the next game, with `locked` filled in.
+    /// The empty draft of the next game, with `locked` filled in and blue drafting first.
     pub fn next_game(&self, our_side: Side) -> DraftState {
         let mut s = DraftState::new(our_side);
         s.locked = self.locked();
@@ -166,6 +173,9 @@ impl Series {
     pub fn reopen_last_game(&mut self) -> Option<DraftState> {
         let last = self.games.pop()?;
         let mut s = self.next_game(last.our_side);
+        // The first action is always the first team's.
+        let first = last.actions.first().map_or(Side::Blue, |a| a.side);
+        s.arrange(last.our_side, first == last.our_side);
         s.actions = last.actions;
         Some(s)
     }

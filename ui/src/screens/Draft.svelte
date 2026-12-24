@@ -45,7 +45,9 @@
 
   const taken = $derived(view ? takenChampions(view.blue, view.red, view.series) : new Set<string>())
   const add = (champion: string) => run(commands.draftApply(champion))
-  const reset = (side: Side) => run(commands.draftReset(side))
+  const arrange = (side: Side, first: boolean) => run(commands.draftArrange(side, first))
+  /** A decided series shows its last game as it was played. */
+  const fixed = $derived(view?.series?.over ?? false)
 </script>
 
 <section class="draft">
@@ -54,14 +56,21 @@
     {#if view}
       <label>
         We are
-        <select value={view.our_side} onchange={(e) => reset(e.currentTarget.value as Side)}>
+        <select value={view.our_side} disabled={fixed} onchange={(e) => arrange(e.currentTarget.value as Side, view!.we_draft_first)}>
           <option value="Blue">Blue side</option>
           <option value="Red">Red side</option>
         </select>
       </label>
+      <label>
+        and draft
+        <select value={view.we_draft_first ? 'first' : 'second'} disabled={fixed} onchange={(e) => arrange(view!.our_side, e.currentTarget.value === 'first')}>
+          <option value="first">First</option>
+          <option value="second">Second</option>
+        </select>
+      </label>
       <span class="spacer"></span>
       <button onclick={() => run(commands.draftUndo())} disabled={!view.can_undo}>Undo</button>
-      <button onclick={() => view && reset(view.our_side)} disabled={!view.can_undo}>Reset</button>
+      <button onclick={() => run(commands.draftReset())} disabled={!view.can_undo}>Reset</button>
     {/if}
   </div>
 
@@ -71,7 +80,7 @@
     <SeriesBar
       series={view.series}
       onstart={(bestOf) => run(commands.draftSeriesStart(bestOf))}
-      onnext={(weWon) => view && run(commands.draftSeriesNext(weWon, view.our_side))}
+      onnext={(weWon) => run(commands.draftSeriesNext(weWon))}
       onend={() => run(commands.draftSeriesEnd())}
     />
     <OpponentBar

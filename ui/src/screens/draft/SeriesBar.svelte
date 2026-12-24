@@ -3,7 +3,7 @@
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
   import type { SeriesView } from '../../lib/bindings'
-  import { lockedByGame, seriesLabel } from '../../lib/draft'
+  import { firstSelection, lockedByGame, seriesLabel } from '../../lib/draft'
 
   let {
     series,
@@ -34,6 +34,7 @@
       {/if}
       <button onclick={onend}>End series</button>
     </div>
+    {#if firstSelection(series)}<p class="choice">{firstSelection(series)}</p>{/if}
     {#if groups.length}
       <div class="locked" aria-label="Locked by Fearless">
         {#each groups as g (g.game)}
@@ -67,6 +68,7 @@
 </div>
 
 <style>
+  .choice { margin: 8px 0 0; font-size: 13px; color: var(--gold-bright); }
   .series { display: flex; flex-direction: column; gap: 8px; }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .spacer { flex: 1; }

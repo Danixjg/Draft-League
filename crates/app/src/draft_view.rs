@@ -26,6 +26,8 @@ pub struct SlotView {
 pub struct SideView {
     pub side: Side,
     pub ours: bool,
+    /// This side drafts first.
+    pub first: bool,
     pub bans: Vec<SlotView>,
     pub picks: Vec<SlotView>,
 }
@@ -52,6 +54,7 @@ pub struct SuggestionView {
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct DraftView {
     pub our_side: Side,
+    pub we_draft_first: bool,
     pub blue: SideView,
     pub red: SideView,
     pub turn: Option<TurnView>,
@@ -87,6 +90,9 @@ pub struct SeriesView {
     pub can_next: bool,
     /// A team has won the majority, or every game was played.
     pub over: bool,
+    /// Before the first ban of a later game: whether we choose a side or the draft order
+    /// (we lost the last game) or they do. `None` otherwise.
+    pub we_choose: Option<bool>,
 }
 
 /// A champion locked by Fearless.
@@ -192,6 +198,7 @@ fn side_view(s: &DraftState, next: Option<Turn>, side: Side, champions: &Champio
     SideView {
         side,
         ours,
+        first: side == s.first,
         bans: slots(ActionKind::Ban),
         picks: slots(ActionKind::Pick),
     }
@@ -268,6 +275,7 @@ pub fn draft_view(
         .collect();
     DraftView {
         our_side: s.our_side,
+        we_draft_first: s.we_draft_first(),
         blue: side_view(s, turn, Side::Blue, champions),
         red: side_view(s, turn, Side::Red, champions),
         turn: turn.map(|t| turn_view(s, t)),
@@ -327,6 +335,18 @@ mod tests {
         assert_eq!(v.suggestions.len(), SUGGESTIONS);
         assert_eq!(v.suggestions_for, Some(Side::Blue));
         assert!(!v.can_undo && !v.complete && v.stub);
+    }
+
+    #[test]
+    fn red_can_draft_first() {
+        let mut s = DraftState::new(S::Blue);
+        s.arrange(S::Blue, false);
+        let v = view(&s);
+        assert!(!v.we_draft_first && v.red.first && !v.blue.first);
+        assert!(v.red.bans[0].active);
+        let t = v.turn.unwrap();
+        assert_eq!((t.text.as_str(), t.ours), ("Red ban 1 of 5", false));
+        assert_eq!(v.suggestions_for, Some(Side::Red));
     }
 
     #[test]

@@ -2,8 +2,35 @@
 //! `cargo test --release -p draft-engine --test metrics -- --ignored --nocapture`
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use draft_engine::fit;
+use core_model::{ActionKind, Side};
+use draft_engine::{fit, DraftState};
 use grid_adapter::GridSource;
+
+#[test]
+#[ignore = "needs GRID data; run with --release"]
+fn every_real_draft_can_be_entered_in_the_app() {
+    let source = GridSource::from_env().unwrap();
+    let games = source.games(4, &|_, _| {}).unwrap();
+    let (mut drafts, mut red_first, mut odd) = (0, 0, 0);
+    for g in games.iter().filter(|g| g.draft.actions.len() == 20) {
+        let pick = g.draft.actions.iter().find(|a| a.kind == ActionKind::Pick);
+        let first = pick.unwrap().side;
+        let mut s = DraftState::new(Side::Blue);
+        s.arrange(Side::Blue, first == Side::Blue);
+        let mut entered = g
+            .draft
+            .actions
+            .iter()
+            .map(|a| s.apply(a.side, a.kind, a.champion.clone()));
+        odd += u32::from(!entered.all(|r| r.is_ok()));
+        drafts += 1;
+        red_first += u32::from(first == Side::Red);
+    }
+    println!("{drafts} drafts, red first in {red_first}, not in order {odd}");
+    assert!(drafts > 1600 && red_first > 200);
+    // GRID filed two neighbouring actions the wrong way round in two drafts.
+    assert_eq!(odd, 2);
+}
 
 #[test]
 #[ignore = "needs GRID data; run with --release"]
