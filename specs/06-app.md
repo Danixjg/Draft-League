@@ -20,7 +20,7 @@ Build the shell against fixtures and stub engines first, then swap in real crate
    - Suggestions panel: top 5 bans or picks, each with its evidence line ("Picked or banned in 68% of games, n = 412").
    - Every sandbox change is saved to `draft.json` next to the settings and restored at startup, series included (`crates/app/src/saved_draft.rs`). A file that can't be restored is kept as `draft.json.bad`.
    - Pick-order panel: slot → champion assignments and any trades ("Slot 2 locks Ahri for Slot 5, then trade").
-   - **Mode toggle:** Live (from LCU) / Sandbox (click to add picks/bans, undo, reset, switch format `RankedSolo`/`Tournament`, set each player's role and pool).
+   - **Mode toggle:** Live (from LCU) / Sandbox (click to add picks/bans, undo, reset, switch format `RankedSolo`/`Tournament`, set each player's role and pool). The sandbox opens on game 1 of a Fearless best of 3 in the `Tournament` format, blue side: the match a coach prepares for.
 2. **Builds:** your champion, the enemy team with a damage-profile bar (magic / physical / utility), the recommended path (boots → core items, each with its rate and "vs this comp" lift), a comparison table of how key items change between comp types, situational items with when to buy them, and a pro example with real item timings. Also shown compactly on the Draft screen ("your build so far"), updating as enemy picks lock.
 3. **Scout:** choose a team → most-picked and most-banned champions, first-objective timings, from `GameRecord`s. Filters: event, date range.
 4. **Review:**

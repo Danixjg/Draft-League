@@ -22,9 +22,14 @@ pub struct Sandbox {
     pub opponent: Option<TeamRef>,
 }
 
+/// What the Draft screen opens on: game 1 of a Fearless best of 3, the usual
+/// pro match a coach prepares for.
 impl Default for Sandbox {
     fn default() -> Self {
-        Self::new(DraftFormat::RankedSolo, Side::Blue)
+        Self {
+            series: Series::new(DraftFormat::Tournament, 3, Fearless::Hard).ok(),
+            ..Self::new(DraftFormat::Tournament, Side::Blue)
+        }
     }
 }
 
@@ -268,11 +273,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn starts_as_ranked_on_blue_with_five_players() {
+    fn starts_on_an_empty_tournament_draft_on_blue_with_five_players() {
         let s = Sandbox::default();
-        assert_eq!(s.state.format, core_model::DraftFormat::RankedSolo);
+        assert_eq!(s.state.format, core_model::DraftFormat::Tournament);
+        assert_eq!(s.state.our_side, core_model::Side::Blue);
         assert_eq!(s.state.our_players.len(), 5);
         assert!(s.state.actions.is_empty());
+    }
+
+    #[test]
+    fn starts_in_game_1_of_a_fearless_best_of_3() {
+        let v = Sandbox::default().series_view(&champs()).unwrap();
+        assert_eq!((v.game, v.best_of, v.fearless), (1, 3, FearlessMode::Hard));
+        assert!(v.locked.is_empty() && !v.over);
     }
 
     #[test]
@@ -299,7 +312,7 @@ pub(crate) mod tests {
     #[test]
     fn ranked_bans_can_come_from_either_side() {
         let c = champs();
-        let mut s = Sandbox::default();
+        let mut s = Sandbox::new(DraftFormat::RankedSolo, Side::Blue);
         s.apply(&c, "Ahri", Some(Side::Red)).unwrap();
         s.apply(&c, "Zed", Some(Side::Red)).unwrap();
         assert_eq!(s.state.count(core_model::Side::Red, ActionKind::Ban), 2);
@@ -308,7 +321,7 @@ pub(crate) mod tests {
     #[test]
     fn reset_changes_format_and_keeps_players() {
         let c = champs();
-        let mut s = Sandbox::default();
+        let mut s = Sandbox::new(DraftFormat::RankedSolo, Side::Blue);
         s.set_player(&c, 1, Role::Mid, Some(vec!["Ahri".into()]))
             .unwrap();
         s.apply(&c, "Zed", None).unwrap();

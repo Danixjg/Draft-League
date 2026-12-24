@@ -6,7 +6,7 @@ describe('nav', () => {
     const nav = createNav()
     expect(nav.current.screen).toBe('draft')
     expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
-    expect(SCREENS.map((s) => s.id)).toEqual(['draft', 'builds', 'scout', 'review', 'lessons', 'puzzles', 'library', 'settings'])
+    expect(SCREENS.map((s) => s.id)).toEqual(['draft', 'builds', 'scout', 'review', 'library', 'settings'])
   })
   it('carries parameters, e.g. library → builds for a champion', () => {
     const nav = createNav()
@@ -36,9 +36,13 @@ describe('dev-only screens', () => {
     expect(screenFromHash('#/video-lab', false)).toBe('draft')
     expect(screenFromHash('#/video-lab')).toBe('draft')
   })
-  it('lists the video lab tab only in development builds', () => {
+  it('opens the unfinished puzzles screen only in development builds', () => {
+    expect(screenFromHash('#puzzles', true)).toBe('puzzles')
+    expect(screenFromHash('#puzzles')).toBe('draft')
+  })
+  it('lists the puzzles and video lab tabs only in development builds', () => {
     expect(visibleScreens(false)).toEqual(SCREENS)
-    expect(visibleScreens(true).map((s) => s.id)).toEqual([...SCREENS.map((s) => s.id), 'video-lab'])
+    expect(visibleScreens(true).map((s) => s.id)).toEqual([...SCREENS.map((s) => s.id), 'puzzles', 'video-lab'])
   })
   it('dev screens show in vite dev and in debug app builds (the end-to-end tests), not in release', () => {
     expect(isDevBuild({ DEV: true })).toBe(true)

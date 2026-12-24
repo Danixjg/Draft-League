@@ -8,7 +8,6 @@ const SCREENS = [
   ['Builds', 'Builds'],
   ['Scout', 'Scout'],
   ['Review', 'Games'],
-  ['Lessons', 'Lessons'],
   ['Champions', 'Library'],
   ['Settings', 'Settings'],
 ]
