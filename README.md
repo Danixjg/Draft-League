@@ -36,7 +36,7 @@ cd Draft-League
 cargo setup
 ```
 
-`cargo setup` checks the tools, downloads the match data **next to** this folder, builds the app, trains its draft model and starts it. @@SETUP@@
+`cargo setup` checks the tools, downloads the match data **next to** this folder, builds the app, trains its draft model and starts it. The first run took 4 minutes on a 4-core machine, plus the download. Most of it is compiling, so allow more on a laptop. It needs about 2.5 GB of disk.
 
 Use `cargo setup` to start the app the next time too: it skips what is already done. `cargo setup --help` lists its options.
 
