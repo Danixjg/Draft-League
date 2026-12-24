@@ -2,14 +2,14 @@
 
 use crate::SiteData;
 use champions::Champions;
-use core_model::{Role, Side};
+use core_model::{GameRecord, Role, Side};
 use draft_engine::DraftModel;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use views::models::{ModelStatus, Models};
 use views::opponent_view::TeamRef;
 use views::sandbox::Sandbox;
-use views::scout::{self, GamesState, GamesStatus, ScoutFilter, ScoutGame};
+use views::scout::{self, GamesState, GamesStatus, ScoutFilter};
 use views::{icons, metrics, saved_draft};
 
 /// Whose coaches this is for: a new page prepares against the team they played last.
@@ -125,7 +125,7 @@ struct Open {
     champions: Champions,
     models: Models,
     model_status: ModelStatus,
-    games: Vec<ScoutGame>,
+    games: Vec<GameRecord>,
     games_status: GamesStatus,
     sandbox: Sandbox,
 }

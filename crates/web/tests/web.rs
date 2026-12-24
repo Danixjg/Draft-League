@@ -2,21 +2,20 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use champions::Champions;
-use core_model::Side;
+use core_model::{GameRecord, Side};
 use draft_engine::DraftModel;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use views::scout::ScoutGame;
 use views::testing::game;
 use web::{Page, SiteData};
 
-fn games() -> Vec<ScoutGame> {
+fn games() -> Vec<GameRecord> {
     let mut games = vec![
         game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
         game(2, "LCS", "2026-01-11", "LYON", "C9", Side::Blue),
     ];
     for g in &mut games {
-        for team in &mut g.record.teams {
+        for team in &mut g.teams {
             if team.0 .0 == "C9" {
                 team.1 = "Cloud9".into();
             }
@@ -27,8 +26,7 @@ fn games() -> Vec<ScoutGame> {
 
 fn site() -> Vec<u8> {
     let champions = Champions::load_bundled().unwrap();
-    let records: Vec<_> = games().into_iter().map(|g| g.record).collect();
-    let model = DraftModel::train(&records, &champions);
+    let model = DraftModel::train(&games(), &champions);
     SiteData {
         model: model.to_bytes().unwrap(),
         metrics: br#"{"test":{"k":5,"games":1,"pick_model":{"hits":1,"total":2},"pick_baseline":{"hits":1,"total":4}}}"#.to_vec(),

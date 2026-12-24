@@ -1,11 +1,11 @@
 //! The site's data file: what the desktop app reads from its cache folder, in one file.
 //! It holds records of the licensed matches, so it is built locally, never committed.
 
+use core_model::GameRecord;
 use serde::{Deserialize, Serialize};
-use views::scout::ScoutGame;
 
 /// First bytes of the file. Change the digit when the layout changes.
-const MAGIC: &[u8; 8] = b"BLSITE_1";
+const MAGIC: &[u8; 8] = b"BLSITE_2";
 
 #[derive(Serialize, Deserialize)]
 pub struct SiteData {
@@ -13,7 +13,7 @@ pub struct SiteData {
     pub model: Vec<u8>,
     /// Its test results (`metrics/draft.json`).
     pub metrics: Vec<u8>,
-    pub games: Vec<ScoutGame>,
+    pub games: Vec<GameRecord>,
 }
 
 impl SiteData {

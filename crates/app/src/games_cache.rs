@@ -3,9 +3,8 @@
 //! folder, which is never committed.
 
 use crate::files::write_atomic;
-use core_model::split::fnv1a64;
+use core_model::{split::fnv1a64, GameRecord};
 use std::path::{Path, PathBuf};
-use views::scout::ScoutGame;
 
 /// The file, relative to the cache directory.
 pub const GAMES_CACHE_FILE: &str = "games/scout.bin";
@@ -35,7 +34,7 @@ impl GamesCache {
     }
 
     /// The saved games, if they were made from the same data by the same build.
-    pub fn load(&self) -> Option<Vec<ScoutGame>> {
+    pub fn load(&self) -> Option<Vec<GameRecord>> {
         let bytes = std::fs::read(&self.path).ok()?;
         let config = bincode::config::standard();
         let (key, read): (String, usize) =
@@ -47,7 +46,7 @@ impl GamesCache {
         Some(games)
     }
 
-    pub fn save(&self, games: &[ScoutGame]) -> Result<(), String> {
+    pub fn save(&self, games: &[GameRecord]) -> Result<(), String> {
         let config = bincode::config::standard();
         let mut bytes =
             bincode::serde::encode_to_vec(&self.key, config).map_err(|e| e.to_string())?;
@@ -90,7 +89,7 @@ mod tests {
         (root.join("cache"), data)
     }
 
-    fn games() -> Vec<ScoutGame> {
+    fn games() -> Vec<GameRecord> {
         vec![
             game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
             game(2, "LCS", "2026-01-11", "C9", "TL", Side::Red),

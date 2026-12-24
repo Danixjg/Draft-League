@@ -63,6 +63,9 @@ fn games_are_the_ones_read_one_by_one() {
     assert_eq!(one_by_one.len(), 6);
     assert_eq!(games, one_by_one, "in the same order");
     assert!(games.iter().all(|g| g.firsts.len() == 1));
+    assert!(games
+        .iter()
+        .all(|g| (g.event.as_str(), g.date.as_str()) == ("Cup", "2030-01-01")));
 
     let mut progress = progress.into_inner().unwrap();
     progress.sort_unstable();

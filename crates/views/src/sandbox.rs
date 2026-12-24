@@ -4,9 +4,9 @@
 use crate::draft_view::{draft_view, name_of, Advice, DraftView, LockedView, SeriesView};
 use crate::models::Models;
 use crate::opponent_view::{find_team, opponent_view, TeamRef};
-use crate::scout::{GamesStatus, ScoutGame};
+use crate::scout::GamesStatus;
 use champions::Champions;
-use core_model::{ChampionId, Role, Side};
+use core_model::{ChampionId, GameRecord, Role, Side};
 use draft_engine::{DraftState, Opponent, Series};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,7 +42,7 @@ impl Sandbox {
     pub fn view(
         &self,
         models: &Models,
-        games: &[ScoutGame],
+        games: &[GameRecord],
         status: &GamesStatus,
         champions: &Champions,
         role: Option<Role>,
@@ -394,12 +394,12 @@ pub(crate) mod tests {
     }
 
     /// Two games in which RED's bot laner picks Jinx.
-    fn games() -> Vec<ScoutGame> {
+    fn games() -> Vec<GameRecord> {
         [(1, "2026-01-10"), (2, "2026-01-17")]
             .map(|(n, date)| {
                 let mut g = crate::testing::game(n, "LCS", date, "BLUE", "RED", Side::Red);
-                g.record.participants[1].role = Some(Role::Bot);
-                g.record.participants[1].name = "Ada".into();
+                g.participants[1].role = Some(Role::Bot);
+                g.participants[1].name = "Ada".into();
                 g
             })
             .into()

@@ -2,7 +2,7 @@
 //! player's champions, and what is left of them in this draft.
 
 use crate::draft_view::name_of;
-use crate::scout::{GamesState, GamesStatus, ScoutGame};
+use crate::scout::{GamesState, GamesStatus};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, Role, TeamId};
 use draft_engine::{DraftState, OpponentProfile, PlayerPool, Series};
@@ -62,13 +62,13 @@ pub struct KnownTeam {
 }
 
 /// `team`'s profile from the loaded games, which are in playing order.
-pub fn find_team(games: &[ScoutGame], team: &str) -> Option<KnownTeam> {
+pub fn find_team(games: &[GameRecord], team: &str) -> Option<KnownTeam> {
     let id = TeamId(team.into());
-    let records: Vec<&GameRecord> = games.iter().map(|g| &g.record).collect();
+    let records: Vec<&GameRecord> = games.iter().collect();
     let profile = OpponentProfile::build(&records, &id)?;
-    let theirs: Vec<&ScoutGame> = games
+    let theirs: Vec<&GameRecord> = games
         .iter()
-        .filter(|g| g.record.game.valid && g.record.teams.iter().any(|(t, _, _)| t == &id))
+        .filter(|g| g.game.valid && g.teams.iter().any(|(t, _, _)| t == &id))
         .collect();
     Some(KnownTeam {
         profile,
@@ -164,7 +164,7 @@ mod tests {
     use core_model::Side;
 
     /// RED's bot laner picks these, one per game; RED wins the first.
-    fn games(picks: &[&str]) -> Vec<ScoutGame> {
+    fn games(picks: &[&str]) -> Vec<GameRecord> {
         picks
             .iter()
             .zip(1u8..)
@@ -172,8 +172,8 @@ mod tests {
                 let winner = if n == 1 { Side::Red } else { Side::Blue };
                 let date = format!("2026-01-{n:02}");
                 let mut g = game(n, "LCS", &date, "BLUE", "RED", winner);
-                g.record.participants[1].role = Some(Role::Bot);
-                g.record.participants[1].champion = ChampionId((*champ).into());
+                g.participants[1].role = Some(Role::Bot);
+                g.participants[1].champion = ChampionId((*champ).into());
                 g
             })
             .collect()
@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn a_team_is_found_with_all_its_games_and_latest_date() {
         let mut games = games(&["Jinx", "Jinx", "Ezreal"]);
-        games[2].record.game.valid = false;
+        games[2].game.valid = false;
         let k = find_team(&games, "RED").unwrap();
         assert_eq!((k.games, k.latest.as_str()), (2, "2026-01-02"));
         assert!(find_team(&games, "NOBODY").is_none());

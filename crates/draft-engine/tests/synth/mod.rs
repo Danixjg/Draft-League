@@ -213,6 +213,8 @@ pub fn game(
             session: 1,
             valid,
         },
+        event: "Synthetic".into(),
+        date: "2026-01-01".into(),
         patch: Some("99.1".into()),
         teams: [
             (team(Side::Blue), "Blue Team".into(), Side::Blue),
@@ -334,6 +336,8 @@ pub fn exact_game(
             session: 1,
             valid: true,
         },
+        event: "Synthetic".into(),
+        date: "2026-01-01".into(),
         patch: Some("99.1".into()),
         teams: [
             (

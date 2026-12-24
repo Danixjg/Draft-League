@@ -57,11 +57,13 @@ impl GridSource {
             .index
             .get(id)
             .ok_or_else(|| GridError::UnknownSeries(id.0.clone()))?;
-        read_series(
-            &id.0,
-            open_feed(&entry.path(&self.data_dir))?,
-            &self.champions,
-        )
+        let feed = open_feed(&entry.path(&self.data_dir))?;
+        let mut series = read_series(&id.0, feed, &self.champions)?;
+        for game in series.sessions.iter_mut().flat_map(|s| &mut s.games) {
+            game.event = entry.event.clone();
+            game.date = entry.date().into();
+        }
+        Ok(series)
     }
 
     /// The games of every series, in `series.csv` order, read on up to `threads`

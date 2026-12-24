@@ -381,7 +381,7 @@ mod tests {
     #[test]
     fn picks_are_suggested_for_any_open_role_or_the_chosen_one() {
         // Garen only plays top in this game, and Jinx bot.
-        let mut played = crate::testing::game(1, "LCS", "2026-01-01", "A", "B", S::Blue).record;
+        let mut played = crate::testing::game(1, "LCS", "2026-01-01", "A", "B", S::Blue);
         played.game.series_id = core_model::SeriesId("s2".into());
         let garen_and_jinx = [("Garen", Role::Top), ("Jinx", Role::Bot)];
         for (p, (champion, role)) in played.participants.iter_mut().zip(garen_and_jinx) {

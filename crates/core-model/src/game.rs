@@ -56,6 +56,10 @@ pub struct FirstObjective {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GameRecord {
     pub game: GameRef,
+    /// The league and split, as GRID names it ("LCS - Split 3 2026").
+    pub event: String,
+    /// `YYYY-MM-DD`, from the series' scheduled start. See [`crate::day`].
+    pub date: String,
     pub patch: Option<String>,
     /// `(team, name as broadcast, side)` for both teams.
     pub teams: [(TeamId, String, Side); 2],

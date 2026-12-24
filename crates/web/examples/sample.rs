@@ -21,9 +21,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ),
         game(2, "Invented", "2026-01-11", "Red Team", "Cloud9", Side::Red),
     ];
-    let records: Vec<_> = games.iter().map(|g| g.record.clone()).collect();
     let site = SiteData {
-        model: DraftModel::train(&records, &Champions::load_bundled()?).to_bytes()?,
+        model: DraftModel::train(&games, &Champions::load_bundled()?).to_bytes()?,
         metrics: Vec::new(),
         games,
     };

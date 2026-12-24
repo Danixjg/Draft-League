@@ -73,6 +73,8 @@ fn draft_round_trips() {
 fn game_record_round_trips() {
     let record = GameRecord {
         game: game_ref(),
+        event: "LCS - Split 3 2026".into(),
+        date: "2026-10-03".into(),
         patch: Some("16.17".into()),
         teams: [
             (TeamId("lyon".into()), "LYON".into(), Side::Blue),

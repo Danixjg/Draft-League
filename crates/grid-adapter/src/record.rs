@@ -399,6 +399,9 @@ impl Builder<'_> {
                 session,
                 valid,
             },
+            // The feed doesn't say: `GridSource` adds them from the index.
+            event: String::new(),
+            date: String::new(),
             patch: fg["titleVersion"]["name"].as_str().map(str::to_string),
             draft: Draft { actions },
             firsts: ga.firsts.finish(&teams, &participants),

@@ -7,15 +7,6 @@ use core_model::{ActionKind, ChampionId, GameRecord, ObjectiveKind, Side, TeamId
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// One game with what the series index adds.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ScoutGame {
-    pub record: GameRecord,
-    pub event: String,
-    /// `YYYY-MM-DD` (from the series' scheduled start).
-    pub date: String,
-}
-
 fn label(kind: ObjectiveKind) -> &'static str {
     match kind {
         ObjectiveKind::FirstBlood => "First blood",
@@ -41,7 +32,7 @@ pub struct ScoutFilter {
 }
 
 impl ScoutFilter {
-    fn keeps(&self, g: &ScoutGame) -> bool {
+    fn keeps(&self, g: &GameRecord) -> bool {
         self.event.as_ref().is_none_or(|e| &g.event == e)
             && self
                 .from
@@ -132,7 +123,7 @@ pub struct ScoutIndex {
 }
 
 pub fn scout_index(
-    games: &[ScoutGame],
+    games: &[GameRecord],
     status: GamesStatus,
     opponent: Option<&TeamRef>,
 ) -> ScoutIndex {
@@ -150,9 +141,9 @@ pub fn scout_index(
 }
 
 /// The team that the club `name` played last, whoever sponsors it that season.
-pub fn last_opponent(games: &[ScoutGame], name: &str) -> Option<TeamRef> {
+pub fn last_opponent(games: &[GameRecord], name: &str) -> Option<TeamRef> {
     let played = games.iter().filter_map(|g| {
-        let [a, b] = &g.record.teams;
+        let [a, b] = &g.teams;
         let them = match (a.1.starts_with(name), b.1.starts_with(name)) {
             (true, _) => b,
             (_, true) => a,
@@ -169,15 +160,15 @@ pub fn last_opponent(games: &[ScoutGame], name: &str) -> Option<TeamRef> {
 
 const TOP: usize = 10;
 
-fn usable(g: &ScoutGame) -> bool {
-    g.record.game.valid
+fn usable(g: &GameRecord) -> bool {
+    g.game.valid
 }
 
 /// Every team with its number of (valid) games, most games first.
-pub fn teams(games: &[ScoutGame]) -> Vec<TeamOption> {
+pub fn teams(games: &[GameRecord]) -> Vec<TeamOption> {
     let mut by_id: BTreeMap<TeamId, (String, u32)> = BTreeMap::new();
     for g in games.iter().filter(|g| usable(g)) {
-        for (id, name, _) in &g.record.teams {
+        for (id, name, _) in &g.teams {
             let e = by_id.entry(id.clone()).or_insert_with(|| (name.clone(), 0));
             e.1 += 1;
         }
@@ -195,7 +186,7 @@ pub fn teams(games: &[ScoutGame]) -> Vec<TeamOption> {
 }
 
 /// Distinct events, in first-seen order.
-pub fn events(games: &[ScoutGame]) -> Vec<String> {
+pub fn events(games: &[GameRecord]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for g in games {
         if !out.contains(&g.event) {
@@ -245,18 +236,17 @@ fn median(mut v: Vec<u32>) -> Option<u32> {
 }
 
 pub fn scout_view(
-    games: &[ScoutGame],
+    games: &[GameRecord],
     team: &str,
     filter: &ScoutFilter,
     champions: &Champions,
 ) -> Option<ScoutView> {
     let team_id = TeamId(team.into());
-    let ours: Vec<(&ScoutGame, Side)> = games
+    let ours: Vec<(&GameRecord, Side)> = games
         .iter()
         .filter(|g| usable(g) && filter.keeps(g))
         .filter_map(|g| {
-            g.record
-                .teams
+            g.teams
                 .iter()
                 .find(|(id, _, _)| id == &team_id)
                 .map(|(_, _, side)| (g, *side))
@@ -264,7 +254,7 @@ pub fn scout_view(
         .collect();
     let name = games
         .iter()
-        .flat_map(|g| g.record.teams.iter())
+        .flat_map(|g| g.teams.iter())
         .find(|(id, _, _)| id == &team_id)
         .map(|(_, n, _)| n.clone())?;
     let n = u32::try_from(ours.len()).unwrap_or(u32::MAX);
@@ -278,16 +268,16 @@ pub fn scout_view(
     let mut first = 0;
     let mut firsts: BTreeMap<ObjectiveKind, (u32, Vec<u32>)> = BTreeMap::new();
     for (g, side) in &ours {
-        let won = g.record.winner == Some(*side);
-        let known = u32::from(g.record.winner.is_some());
+        let won = g.winner == Some(*side);
+        let known = u32::from(g.winner.is_some());
         wins += u32::from(won);
         known_results += known;
         blue += u32::from(*side == Side::Blue);
         // The first pick tells: a skipped first ban isn't in the data.
-        let mut actions = g.record.draft.actions.iter();
+        let mut actions = g.draft.actions.iter();
         let pick = actions.find(|a| a.kind == ActionKind::Pick);
         first += u32::from(pick.is_some_and(|a| a.side == *side));
-        for a in &g.record.draft.actions {
+        for a in &g.draft.actions {
             let entry = match (a.kind, a.side == *side) {
                 (ActionKind::Pick, true) => picks.entry(a.champion.clone()).or_default(),
                 (ActionKind::Ban, true) => bans.entry(a.champion.clone()).or_default(),
@@ -300,7 +290,7 @@ pub fn scout_view(
                 entry.known_results += known;
             }
         }
-        for f in &g.record.firsts {
+        for f in &g.firsts {
             let e = firsts.entry(f.kind).or_default();
             e.0 += u32::from(f.side == *side);
             e.1.push(f.t);
@@ -374,8 +364,8 @@ mod tests {
             game(2, "LCS", "2026-01-11", "C9", "TL", Side::Blue),
             game(3, "LCS", "2026-03-01", "TL", "FLY", Side::Blue),
         ];
-        games[0].record.teams[1].1 = "Cloud9 Kia".into();
-        games[1].record.teams[0].1 = "Cloud9".into();
+        games[0].teams[1].1 = "Cloud9 Kia".into();
+        games[1].teams[0].1 = "Cloud9".into();
         assert_eq!(last_opponent(&games, "Cloud9").unwrap().id, "FLY");
         assert_eq!(last_opponent(&games, "T1"), None);
     }
@@ -429,7 +419,7 @@ mod tests {
     #[test]
     fn unknown_results_count_for_drafts_but_not_win_rates() {
         let mut unknown = game(3, "LCS", "2026-01-03", "C9", "TL", Side::Blue);
-        unknown.record.winner = None;
+        unknown.winner = None;
         let games = [
             game(1, "LCS", "2026-01-01", "C9", "TL", Side::Blue),
             game(2, "LCS", "2026-01-02", "C9", "TL", Side::Red),
@@ -475,7 +465,7 @@ mod tests {
     #[test]
     fn teams_are_listed_by_game_count_and_invalid_games_are_skipped() {
         let mut bad = game(3, "LCS", "2026-02-01", "TL", "FLY", Side::Blue);
-        bad.record.game.valid = false;
+        bad.game.valid = false;
         let games = vec![
             game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
             game(2, "LCS", "2026-01-17", "C9", "FLY", Side::Blue),
@@ -495,12 +485,12 @@ mod tests {
         let first = |kind, t, side| FirstObjective { kind, t, side };
         // C9 is blue in game 1 and red in game 2, and takes the first dragon in both.
         let mut one = game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue);
-        one.record.firsts = vec![
+        one.firsts = vec![
             first(ObjectiveKind::FirstBlood, 200, Side::Red),
             first(ObjectiveKind::Dragon, 330, Side::Blue),
         ];
         let mut two = game(2, "LCS", "2026-01-17", "TL", "C9", Side::Red);
-        two.record.firsts = vec![first(ObjectiveKind::Dragon, 450, Side::Red)];
+        two.firsts = vec![first(ObjectiveKind::Dragon, 450, Side::Red)];
         let v = scout_view(&[one, two], "C9", &ScoutFilter::default(), &champs()).unwrap();
         let rows: Vec<_> = v
             .objectives

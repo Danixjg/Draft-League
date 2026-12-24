@@ -2,9 +2,10 @@
 //! data, with the series' event and date, loaded once in the background (reading every
 //! feed takes a while) and reloaded when the data path changes.
 
+use core_model::GameRecord;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
-use views::scout::{GamesState, GamesStatus, ScoutGame};
+use views::scout::{GamesState, GamesStatus};
 
 /// Sent when a load of the games finishes (or fails); screens reload.
 #[derive(Serialize, Deserialize, specta::Type, tauri_specta::Event, Clone, Debug)]
@@ -17,7 +18,7 @@ struct Inner {
     /// Bumped on every load so an older load finishing late is ignored.
     generation: u64,
     status: Option<GamesStatus>,
-    games: Arc<Vec<ScoutGame>>,
+    games: Arc<Vec<GameRecord>>,
 }
 
 #[derive(Default)]
@@ -38,7 +39,7 @@ impl GameStore {
             })
     }
 
-    pub fn games(&self) -> Arc<Vec<ScoutGame>> {
+    pub fn games(&self) -> Arc<Vec<GameRecord>> {
         self.inner
             .lock()
             .map(|i| Arc::clone(&i.games))
@@ -69,7 +70,7 @@ impl GameStore {
     pub fn finish(
         &self,
         generation: u64,
-        result: Result<(Vec<ScoutGame>, Vec<String>), String>,
+        result: Result<(Vec<GameRecord>, Vec<String>), String>,
     ) -> Option<GamesStatus> {
         let mut i = self.inner.lock().ok()?;
         if i.generation != generation {
