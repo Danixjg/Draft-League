@@ -1,12 +1,13 @@
-//! Training end to end: games → tuned model + held-out metrics, written under the
+//! Training end to end: games → model + held-out results, written under the
 //! cache directory. Used by `cargo setup`.
 
-use crate::metrics::{is_test_draft, DraftMetrics};
-use crate::model::{is_training_draft, DraftModel, Weights};
-use crate::replay::{tune_opponent, OpponentReport};
+use crate::evaluate::{evaluate, Replay, Results};
+use crate::logit::{self, Choice};
+use crate::model::{is_last_bans, DraftModel, Weights};
 use crate::store::{write_atomic, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT};
 use champions::Champions;
-use core_model::GameRecord;
+use core_model::split::is_test;
+use core_model::{ActionKind, GameRecord};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -30,66 +31,85 @@ impl OutputPaths {
     }
 }
 
-/// What `train` reports (written to `metrics/draft.json`).
+/// What training reports (written to `metrics/draft.json`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct DraftReport {
     /// Model file format the model was saved in.
     pub format: u32,
     pub k: usize,
     pub weights: Weights,
-    /// Training games behind the saved model's statistics (valid game 1, not test).
-    pub train_games: u32,
-    /// Share of training participants with a known role (0 until roles are inferred).
-    pub role_coverage: f32,
-    /// Metrics of the chosen weights on the validation slice of the training series.
-    pub validation: DraftMetrics,
-    /// Metrics on held-out test series.
-    pub test: DraftMetrics,
-    /// Whether knowing the opponent helps, and the weights it earned.
-    pub opponent: OpponentReport,
+    /// Games the saved model knows.
+    pub games: u32,
+    /// How good it is on the held-out series.
+    pub results: Results,
 }
 
-impl DraftReport {
-    /// Model beats the global-presence baseline on held-out bans and picks.
-    pub fn beats_baseline(&self) -> bool {
-        self.test.ban_model.rate() > self.test.ban_baseline.rate()
-            && self.test.pick_model.rate() > self.test.pick_baseline.rate()
+/// Drafts from before the model knew this many games teach it nothing.
+const MIN_GAMES: u32 = 50;
+
+/// The weights that explain the drafts of the training series best. Each draft is seen
+/// with only the games before it. Held-out series are left out entirely.
+pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
+    let training: Vec<GameRecord> = games
+        .iter()
+        .filter(|g| !is_test(&g.game.series_id))
+        .cloned()
+        .collect();
+    let mut picks: Vec<Choice<4>> = Vec::new();
+    let mut bans: [Vec<Choice<3>>; 2] = Default::default();
+    let replay = Replay {
+        champions,
+        weights: Weights::default(),
+        days_behind: 0,
+        min_games: MIN_GAMES,
+    };
+    replay.run(
+        &training,
+        |_| true,
+        |d| {
+            let (model, s) = (d.model, d.draft);
+            let profile = d.team.map(|t| t.profile);
+            let open = model.available(s);
+            let taken = open
+                .iter()
+                .position(|&i| model.candidates()[i] == d.taken.champion);
+            // A duplicate in the feed isn't a choice.
+            let Some(taken) = taken else { return };
+            match (d.taken.kind, d.role) {
+                (ActionKind::Pick, Some(role)) => {
+                    let reasons = model.pick_reasons(s, s.our_side, profile, role);
+                    let options = open.iter().map(|&i| reasons[i]).collect();
+                    picks.push(Choice { options, taken });
+                }
+                (ActionKind::Pick, None) => {}
+                (ActionKind::Ban, _) => {
+                    let last = is_last_bans(s);
+                    let roles = model.open_roles(s, s.our_side.opponent());
+                    let reasons = model.ban_reasons(last, profile, &roles);
+                    let options = open.iter().map(|&i| reasons[i]).collect();
+                    bans[usize::from(last)].push(Choice { options, taken });
+                }
+            }
+        },
+    );
+    let default = Weights::default();
+    Weights {
+        pick: logit::fit(&picks).unwrap_or(default.pick),
+        ban: std::array::from_fn(|i| logit::fit(&bans[i]).unwrap_or(default.ban[i])),
     }
 }
 
-/// Share of participants in training drafts with a role.
-fn role_coverage(games: &[GameRecord]) -> f32 {
-    let (mut known, mut all) = (0u32, 0u32);
-    for g in games.iter().filter(|g| is_training_draft(g)) {
-        for p in &g.participants {
-            all += 1;
-            known += u32::from(p.role.is_some());
-        }
-    }
-    if all == 0 {
-        0.0
-    } else {
-        known as f32 / all as f32
-    }
-}
-
-/// Trains on the training series, tunes the weights on their validation slice
-/// and scores the result on the test series. Never reads a test game for fitting;
-/// the test series can only turn an opponent weight off (see [`tune_opponent`]).
+/// Learns the weights, scores them on the held-out series, and gives a model that knows
+/// every game, held-out ones too: a coach drafts with everything played so far.
 pub fn fit(games: &[GameRecord], champions: &Champions) -> (DraftModel, DraftReport) {
-    let mut model = DraftModel::train(games, champions);
-    let validation = model.tune(games, champions, METRIC_K);
-    let test = model.evaluate(games.iter().filter(|g| is_test_draft(g)), METRIC_K);
-    let opponent = tune_opponent(&mut model, games, champions, METRIC_K);
+    let weights = learn_weights(games, champions);
+    let model = DraftModel::train(games, champions).with_weights(weights);
     let report = DraftReport {
         format: MODEL_FORMAT,
         k: METRIC_K,
-        weights: model.weights,
-        train_games: model.games(),
-        role_coverage: role_coverage(games),
-        validation,
-        test,
-        opponent,
+        weights,
+        games: model.games(),
+        results: evaluate(games, champions, weights, METRIC_K),
     };
     (model, report)
 }

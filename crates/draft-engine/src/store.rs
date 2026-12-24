@@ -17,7 +17,7 @@ pub const DRAFT_METRICS_FILE: &str = "metrics/draft.json";
 /// First bytes of every draft model file.
 pub const MODEL_MAGIC: &[u8; 8] = b"BLDRAFT\0";
 /// Bumped whenever the serialized model changes shape; older files must be rebuilt.
-pub const MODEL_FORMAT: u32 = 4;
+pub const MODEL_FORMAT: u32 = 5;
 
 #[derive(Debug, Error)]
 pub enum ModelError {

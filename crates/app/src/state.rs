@@ -7,6 +7,8 @@ use crate::saved_draft::{self, DRAFT_FILE};
 use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
 use champions::Champions;
+use core_model::GameRecord;
+use draft_engine::DraftModel;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
@@ -78,6 +80,22 @@ impl AppState {
     /// The trained model (loaded once at startup; an untrained one if missing).
     pub fn models(&self) -> Result<Arc<Models>, String> {
         Ok(Arc::clone(&self.lock_models()?.0))
+    }
+
+    /// Bring the trained model up to date with the games that were read: they may be newer
+    /// than the training, and the latest games say most.
+    pub fn know_games(&self, games: &[GameRecord]) -> Result<(), String> {
+        let champions = self.champions()?;
+        let before = self.models()?;
+        if before.draft_trained && !games.is_empty() {
+            let draft = DraftModel::train(games, &champions).with_weights(before.draft.weights);
+            let mut models = self
+                .models
+                .write()
+                .map_err(|_| "models lock poisoned".to_string())?;
+            models.0 = Arc::new(Models::trained(draft));
+        }
+        Ok(())
     }
 
     /// Whether the model is loaded, and how good it is.
@@ -246,7 +264,11 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
                 read
             }
         };
-        if let Some(status) = app.state::<AppState>().games().finish(generation, result) {
+        let state = app.state::<AppState>();
+        if let Some(status) = state.games().finish(generation, result) {
+            if let Err(e) = state.know_games(&state.games().games()) {
+                eprintln!("the model doesn't know the latest games: {e}");
+            }
             if let Err(e) = (GamesReady { status }).emit(&app) {
                 eprintln!("could not notify the UI: {e}");
             }
@@ -259,6 +281,32 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
 mod tests {
     use super::*;
     use crate::test_support::temp_dir;
+    use core_model::Side;
+    use draft_engine::{Weights, DRAFT_MODEL_FILE};
+    use views::testing::game;
+
+    #[test]
+    fn a_trained_model_learns_the_games_that_were_read() {
+        let dir = temp_dir("state-games");
+        let games = [1, 2].map(|n| game(n, "LCS", "2026-01-10", "A", "B", Side::Blue));
+        let app = start(&dir);
+        app.know_games(&games).unwrap();
+        assert!(!app.models().unwrap().draft_trained, "nothing to update");
+
+        let mut weights = Weights::default();
+        weights.pick[0] = 0.7;
+        let champions = Champions::load_bundled().unwrap();
+        let trained = DraftModel::train(&games[..1], &champions).with_weights(weights);
+        trained
+            .save(&dir.join("cache").join(DRAFT_MODEL_FILE))
+            .unwrap();
+        let app = start(&dir);
+        app.know_games(&[]).unwrap();
+        assert_eq!(app.models().unwrap().draft.games(), 1);
+        app.know_games(&games).unwrap();
+        let models = app.models().unwrap();
+        assert_eq!((models.draft.games(), models.draft.weights), (2, weights));
+    }
 
     /// The app as started with its config and cache folders in `dir`.
     fn start(dir: &Path) -> AppState {

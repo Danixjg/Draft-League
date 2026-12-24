@@ -1,14 +1,12 @@
-//! Suggestions against a known opponent: their habits as evidence, and in the
-//! ranking when the weights say so.
+//! Suggestions against a known opponent: their players' picks as evidence and in the
+//! ranking.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 mod synth;
 
 use champions::Champions;
 use core_model::{ActionKind, GameRecord, Side, TeamId};
-use draft_engine::{
-    DraftModel, DraftState, EvidenceKind, Opponent, OpponentProfile, Suggestion, Weights,
-};
+use draft_engine::{DraftModel, DraftState, EvidenceKind, Opponent, OpponentProfile, Suggestion};
 use synth::*;
 
 const ALL: usize = 200;
@@ -19,31 +17,33 @@ const Y: [&str; 5] = ["Gnar", "Sejuani", "Azir", "Varus", "Nautilus"];
 const X_BANS: [&str; 5] = ["Jax", "Viego", "Syndra", "Ezreal", "Rakan"];
 const Y_BANS: [&str; 5] = ["KSante", "XinZhao", "Orianna", "Kaisa", "Alistar"];
 
-fn model(pool: f32, ban_habit: f32) -> DraftModel {
-    let w = Weights {
-        pool,
-        ban_habit,
-        ..Weights::default()
-    };
-    DraftModel::train(&games(200, 1, &meta()), &Champions::load_bundled().unwrap()).with_weights(w)
+fn model() -> DraftModel {
+    DraftModel::train(&games(200, 1, &meta()), &Champions::load_bundled().unwrap())
 }
 
-/// X's profile after `n` games with the same draft.
-fn profile(n: usize) -> OpponentProfile {
-    let games: Vec<GameRecord> = (0..n)
-        .map(|i| {
-            exact_game(
-                &format!("x{i}"),
-                1,
-                ["X", "Y"],
-                [X, Y],
-                [X_BANS, Y_BANS],
-                Some(Side::Blue),
-            )
+/// Games of X with the same draft, on these dates.
+fn games_of_x(dates: &[&str]) -> Vec<GameRecord> {
+    dates
+        .iter()
+        .enumerate()
+        .map(|(i, date)| {
+            let teams = ["X", "Y"];
+            let bans = [X_BANS, Y_BANS];
+            let mut g = exact_game(&format!("x{i}"), 1, teams, [X, Y], bans, Some(Side::Blue));
+            g.date = (*date).into();
+            g
         })
-        .collect();
+        .collect()
+}
+
+fn profile_of(games: &[GameRecord]) -> OpponentProfile {
     let refs: Vec<&GameRecord> = games.iter().collect();
     OpponentProfile::build(&refs, &TeamId("X".into())).unwrap()
+}
+
+/// X's profile after `n` games on one day.
+fn profile(n: usize) -> OpponentProfile {
+    profile_of(&games_of_x(&vec!["2026-01-01"; n]))
 }
 
 fn on(side: Side, profile: &OpponentProfile) -> Option<Opponent<'_>> {
@@ -58,47 +58,19 @@ fn score(list: &[Suggestion], champ: &str) -> f32 {
     list[rank(list, champ)].score
 }
 
-fn draft(our_side: Side) -> DraftState {
-    DraftState::new(our_side)
-}
-
-/// `(champion, score)` of a list, without evidence.
-fn ranking(list: &[Suggestion]) -> Vec<(String, f32)> {
-    list.iter()
-        .map(|s| (s.champion.0.clone(), s.score))
-        .collect()
-}
-
-#[test]
-fn with_weights_at_zero_an_opponent_changes_no_ranking() {
-    let (m, p, s) = (model(0.0, 0.0), profile(30), draft(Side::Blue));
-    for side in [Side::Blue, Side::Red] {
-        assert_eq!(
-            ranking(&m.suggest_bans_against(&s, on(side, &p), ALL)),
-            ranking(&m.suggest_bans(&s, ALL))
-        );
-        assert_eq!(
-            ranking(&m.suggest_picks_against(&s, on(side, &p), None, ALL)),
-            ranking(&m.suggest_picks(&s, None, ALL))
-        );
-    }
-}
-
 #[test]
 fn our_bans_rise_for_what_their_players_pick() {
-    let (m, p, s) = (model(2.0, 0.0), profile(30), draft(Side::Blue));
+    let (m, p, s) = (model(), profile(30), DraftState::new(Side::Blue));
     let before = m.suggest_bans(&s, ALL);
     let after = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
     assert!(rank(&after, "Taliyah") < rank(&before, "Taliyah"));
-    let gain = score(&after, "Taliyah") - score(&before, "Taliyah");
-    assert!((gain - 2.0 * 30.0 / 40.0).abs() < 1e-4, "{gain}");
-    assert_eq!(score(&after, "Orianna"), score(&before, "Orianna"));
+    assert!(score(&after, "Taliyah") > 1.2 * score(&before, "Taliyah"));
 }
 
 #[test]
-fn a_pool_stops_counting_once_that_role_is_filled() {
-    let (m, p) = (model(2.0, 0.0), profile(30));
-    let mut s = draft(Side::Blue);
+fn a_player_stops_counting_once_that_role_is_filled() {
+    let (m, p) = (model(), profile(30));
+    let mut s = DraftState::new(Side::Blue);
     // Their mid (Azir only plays mid in this meta) is already picked.
     while s.count(Side::Red, ActionKind::Pick) == 0 {
         let t = s.next_turn().unwrap();
@@ -109,46 +81,57 @@ fn a_pool_stops_counting_once_that_role_is_filled() {
         };
         s.apply(t.side, t.kind, c(id)).unwrap();
     }
-    assert_eq!(
-        score(
-            &m.suggest_bans_against(&s, on(Side::Red, &p), ALL),
-            "Taliyah"
-        ),
-        score(&m.suggest_bans(&s, ALL), "Taliyah")
-    );
+    let known = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+    let taliyah = &known[rank(&known, "Taliyah")];
+    assert!(taliyah
+        .evidence
+        .iter()
+        .all(|e| !matches!(e.kind, EvidenceKind::PickedBy { .. })));
+    assert!(taliyah.score <= score(&m.suggest_bans(&s, ALL), "Taliyah"));
 }
 
 #[test]
-fn a_few_games_move_a_champion_less_than_many_at_the_same_rate() {
-    let (m, s) = (model(2.0, 0.0), draft(Side::Blue));
-    let gain = |n| {
-        let p = profile(n);
+fn few_or_old_games_move_a_champion_less() {
+    let (m, s) = (model(), DraftState::new(Side::Blue));
+    let gain = |p: &OpponentProfile| {
         score(
-            &m.suggest_bans_against(&s, on(Side::Red, &p), ALL),
+            &m.suggest_bans_against(&s, on(Side::Red, p), ALL),
             "Taliyah",
         )
     };
-    assert!(gain(3) < gain(30));
+    assert!(gain(&profile(3)) < gain(&profile(30)));
+    // Half a year ago X played ten times; since then their mid only once, with Azir.
+    let mut old = games_of_x(&["2025-07-01"; 10]);
+    let recent = {
+        let mut x = X;
+        x[2] = "Ahri";
+        let mut g = exact_game("last", 1, ["X", "Y"], [x, Y], [X_BANS, Y_BANS], None);
+        g.date = "2026-01-01".into();
+        g
+    };
+    old.push(recent.clone());
+    let mut fresh = games_of_x(&["2025-12-20"; 10]);
+    fresh.push(recent);
+    assert!(gain(&profile_of(&old)) < gain(&profile_of(&fresh)));
 }
 
 #[test]
 fn the_sides_mirror() {
-    let (m, p) = (model(2.0, 1.0), profile(30));
-    let blue = m.suggest_bans_against(&draft(Side::Blue), on(Side::Red, &p), ALL);
-    let red = m.suggest_bans_against(&draft(Side::Red), on(Side::Blue, &p), ALL);
-    assert_eq!(blue, red);
+    let (m, p) = (model(), profile(30));
+    let bans = |ours, theirs| m.suggest_bans_against(&DraftState::new(ours), on(theirs, &p), ALL);
+    assert_eq!(bans(Side::Blue, Side::Red), bans(Side::Red, Side::Blue));
 }
 
 #[test]
-fn their_likely_bans_follow_their_habits_not_their_pools() {
-    let (m, p) = (model(2.0, 2.0), profile(30));
+fn what_they_usually_ban_is_shown_but_moves_nothing() {
+    let (m, p) = (model(), profile(30));
     // Their turn: the App scores it with `our_side` set to their side.
-    let s = draft(Side::Red);
+    let s = DraftState::new(Side::Red);
     let before = m.suggest_bans(&s, ALL);
     let after = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
-    let gain = score(&after, "Ezreal") - score(&before, "Ezreal");
-    assert!((gain - 2.0 * 30.0 / 40.0).abs() < 1e-4, "{gain}");
-    assert_eq!(score(&after, "Taliyah"), score(&before, "Taliyah"));
+    let ranking =
+        |l: &[Suggestion]| -> Vec<_> { l.iter().map(|s| (s.champion.clone(), s.score)).collect() };
+    assert_eq!(ranking(&after), ranking(&before));
     let e = &after[rank(&after, "Ezreal")].evidence[0];
     assert_eq!(
         (&e.kind, e.value, e.sample),
@@ -157,8 +140,8 @@ fn their_likely_bans_follow_their_habits_not_their_pools() {
 }
 
 #[test]
-fn their_likely_picks_follow_their_pools_and_ours_do_not() {
-    let (m, p, s) = (model(2.0, 2.0), profile(30), draft(Side::Red));
+fn their_likely_picks_follow_their_players_and_ours_do_not() {
+    let (m, p, s) = (model(), profile(30), DraftState::new(Side::Red));
     let before = m.suggest_picks(&s, None, ALL);
     let theirs = m.suggest_picks_against(&s, on(Side::Red, &p), None, ALL);
     assert!(score(&theirs, "Taliyah") > score(&before, "Taliyah"));
@@ -167,8 +150,8 @@ fn their_likely_picks_follow_their_pools_and_ours_do_not() {
 }
 
 #[test]
-fn evidence_names_the_player_first_even_when_the_ranking_ignores_them() {
-    let (m, mut p, s) = (model(0.0, 0.0), profile(12), draft(Side::Blue));
+fn evidence_names_the_player_first() {
+    let (m, mut p, s) = (model(), profile(12), DraftState::new(Side::Blue));
     let bans = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
     let e = &bans[rank(&bans, "Taliyah")].evidence[0];
     let by = |player: &str| EvidenceKind::PickedBy {

@@ -9,32 +9,25 @@
 mod state;
 
 pub use state::{is_skipped_ban, DraftError, DraftState, Turn, NO_BAN};
+mod history;
+
+pub use history::{ChampStats, RECENT_GAMES};
+mod logit;
 mod model;
 
-pub use model::{
-    is_training_draft, ChampStats, DraftModel, Evidence, EvidenceKind, Suggestion, Weights,
-    MIN_RESPONSE_SAMPLE, ROLES,
-};
+pub use model::{DraftModel, Evidence, EvidenceKind, Suggestion, Weights, ROLES};
 mod opponent;
 
 pub use opponent::{Opponent, OpponentProfile, PlayerPool, PoolEntry, POOL_GAMES};
 mod series;
 
 pub use series::{Series, SeriesError, SeriesGame, UsedChampion};
-mod metrics;
+mod evaluate;
 
-pub use metrics::{
-    is_test_draft, is_validation_draft, is_validation_series, DraftMetrics, HitRate,
-};
-mod replay;
-
-pub use replay::{
-    replay_cases, tune_opponent, ByGame, Choice, Gain, OpponentReport, ReplayCase, MIN_GAIN,
-    OPPONENT_WEIGHTS,
-};
+pub use evaluate::{evaluate, Compared, HitRate, Results, Scores};
 mod store;
 
 pub use store::{ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC};
 mod train;
 
-pub use train::{fit, train_and_report, DraftReport, OutputPaths, METRIC_K};
+pub use train::{fit, learn_weights, train_and_report, DraftReport, OutputPaths, METRIC_K};

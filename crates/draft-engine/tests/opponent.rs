@@ -118,35 +118,19 @@ fn invalid_games_and_unknown_teams_have_no_profile() {
 }
 
 #[test]
-fn comfort_is_the_best_open_players_share_and_small_samples_count_for_less() {
-    let many: Vec<_> = (0..30).map(|n| x_vs_y(n, A, None)).collect();
-    let few: Vec<_> = (0..3).map(|n| x_vs_y(n, A, None)).collect();
-    let (many, few) = (profile(&many, "X").unwrap(), profile(&few, "X").unwrap());
-    let ahri = c("Ahri");
-    assert!((many.comfort(&ahri, &ROLES) - 30.0 / 40.0).abs() < 1e-6);
-    assert!((few.comfort(&ahri, &ROLES) - 3.0 / 13.0).abs() < 1e-6);
-    assert_eq!(
-        many.comfort(&ahri, &[Role::Top, Role::Bot]),
-        0.0,
-        "mid is filled"
-    );
-    assert_eq!(many.comfort(&c("Zed"), &ROLES), 0.0);
-}
-
-#[test]
-fn a_player_without_a_role_is_listed_but_has_no_comfort() {
+fn a_player_without_a_role_is_listed_last() {
     let mut g = x_vs_y(1, A, None);
     g.participants[2].role = None;
     let p = profile(&[g], "X").unwrap();
     assert_eq!(p.lineup().len(), 5);
-    assert_eq!(p.lineup()[4].role, None, "listed last");
-    assert_eq!(p.comfort(&c("Ahri"), &ROLES), 0.0);
+    assert_eq!(p.lineup()[4].role, None);
+    assert!(p.players_of(&c("Ahri"), &ROLES).is_empty());
 }
 
 #[test]
-fn ban_rate_counts_the_teams_own_bans() {
+fn counts_the_teams_own_bans() {
     let games: Vec<_> = (0..10).map(|n| x_vs_y(n, A, None)).collect();
     let p = profile(&games, "X").unwrap();
-    assert!((p.ban_rate(&c("Syndra")) - 10.0 / 20.0).abs() < 1e-6);
-    assert_eq!(p.ban_rate(&c("Orianna")), 0.0, "Y banned it, not X");
+    assert_eq!(p.bans(&c("Syndra")), 10);
+    assert_eq!(p.bans(&c("Orianna")), 0, "Y banned it, not X");
 }

@@ -1,22 +1,26 @@
-//! The scoring core: champion statistics from game 1 of each valid training
-//! series, and the value `v(c)` of a champion for one side of a draft.
+//! Suggestions. A pick is likely when the champion is picked a lot lately, its player
+//! plays it, it goes well with the lane partner, and it answers the lane opponent. How
+//! much each reason counts is learned from past drafts ([`crate::fit`]).
 
+use crate::history::{Beside, ChampStats, History};
+use crate::logit::{odds, value};
 use crate::opponent::{Opponent, OpponentProfile};
-use crate::state::{is_skipped_ban, DraftState};
+use crate::state::DraftState;
 use champions::Champions;
-use core_model::split::is_test;
 use core_model::{ActionKind, ChampionId, GameRecord, Role, Side};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
 
 pub const ROLES: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
 
 /// Smoothing for win rates: (wins + K·0.5) / (picks + K).
 const WIN_PRIOR: f32 = 5.0;
-/// Response pairs with fewer co-occurrences are ignored.
-pub const MIN_RESPONSE_SAMPLE: u32 = 5;
 /// A role counts towards `flex` at this share or above.
 const FLEX_SHARE: f32 = 0.2;
+/// Added to a share before its logarithm, so that "never" isn't infinitely unlikely.
+const FLOOR: f32 = 1e-3;
+/// A matchup is shown as a reason from this many games, and this many times the usual rate.
+const MIN_PAIR_GAMES: u32 = 5;
+const MIN_PAIR_LIFT: f32 = 1.25;
 
 pub(crate) fn role_index(r: Role) -> usize {
     match r {
@@ -31,15 +35,17 @@ pub(crate) fn role_index(r: Role) -> usize {
 /// What a number in a suggestion means.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum EvidenceKind {
-    /// (picks + bans) / games. Sample = games.
+    /// Value = the latest games it was picked or banned in, sample = the latest games.
     Presence,
     /// Smoothed win rate. Sample = picks.
     WinRate,
     /// Share of games in the role considered. Sample = games with a known role.
     RoleShare,
-    /// Lift of this champion being taken after the opponent picked the given one.
-    /// Sample = co-occurrences.
-    ResponseTo(ChampionId),
+    /// It was picked into the given champion, in the same role, in `games` games. Value =
+    /// how many times the usual rate that is, sample = all games of the given champion.
+    Into { champion: ChampionId, games: u32 },
+    /// The same for the bot champion next to a support, or the other way round.
+    With { champion: ChampionId, games: u32 },
     /// Number of roles with share ≥ 0.2. Sample = games with a known role.
     Flex,
     /// One of the opponent's players picks it. Value = picks, sample = their games.
@@ -72,127 +78,62 @@ impl Evidence {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Suggestion {
     pub champion: ChampionId,
+    /// How likely the model finds it that a pro team takes this champion now, 0–1.
     pub score: f32,
     pub evidence: Vec<Evidence>,
 }
 
-/// `v(c) = presence·P + win·(W − 0.5) + response·R + role_fit·F + pool·C`, where
-/// C is a known opponent's comfort on the champion (0 for everyone else).
+/// Reasons for a pick in a role: how often it's picked there lately, how often the player
+/// picks it, the lane opponent's champion, the lane partner's champion.
+pub(crate) type PickReasons = [f32; 4];
+/// Reasons for a ban: how often it's banned lately, and how often the other team's open
+/// roles, and its players in them, pick it.
+pub(crate) type BanReasons = [f32; 3];
+
+/// How much each reason counts. All reasons are logarithms, so weights are exponents.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Weights {
-    pub presence: f32,
-    pub win: f32,
-    pub response: f32,
-    pub role_fit: f32,
-    /// How much a known opponent's champion pools move what they are expected to
-    /// want. 0 (evidence only) unless the replay shows a gain.
-    pub pool: f32,
-    /// How much a known opponent's ban habits move their likely bans. 0 as above.
-    pub ban_habit: f32,
+    pub pick: PickReasons,
+    /// For a team's first three bans, and its last two.
+    pub ban: [BanReasons; 2],
 }
 
+/// Everything counts, the latest games most. For a model that wasn't fitted.
 impl Default for Weights {
     fn default() -> Self {
         Weights {
-            presence: 1.0,
-            win: 0.5,
-            response: 0.3,
-            role_fit: 1.0,
-            pool: 0.0,
-            ban_habit: 0.0,
+            pick: [1.0, 0.5, 0.5, 0.5],
+            ban: [[1.0, 0.0, 0.5], [0.5, 0.5, 0.5]],
         }
     }
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct ChampStats {
-    pub picks: u32,
-    pub bans: u32,
-    pub wins: u32,
-    /// Picks with a known role, indexed Top, Jungle, Mid, Bot, Support.
-    pub roles: [u32; 5],
-}
-
-impl ChampStats {
-    fn role_games(&self) -> u32 {
-        self.roles.iter().sum()
-    }
-}
-
-/// Champions the opponent took after `x` was picked.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-struct Responses {
-    /// Number of times `x` was picked.
-    n: u32,
-    /// For each champion, how often the other side picked or banned it later in that draft.
-    after: BTreeMap<ChampionId, u32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct DraftModel {
     pub weights: Weights,
-    games: u32,
-    stats: BTreeMap<ChampionId, ChampStats>,
-    responses: BTreeMap<ChampionId, Responses>,
-    /// Every champion that can be suggested (Data Dragon ∪ seen in data), sorted.
-    candidates: Vec<ChampionId>,
-}
-
-/// `true` for games that draft statistics may use: valid, game 1 (Fearless-free),
-/// and not in the held-out split.
-pub fn is_training_draft(g: &GameRecord) -> bool {
-    g.game.valid && g.game.game_number == 1 && !is_test(&g.game.series_id)
+    history: History,
 }
 
 impl DraftModel {
-    /// Counts statistics on game 1 of each valid training series.
+    /// Knows every valid one of `games`, which are in playing order.
     pub fn train(games: &[GameRecord], champions: &Champions) -> Self {
-        let mut stats: BTreeMap<ChampionId, ChampStats> = BTreeMap::new();
-        let mut responses: BTreeMap<ChampionId, Responses> = BTreeMap::new();
-        let mut n = 0u32;
-        for g in games.iter().filter(|g| is_training_draft(g)) {
-            n += 1;
-            let actions = &g.draft.actions;
-            for (i, a) in actions.iter().enumerate() {
-                if is_skipped_ban(a) {
-                    continue;
-                }
-                let st = stats.entry(a.champion.clone()).or_default();
-                match a.kind {
-                    ActionKind::Ban => st.bans += 1,
-                    ActionKind::Pick => {
-                        st.picks += 1;
-                        if g.winner == Some(a.side) {
-                            st.wins += 1;
-                        }
-                        let later: BTreeSet<&ChampionId> = actions[i + 1..]
-                            .iter()
-                            .filter(|b| b.side != a.side && !is_skipped_ban(b))
-                            .map(|b| &b.champion)
-                            .collect();
-                        let r = responses.entry(a.champion.clone()).or_default();
-                        r.n += 1;
-                        for c in later {
-                            *r.after.entry(c.clone()).or_default() += 1;
-                        }
-                    }
-                }
-            }
-            for p in &g.participants {
-                if let Some(role) = p.role {
-                    stats.entry(p.champion.clone()).or_default().roles[role_index(role)] += 1;
-                }
-            }
+        let mut model = Self::new(History::new(champions, games));
+        for series in crate::history::by_series(games) {
+            model.learn(&series);
         }
-        let mut candidates: BTreeSet<ChampionId> = champions.all().map(|c| c.id.clone()).collect();
-        candidates.extend(stats.keys().cloned());
-        DraftModel {
+        model
+    }
+
+    pub(crate) fn new(history: History) -> Self {
+        Self {
             weights: Weights::default(),
-            games: n,
-            stats,
-            responses,
-            candidates: candidates.into_iter().collect(),
+            history,
         }
+    }
+
+    /// Count one more series, the latest so far.
+    pub(crate) fn learn(&mut self, series: &[&GameRecord]) {
+        self.history.add_series(series);
     }
 
     pub fn with_weights(mut self, weights: Weights) -> Self {
@@ -200,45 +141,35 @@ impl DraftModel {
         self
     }
 
-    /// Number of games the statistics come from.
+    pub(crate) fn history(&self) -> &History {
+        &self.history
+    }
+
+    /// Number of games it knows.
     pub fn games(&self) -> u32 {
-        self.games
+        self.history.games()
+    }
+
+    /// Every champion it can suggest.
+    pub fn candidates(&self) -> &[ChampionId] {
+        self.history.roster()
     }
 
     pub fn stats(&self, c: &ChampionId) -> Option<&ChampStats> {
-        self.stats.get(c)
-    }
-
-    pub fn candidates(&self) -> &[ChampionId] {
-        &self.candidates
-    }
-
-    /// (picks + bans) / games.
-    pub fn presence(&self, c: &ChampionId) -> f32 {
-        match (self.stats.get(c), self.games) {
-            (Some(s), n) if n > 0 => (s.picks + s.bans) as f32 / n as f32,
-            _ => 0.0,
-        }
+        Some(self.history.stats(self.history.place(c)?))
     }
 
     /// (wins + 5·0.5) / (picks + 5).
     pub fn win(&self, c: &ChampionId) -> f32 {
-        let (w, p) = self
-            .stats
-            .get(c)
-            .map_or((0.0, 0.0), |s| (s.wins as f32, s.picks as f32));
-        (w + WIN_PRIOR * 0.5) / (p + WIN_PRIOR)
+        let (wins, picks) = self.stats(c).map_or((0, 0), |s| (s.wins, s.picks));
+        (wins as f32 + WIN_PRIOR * 0.5) / (picks as f32 + WIN_PRIOR)
     }
 
     pub fn role_share(&self, c: &ChampionId, r: Role) -> f32 {
-        match self.stats.get(c) {
+        match self.stats(c) {
             Some(s) if s.role_games() > 0 => s.roles[role_index(r)] as f32 / s.role_games() as f32,
             _ => 0.0,
         }
-    }
-
-    fn role_games(&self, c: &ChampionId) -> u32 {
-        self.stats.get(c).map_or(0, ChampStats::role_games)
     }
 
     /// Number of roles with share ≥ 0.2.
@@ -247,21 +178,6 @@ impl DraftModel {
             .iter()
             .filter(|&&r| self.role_share(c, r) >= FLEX_SHARE)
             .count() as u32
-    }
-
-    /// Lift of `c` being taken by the other side after `x` was picked, with its sample.
-    /// `None` below the minimum sample.
-    pub fn response(&self, c: &ChampionId, x: &ChampionId) -> Option<(f32, u32)> {
-        let r = self.responses.get(x)?;
-        let s = *r.after.get(c)?;
-        if s < MIN_RESPONSE_SAMPLE || r.n == 0 || self.games == 0 {
-            return None;
-        }
-        let base = self.presence(c) / 2.0;
-        if base <= 0.0 {
-            return None;
-        }
-        Some(((s as f32 / r.n as f32) / base, s))
     }
 
     /// Roles `side` still has to fill, with its picks in their most likely roles.
@@ -303,109 +219,136 @@ impl DraftModel {
         best.1
     }
 
-    fn fit(&self, c: &ChampionId, roles: &[Role]) -> f32 {
-        roles
-            .iter()
-            .map(|&r| self.role_share(c, r))
-            .fold(0.0, f32::max)
+    /// The champion `side` has in `role`, as a place in the roster.
+    fn holder(&self, s: &DraftState, side: Side, role: Role) -> Option<usize> {
+        let picks = s.picks(side);
+        let roles = self.assign_roles(&picks);
+        let i = roles.iter().position(|r| *r == role)?;
+        self.history.place(picks.get(i)?)
     }
 
-    /// `v(c)` (see [`Weights`]).
-    fn score(&self, c: &ChampionId, ctx: &Ctx<'_>) -> f32 {
-        let w = &self.weights;
-        let response: f32 = if w.response == 0.0 {
-            0.0
-        } else {
-            ctx.enemy_picks
-                .iter()
-                .filter_map(|x| self.response(c, x))
-                .map(|(lift, n)| (lift - 1.0).clamp(-1.0, 3.0) * n as f32 / (n as f32 + 10.0))
-                .sum()
-        };
-        w.presence * self.presence(c)
-            + w.win * (self.win(c) - 0.5)
-            + w.response * response
-            + w.role_fit * self.fit(c, &ctx.roles)
-            + w.pool * ctx.profile.map_or(0.0, |p| p.comfort(c, &ctx.roles))
-    }
-
-    fn evidence(&self, c: &ChampionId, ctx: &Ctx<'_>) -> Vec<Evidence> {
-        let picks = self.stats.get(c).map_or(0, |s| s.picks);
-        // The known team's own habits first: they say more than league averages.
-        let mut ev: Vec<Evidence> = ctx
-            .profile
-            .map_or_else(Vec::new, |p| p.players_of(c, &ctx.roles))
-            .into_iter()
-            .map(|(player, pick)| {
-                let kind = EvidenceKind::PickedBy {
-                    player: player.name.clone(),
-                    wins: pick.wins,
-                    known_results: pick.known_results,
-                };
-                Evidence::new(kind, pick.picks as f32, player.games)
+    /// What speaks for each champion as `side`'s pick in `role`.
+    pub(crate) fn pick_reasons(
+        &self,
+        s: &DraftState,
+        side: Side,
+        profile: Option<&OpponentProfile>,
+        role: Role,
+    ) -> Vec<PickReasons> {
+        let shares = self.history.pick_shares(role);
+        let player = self.player_shares(profile, role, &shares);
+        // Half a game each, so that none is impossible.
+        let usual = self.history.career_shares(role, 0.5);
+        let none = || vec![0.0; shares.len()];
+        let into = self
+            .holder(s, side.opponent(), role)
+            .map_or_else(none, |x| self.history.against(role).lifts(x, &usual));
+        let with = self
+            .history
+            .partner(role)
+            .and_then(|(partner, pairs)| Some(pairs.lifts(self.holder(s, side, partner)?, &usual)))
+            .unwrap_or_else(none);
+        (0..shares.len())
+            .map(|i| {
+                [
+                    (shares[i] + FLOOR).ln(),
+                    (player[i] + FLOOR).ln(),
+                    into[i],
+                    with[i],
+                ]
             })
-            .collect();
-        ev.push(Evidence::new(
-            EvidenceKind::Presence,
-            self.presence(c),
-            self.games,
-        ));
-        ev.push(Evidence::new(EvidenceKind::WinRate, self.win(c), picks));
-        for x in &ctx.enemy_picks {
-            if let Some((lift, n)) = self.response(c, x) {
-                ev.push(Evidence::new(EvidenceKind::ResponseTo(x.clone()), lift, n));
+            .collect()
+    }
+
+    /// How often the player in `role` picks each champion, starting from how often
+    /// everybody does (`shares`), which is all we have for an unknown player.
+    fn player_shares(
+        &self,
+        profile: Option<&OpponentProfile>,
+        role: Role,
+        shares: &[f32],
+    ) -> Vec<f32> {
+        let all: f32 = shares.iter().sum();
+        let usual: Vec<f32> = shares.iter().map(|x| x / all).collect();
+        match profile.and_then(|p| p.player(role)) {
+            Some(player) => player.shares(self.history.roster(), &usual),
+            None => usual,
+        }
+    }
+
+    /// What speaks for banning each champion against the team `target`, which still has
+    /// to fill `open`.
+    pub(crate) fn ban_reasons(
+        &self,
+        last: bool,
+        profile: Option<&OpponentProfile>,
+        open: &[Role],
+    ) -> Vec<BanReasons> {
+        let banned = self.history.ban_shares(last);
+        let mut picked = vec![0.0; banned.len()];
+        let mut theirs = vec![0.0; banned.len()];
+        for role in open {
+            let shares = self.history.pick_shares(*role);
+            let player = self.player_shares(profile, *role, &shares);
+            for i in 0..banned.len() {
+                picked[i] += shares[i];
+                theirs[i] += player[i];
             }
         }
-        let rg = self.role_games(c);
-        if rg > 0 {
-            ev.push(Evidence::new(
-                EvidenceKind::RoleShare,
-                self.fit(c, &ctx.roles),
-                rg,
-            ));
-        }
-        let flex = self.flex(c);
-        if flex >= 2 {
-            ev.push(Evidence::new(EvidenceKind::Flex, flex as f32, rg));
-        }
-        ev
+        (0..banned.len())
+            .map(|i| [banned[i], picked[i], theirs[i]].map(|x| (x + FLOOR).ln()))
+            .collect()
     }
 
-    fn available<'a>(&'a self, s: &'a DraftState) -> impl Iterator<Item = &'a ChampionId> + 'a {
-        self.candidates.iter().filter(move |c| !s.is_unavailable(c))
+    /// Places in the roster that can still be taken.
+    pub(crate) fn available(&self, s: &DraftState) -> Vec<usize> {
+        let roster = self.history.roster();
+        (0..roster.len())
+            .filter(|&i| !s.is_unavailable(&roster[i]))
+            .collect()
     }
 
-    /// Bans for our side: the champions the enemy values most.
+    /// The most likely champions of `from`, by their reasons.
+    fn odds_of<const K: usize>(
+        &self,
+        from: &[usize],
+        weights: &[f32; K],
+        reasons: &[[f32; K]],
+    ) -> Vec<f32> {
+        let values: Vec<f32> = from.iter().map(|&i| value(weights, &reasons[i])).collect();
+        odds(&values)
+    }
+
+    /// Bans for our side: what the other team is likely to want.
     pub fn suggest_bans(&self, s: &DraftState, n: usize) -> Vec<Suggestion> {
         self.suggest_bans_against(s, None, n)
     }
 
-    /// [`Self::suggest_bans`] with a known opponent: our bans count what their
-    /// players pick; on their turn (`our_side` is theirs) the bans they usually make.
+    /// [`Self::suggest_bans`] with a known opponent. Our bans count what their players
+    /// pick. On their turn (`our_side` is theirs) nobody knows our players, and what they
+    /// usually ban is shown but, on past drafts, didn't help to predict them.
     pub fn suggest_bans_against(
         &self,
         s: &DraftState,
         opponent: Option<Opponent<'_>>,
         n: usize,
     ) -> Vec<Suggestion> {
-        let enemy = s.our_side.opponent();
-        let ctx = Ctx::new(s, enemy, self.open_roles(s, enemy), opponent);
+        let target = s.our_side.opponent();
+        let open = self.open_roles(s, target);
+        let profile = opponent.filter(|o| o.side == target).map(|o| o.profile);
         let banning = opponent.filter(|o| o.side == s.our_side).map(|o| o.profile);
-        let habit =
-            |c: &ChampionId| banning.map_or(0.0, |p| self.weights.ban_habit * p.ban_rate(c));
-        let scored = self
-            .available(s)
-            .map(|c| (c, self.score(c, &ctx) + habit(c)));
-        best_n(scored, n)
-            .into_iter()
-            .map(|(c, score)| {
-                let mut evidence = self.evidence(c, &ctx);
+        let last = is_last_bans(s);
+        let from = self.available(s);
+        let weights = &self.weights.ban[usize::from(last)];
+        let odds = self.odds_of(&from, weights, &self.ban_reasons(last, profile, &open));
+        self.best(&from, &odds, n)
+            .map(|(i, score)| {
+                let c = &self.history.roster()[i];
+                let mut evidence = self.evidence(i, &open, profile, None);
                 if let Some(p) = banning.filter(|p| p.bans(c) > 0) {
                     let bans = p.bans(c) as f32;
-                    evidence.insert(
-                        0,
-                        Evidence::new(EvidenceKind::BannedByTeam, bans, p.games()),
-                    );
+                    let kind = EvidenceKind::BannedByTeam;
+                    evidence.insert(0, Evidence::new(kind, bans, p.games()));
                 }
                 Suggestion {
                     champion: c.clone(),
@@ -422,7 +365,7 @@ impl DraftModel {
     }
 
     /// [`Self::suggest_picks`] with a known opponent: only their own picks
-    /// (`our_side` is theirs) count their players' pools.
+    /// (`our_side` is theirs) count their players' champions.
     pub fn suggest_picks_against(
         &self,
         s: &DraftState,
@@ -431,51 +374,119 @@ impl DraftModel {
         n: usize,
     ) -> Vec<Suggestion> {
         let side = s.our_side;
-        let roles = match role {
-            Some(r) => vec![r],
-            None => self.open_roles(s, side),
-        };
-        let ctx = Ctx::new(s, side, roles, opponent);
-        let scored = self
-            .available(s)
-            .filter(|c| role.is_none_or(|r| self.role_share(c, r) > 0.0))
-            .map(|c| (c, self.score(c, &ctx)));
-        best_n(scored, n)
-            .into_iter()
-            .map(|(c, score)| Suggestion {
-                champion: c.clone(),
+        let profile = opponent.filter(|o| o.side == side).map(|o| o.profile);
+        let open = role.map_or_else(|| self.open_roles(s, side), |r| vec![r]);
+        let mut from = self.available(s);
+        if let Some(r) = role {
+            from.retain(|&i| self.role_share(&self.history.roster()[i], r) > 0.0);
+        }
+        let picked = s.actions.iter().filter(|a| a.kind == ActionKind::Pick);
+        let role_odds = self.history.role_odds(picked.count(), &open);
+        let mut odds = vec![0.0; from.len()];
+        for (role, p) in open.iter().zip(role_odds) {
+            let reasons = self.pick_reasons(s, side, profile, *role);
+            let in_role = self.odds_of(&from, &self.weights.pick, &reasons);
+            for (all, x) in odds.iter_mut().zip(in_role) {
+                *all += p * x;
+            }
+        }
+        self.best(&from, &odds, n)
+            .map(|(i, score)| Suggestion {
+                champion: self.history.roster()[i].clone(),
                 score,
-                evidence: self.evidence(c, &ctx),
+                evidence: self.evidence(i, &open, profile, Some(s)),
             })
             .collect()
     }
-}
 
-/// What `v` needs to know about the draft for one side.
-struct Ctx<'a> {
-    enemy_picks: Vec<ChampionId>,
-    roles: Vec<Role>,
-    /// The side's profile, when it is the known opponent.
-    profile: Option<&'a OpponentProfile>,
-}
+    /// The `n` highest odds with their places in the roster, ties in roster order.
+    fn best(&self, from: &[usize], odds: &[f32], n: usize) -> impl Iterator<Item = (usize, f32)> {
+        let mut v: Vec<(usize, f32)> = from.iter().copied().zip(odds.iter().copied()).collect();
+        v.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        v.into_iter().take(n)
+    }
 
-impl<'a> Ctx<'a> {
-    fn new(s: &DraftState, side: Side, roles: Vec<Role>, opponent: Option<Opponent<'a>>) -> Self {
-        Ctx {
-            enemy_picks: s.picks(side.opponent()).into_iter().cloned().collect(),
-            roles,
-            profile: opponent.filter(|o| o.side == side).map(|o| o.profile),
+    /// The reasons for a champion in one of `roles`, the team's own habits first: they say
+    /// more than what everybody does. `draft`: our picks and theirs, when it's for a pick.
+    fn evidence(
+        &self,
+        i: usize,
+        roles: &[Role],
+        profile: Option<&OpponentProfile>,
+        draft: Option<&DraftState>,
+    ) -> Vec<Evidence> {
+        let c = &self.history.roster()[i];
+        let mut out: Vec<Evidence> = profile
+            .map_or_else(Vec::new, |p| p.players_of(c, roles))
+            .into_iter()
+            .map(|(player, pick)| {
+                let kind = EvidenceKind::PickedBy {
+                    player: player.name.clone(),
+                    wins: pick.wins,
+                    known_results: pick.known_results,
+                };
+                Evidence::new(kind, pick.picks as f32, player.games)
+            })
+            .collect();
+        let role = roles
+            .iter()
+            .copied()
+            .max_by(|a, b| self.role_share(c, *a).total_cmp(&self.role_share(c, *b)));
+        if let (Some(s), Some(role)) = (draft, role) {
+            out.extend(self.pair_evidence(i, role, s));
         }
+        let taken = self.history.recent(|_| true)[i];
+        let recent = self.history.recent_games();
+        out.push(Evidence::new(EvidenceKind::Presence, taken as f32, recent));
+        let stats = self.history.stats(i);
+        out.push(Evidence::new(
+            EvidenceKind::WinRate,
+            self.win(c),
+            stats.picks,
+        ));
+        if stats.role_games() > 0 {
+            let share = role.map_or(0.0, |r| self.role_share(c, r));
+            let games = stats.role_games();
+            out.push(Evidence::new(EvidenceKind::RoleShare, share, games));
+            let flex = self.flex(c);
+            if flex >= 2 {
+                out.push(Evidence::new(EvidenceKind::Flex, flex as f32, games));
+            }
+        }
+        out
+    }
+
+    /// The lane opponent and the lane partner, when `i` was played into or next to them
+    /// more than usual.
+    fn pair_evidence(&self, i: usize, role: Role, s: &DraftState) -> Vec<Evidence> {
+        let side = s.our_side;
+        let usual = self.history.career_shares(role, 0.0)[i];
+        let roster = self.history.roster();
+        let mut out = Vec::new();
+        let mut add = |x: usize, pairs: Beside<'_>, kind: fn(ChampionId, u32) -> EvidenceKind| {
+            let (games, of) = pairs.games(x, i);
+            let lift = games as f32 / (usual * of as f32);
+            if games >= MIN_PAIR_GAMES && lift >= MIN_PAIR_LIFT {
+                out.push(Evidence::new(kind(roster[x].clone(), games), lift, of));
+            }
+        };
+        if let Some(x) = self.holder(s, side.opponent(), role) {
+            let into = |champion, games| EvidenceKind::Into { champion, games };
+            add(x, self.history.against(role), into);
+        }
+        if let Some((partner, pairs)) = self.history.partner(role) {
+            if let Some(x) = self.holder(s, side, partner) {
+                add(x, pairs, |champion, games| EvidenceKind::With {
+                    champion,
+                    games,
+                });
+            }
+        }
+        out
     }
 }
 
-/// Highest scores first, ties by champion id, at most `n`.
-fn best_n<'a>(
-    scored: impl Iterator<Item = (&'a ChampionId, f32)>,
-    n: usize,
-) -> Vec<(&'a ChampionId, f32)> {
-    let mut v: Vec<_> = scored.collect();
-    v.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-    v.truncate(n);
-    v
+/// Whether the next ban is one of the last two of a team, after the first picks.
+pub(crate) fn is_last_bans(s: &DraftState) -> bool {
+    s.actions.iter().any(|a| a.kind == ActionKind::Pick)
 }

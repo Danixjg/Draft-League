@@ -1,8 +1,6 @@
 # 10 — Opponent-aware draft
 
-**Status:** built and measured on the match data on December 22, 2026: both weights ended at 2.0 (results in
-the README). None of the 2,020 real picks in games 2–5 was of a champion we had locked, so hard Fearless
-holds across the data.
+**Status:** built. The scoring and the test described here were replaced in December 2026 by the ones in specs/03-draft.md. What it taught still holds: a known opponent adds 1 to 2 points to how often the real pick or ban is in the top 5, because most of what a team picks is what everybody picks at the time.
 
 ## Why
 Scout knows an opponent's habits and Draft plans a Fearless series, but they don't
@@ -72,55 +70,9 @@ never stored in the model file.
 - `None` when the team has no valid game.
 
 ## Scoring
-Two terms are added to `v(c)` (specs/03-draft.md):
+See specs/03-draft.md. The players' picks move our bans and their likely picks. What the team usually bans is shown and moves nothing: it didn't help to predict its bans.
 
-- `pool · comfort(c)`, in the **opponent's** value of a champion:
-  `comfort(c)` = the highest `picks(p, c) / (games(p) + 10)` over their players `p` whose
-  role is still open. The `+ 10` makes small samples count for less.
-  It reaches our bans (what they want) and their likely picks, because both use that
-  value.
-- `ban_habit · rate(c)`, in **their** likely bans only:
-  `rate(c)` = `bans(c) / (games + 10)`.
-
-Our own picks keep today's scoring. Both weights start at 0, so an untuned model ranks
-exactly as today and still shows the evidence.
-
-The profile belongs to a **side** of the draft, not to "the enemy of `our_side`":
-`draft_view` flips `our_side` to score the opponent's turn.
-
-## The test that decides
-Run whenever the model is trained, reported in `metrics/draft.json` and in Settings.
-
-1. **Replay** every valid game of the held-out series. For games 2–5, lock the champions
-   both teams picked earlier in the series.
-2. **Only the past:** each team's profile uses games from series that come earlier in the
-   source's order (GRID's index is ordered by scheduled start). Games of the same series
-   are left out, because the app won't have them either. Earlier test series
-   may be history for later test series, but never while a weight is being chosen.
-3. **Measure** top-5 hits without the profile, with it, and with a **stranger's** profile
-   (the latest earlier team that isn't playing), for game 1 and games 2–5 separately. Any
-   team's history says what is popular, so only a gain over the stranger shows that
-   knowing *this* opponent helps:
-
-   | Decision | Profile used | Weight |
-   |---|---|---|
-   | Bans | the other team's pools | `pool` |
-   | Picks | the picking team's pools | `pool` |
-   | Bans, as "likely bans" | the banning team's habits | `ban_habit` |
-
-4. **Choose** each weight from {0, 0.5, 1, 2, 4} on the validation series, with the other
-   weights already fixed. For `pool`, count ban and pick hits together. A weight above 0
-   must beat both "without" and the stranger by at least 1 percentage point; otherwise it
-   is 0.
-5. **Confirm** on the held-out test series with the same rule. If a weight fails there, it
-   is set to 0. The report keeps all results either way.
-
-Also reported: the share of drafts where the team had history, and how many real picks
-were of a champion we had locked. That number should be near 0; if it isn't, some events
-didn't use hard Fearless and must be handled before trusting games 2–5.
-
-Settings shows, for example: "Known opponent: bans 41.0% (33.0% without), used in the
-ranking" or "… no gain, shown as evidence only". Existing game-1 metrics stay as they are.
+The profile belongs to a **side** of the draft, not to "the enemy of `our_side`": `draft_view` flips `our_side` to score the opponent's turn. Our own picks don't use it.
 
 ## App
 - The draft holds the opponent's team id and name, saved in `draft.json`. If the match data no longer has the team, the name stays with a message.
@@ -137,16 +89,8 @@ ranking" or "… no gain, shown as evidence only". Existing game-1 metrics stay 
   it with other data to profile individuals.
 - The app offers options with reasons. It never picks for the coach.
 
-## Tests (write first)
-- **Profile:** lineup from the latest game; a player's games for a former team count;
-  only the latest 40 count; invalid games don't; an unknown team gives `None`.
-- **Scoring:** weights at 0, or no opponent, give exactly today's lists. With `pool` above
-  0, a champion a player often picks rises in our bans; once that player's role is filled
-  it doesn't. Three games of history move a champion less than thirty at the same rate.
-  The opponent on Red gives the mirror of the opponent on Blue.
-- **The decision:** on invented games where teams have strong habits, `pool` ends above 0;
-  where habits are random, or mislead in the test series, it ends at 0. A game never sees itself, its series or later
-  games. Games 2–5 lock both teams' earlier picks.
-- **App:** availability reasons; "left" counts; the opponent survives reset, next game,
-  end series and restart.
+## Tests
+- **Profile** (`tests/opponent.rs`): line-up from the latest game; a player's games for a former team count; only the latest 40 count; invalid games don't; an unknown team gives `None`.
+- **Ranking** (`tests/against.rs`): a champion a player often picks rises in our bans, not once that player's role is filled; few or old games move it less; the opponent on Red mirrors the opponent on Blue.
+- **App:** availability reasons; "left" counts; the opponent survives reset, next game, end series and restart.
 - **Interface:** picker, panel, "Prepare against", and the three messages.

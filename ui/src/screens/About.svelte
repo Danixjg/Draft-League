@@ -25,7 +25,6 @@
   {#if model?.metrics.length}
     <div class="panel">
       <h2>How good the suggestions are</h2>
-      <p>Measured on real games that were kept out of training.</p>
       <ul>
         {#each model.metrics as line (line)}<li>{line}</li>{/each}
       </ul>

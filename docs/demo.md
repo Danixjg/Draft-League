@@ -26,7 +26,7 @@ About 4 minutes, on the Windows machine.
 5. Close the app and open it again: the series is still there.
 
 ## 4. Can you trust it? (30 s)
-**Settings** shows how often the real ban or pick was in the top 5, on series the model never saw, next to a ranking by popularity.
+**Settings** shows how often the real ban or pick was in the top 5, on series the model never learned from, next to two lists anyone could make: what is popular, and what the players play most.
 
 What the screens show is derived from GRID data: a video of the app is fine, files and extracts are not.
 

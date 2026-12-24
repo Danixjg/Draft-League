@@ -56,20 +56,16 @@ mod tests {
     fn a_saved_model_is_loaded_with_its_results() {
         let c = champs();
         let cache = temp_dir("models-draft");
-        DraftModel::train(&[], &c)
-            .save(&cache.join(DRAFT_MODEL_FILE))
-            .unwrap();
-        let metrics = cache.join(DRAFT_METRICS_FILE);
-        std::fs::create_dir_all(metrics.parent().unwrap()).unwrap();
-        let results = r#"{"test":{"k":5,"ban_model":{"hits":1,"total":4},"ban_baseline":{"hits":1,"total":5}}}"#;
-        std::fs::write(&metrics, results).unwrap();
+        // Enough series that some are held out, so there is something to report.
+        let played = |n| views::testing::game(n, "LCS", "2026-01-10", "A", "B", Side::Blue);
+        let games: Vec<_> = (0..40).map(played).collect();
+        let out = draft_engine::OutputPaths::under(&cache);
+        draft_engine::train_and_report(&games, &c, &out).unwrap();
         let (m, status) = load_models(&cache, &c);
         assert!(m.draft_trained);
+        assert_eq!(m.draft.games(), 40);
         assert_eq!(status.problem, None);
-        assert_eq!(
-            status.metrics,
-            ["Bans: in the top 5 25.0% of the time (popularity 20.0%)"]
-        );
+        assert!(status.metrics[0].starts_with("Picks in a chosen role"));
     }
 
     #[test]

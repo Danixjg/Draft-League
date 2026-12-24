@@ -1,7 +1,7 @@
 # 01 — Shared types, champions, checks
 
 ## `core-model`
-Pure types, no I/O: ids, `Draft`, `GameRecord` (teams, draft, line-ups with roles, winner, first objectives) and the held-out split. All are `Serialize + Deserialize + Clone + Debug + PartialEq`. The `specta` feature adds TypeScript types for the app. Every other crate builds on it, so change it in a PR of its own.
+Pure types, no I/O: ids, `Draft`, `GameRecord` (event, date, teams, draft, line-ups with roles, winner, first objectives) and the held-out split. All are `Serialize + Deserialize + Clone + Debug + PartialEq`. The `specta` feature adds TypeScript types for the app. Every other crate builds on it, so change it in a PR of its own.
 
 **Tests:** serde round-trip for every type; `is_test` is stable (golden values) and selects about 20% of the series.
 

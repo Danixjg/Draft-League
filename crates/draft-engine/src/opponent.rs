@@ -2,25 +2,36 @@
 //! pools and its bans, counted from its latest games. Pure and never stored: the
 //! App builds it from the games it has loaded.
 
+use crate::history::fade;
 use crate::model::{role_index, ROLES};
 use crate::state::is_skipped_ban;
-use core_model::{ActionKind, ChampionId, GameRecord, Participant, PlayerId, Role, Side, TeamId};
+use core_model::{
+    day, ActionKind, ChampionId, GameRecord, Participant, PlayerId, Role, Side, TeamId,
+};
 use std::collections::BTreeMap;
 
 /// How many of the latest games count, for a player's pool and for a team's bans.
 pub const POOL_GAMES: usize = 40;
 
+/// A player's pick counts half as much after this many days: players change more slowly
+/// than what is popular.
+const HALF_LIFE: f32 = 28.0;
+/// Added to a player's picks, at the usual rates, so that few games say little.
+const PRIOR: f32 = 4.0;
+
 /// One champion in a player's pool.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PoolEntry {
     pub champion: ChampionId,
     pub picks: u32,
     pub wins: u32,
     /// Picks whose game has a known result.
     pub known_results: u32,
+    /// Picks in the player's own role, older ones for less.
+    habit: f32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlayerPool {
     pub player: PlayerId,
     pub name: String,
@@ -32,7 +43,23 @@ pub struct PlayerPool {
     pub champions: Vec<PoolEntry>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+impl PlayerPool {
+    /// How often the player picks each champion of the sorted `roster`, starting from the
+    /// `usual` rates.
+    pub(crate) fn shares(&self, roster: &[ChampionId], usual: &[f32]) -> Vec<f32> {
+        let all: f32 = self.champions.iter().map(|e| e.habit).sum();
+        let mut out: Vec<f32> = usual.iter().map(|u| PRIOR * u).collect();
+        for e in &self.champions {
+            if let Ok(i) = roster.binary_search(&e.champion) {
+                out[i] += e.habit;
+            }
+        }
+        out.iter_mut().for_each(|x| *x /= all + PRIOR);
+        out
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct OpponentProfile {
     pub team: TeamId,
     /// As broadcast in the team's latest game.
@@ -50,9 +77,6 @@ pub struct Opponent<'a> {
     pub profile: &'a OpponentProfile,
 }
 
-/// Added to the games of a rate, so a habit seen in few games weighs less.
-const SHRINK: f32 = 10.0;
-
 impl OpponentProfile {
     /// The profile of `team` from `games`, oldest first. `None` without a valid
     /// game of theirs.
@@ -67,6 +91,7 @@ impl OpponentProfile {
             .collect();
         let &(latest, name, side) = theirs.first()?;
 
+        let today = games.iter().filter_map(|g| day(&g.date)).max();
         let mut bans: BTreeMap<ChampionId, u32> = BTreeMap::new();
         for (g, _, side) in &theirs {
             for a in &g.draft.actions {
@@ -79,7 +104,7 @@ impl OpponentProfile {
             .participants
             .iter()
             .filter(|p| p.side == side)
-            .map(|p| player_pool(p, newest_first().copied()))
+            .map(|p| player_pool(p, today, newest_first().copied()))
             .collect();
         lineup.sort_by_key(|p| p.role.map_or(ROLES.len(), role_index));
         Some(Self {
@@ -96,6 +121,11 @@ impl OpponentProfile {
         &self.lineup
     }
 
+    /// The player in `role`.
+    pub(crate) fn player(&self, role: Role) -> Option<&PlayerPool> {
+        self.lineup.iter().find(|p| p.role == Some(role))
+    }
+
     /// Team games counted for the bans (at most [`POOL_GAMES`]).
     pub fn games(&self) -> u32 {
         self.games
@@ -107,7 +137,7 @@ impl OpponentProfile {
     }
 
     /// Players who still need a champion (their role is in `roles`) and picked `c`,
-    /// the most used to it first.
+    /// the one with the most picks first.
     pub fn players_of<'a>(
         &'a self,
         c: &ChampionId,
@@ -119,26 +149,9 @@ impl OpponentProfile {
             .filter(|p| p.role.is_some_and(|r| roles.contains(&r)))
             .filter_map(|p| Some((p, p.champions.iter().find(|e| &e.champion == c)?)))
             .collect();
-        out.sort_by(|a, b| shrunk(b.1.picks, b.0.games).total_cmp(&shrunk(a.1.picks, a.0.games)));
+        out.sort_by_key(|(_, e)| std::cmp::Reverse(e.picks));
         out
     }
-
-    /// How much one of the players still to pick plays `c`: the highest
-    /// picks / (games + 10).
-    pub fn comfort(&self, c: &ChampionId, roles: &[Role]) -> f32 {
-        self.players_of(c, roles)
-            .first()
-            .map_or(0.0, |(p, e)| shrunk(e.picks, p.games))
-    }
-
-    /// How often the team bans `c`: bans / (games + 10).
-    pub fn ban_rate(&self, c: &ChampionId) -> f32 {
-        shrunk(self.bans(c), self.games)
-    }
-}
-
-fn shrunk(n: u32, games: u32) -> f32 {
-    n as f32 / (games as f32 + SHRINK)
 }
 
 fn count(n: usize) -> u32 {
@@ -148,6 +161,7 @@ fn count(n: usize) -> u32 {
 /// `who`'s picks in their latest games, whichever team they played for.
 fn player_pool<'a>(
     who: &Participant,
+    today: Option<i32>,
     newest_first: impl Iterator<Item = &'a GameRecord>,
 ) -> PlayerPool {
     let mut pool: BTreeMap<ChampionId, PoolEntry> = BTreeMap::new();
@@ -155,10 +169,10 @@ fn player_pool<'a>(
     let played = newest_first
         .filter_map(|g| {
             let me = g.participants.iter().find(|p| p.player == who.player)?;
-            Some((g.winner, me))
+            Some((g, me))
         })
         .take(POOL_GAMES);
-    for (winner, me) in played {
+    for (g, me) in played {
         games += 1;
         let e = pool
             .entry(me.champion.clone())
@@ -167,10 +181,15 @@ fn player_pool<'a>(
                 picks: 0,
                 wins: 0,
                 known_results: 0,
+                habit: 0.0,
             });
         e.picks += 1;
-        e.wins += u32::from(winner == Some(me.side));
-        e.known_results += u32::from(winner.is_some());
+        e.wins += u32::from(g.winner == Some(me.side));
+        e.known_results += u32::from(g.winner.is_some());
+        if me.role == who.role {
+            let age = today.zip(day(&g.date)).map_or(0, |(now, then)| now - then);
+            e.habit += fade(age, HALF_LIFE);
+        }
     }
     let mut champions: Vec<PoolEntry> = pool.into_values().collect();
     champions.sort_by(|a, b| {

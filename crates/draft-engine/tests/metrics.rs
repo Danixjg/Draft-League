@@ -34,14 +34,23 @@ fn every_real_draft_can_be_entered_in_the_app() {
 
 #[test]
 #[ignore = "needs GRID data; run with --release"]
-fn the_model_beats_popularity_and_uses_the_opponent_on_held_out_series() {
+fn the_suggestions_beat_every_simple_list_on_held_out_series() {
     let source = GridSource::from_env().unwrap();
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let games = source.games(threads, &|_, _| {}).unwrap();
     let (_, report) = fit(&games, source.champions());
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
-    assert!(report.beats_baseline());
-    assert!(report.opponent.pool.weight > 0.0);
-    // Nearly every later game follows Fearless, the only rule the app knows.
-    assert!(report.opponent.locked_picks.rate() < 0.01);
+    let r = &report.results;
+    for scores in [
+        &r.all,
+        &r.this_year,
+        &r.game1,
+        &r.later,
+        &r.week_old,
+        &r.month_old,
+    ] {
+        for compared in [scores.bans, scores.picks_in_role, scores.picks] {
+            assert!(compared.beats_simple_lists(), "{compared:?}");
+        }
+    }
 }

@@ -122,10 +122,10 @@ fn pct(v: f32) -> i32 {
 
 /// One readable line for an evidence item, with its sample size.
 pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
+    let count = e.value.round() as u32;
     match &e.kind {
         EvidenceKind::Presence => format!(
-            "Picked or banned in {}% of games, n = {}",
-            pct(e.value),
+            "Picked or banned in {count} of the latest {} games",
             e.sample
         ),
         EvidenceKind::WinRate => format!("Won {}% of games, n = {}", pct(e.value), e.sample),
@@ -136,35 +136,34 @@ pub fn evidence_line(e: &Evidence, champions: &Champions) -> String {
                 e.sample
             )
         }
-        EvidenceKind::ResponseTo(x) => format!(
-            "Taken after {} ×{:.2} more often, n = {}",
-            name_of(champions, x),
-            e.value,
-            e.sample
+        EvidenceKind::Into { champion, games } => format!(
+            "Picked into {} in {games} of {} games, {:.1} times the usual rate",
+            name_of(champions, champion),
+            e.sample,
+            e.value
         ),
-        EvidenceKind::Flex => format!(
-            "Flex pick: played in {} roles, n = {}",
-            e.value.round() as i32,
-            e.sample
+        EvidenceKind::With { champion, games } => format!(
+            "Picked with {} in {games} of {} games, {:.1} times the usual rate",
+            name_of(champions, champion),
+            e.sample,
+            e.value
         ),
+        EvidenceKind::Flex => format!("Flex pick: played in {count} roles, n = {}", e.sample),
         EvidenceKind::PickedBy {
             player,
             wins,
             known_results,
         } => {
-            let picks = e.value.round() as u32;
             let won = match *known_results {
                 0 => String::new(),
-                n if n == picks => format!(", won {wins}"),
+                n if n == count => format!(", won {wins}"),
                 n => format!(", won {wins} of the {n} with a known result"),
             };
-            format!("{player} picked it in {picks} of {} games{won}", e.sample)
+            format!("{player} picked it in {count} of {} games{won}", e.sample)
         }
-        EvidenceKind::BannedByTeam => format!(
-            "They banned it in {} of {} games",
-            e.value.round() as u32,
-            e.sample
-        ),
+        EvidenceKind::BannedByTeam => {
+            format!("They banned it in {count} of {} games", e.sample)
+        }
     }
 }
 
@@ -382,13 +381,11 @@ mod tests {
     fn picks_are_suggested_for_any_open_role_or_the_chosen_one() {
         // Garen only plays top in this game, and Jinx bot.
         let mut played = crate::testing::game(1, "LCS", "2026-01-01", "A", "B", S::Blue);
-        played.game.series_id = core_model::SeriesId("s2".into());
         let garen_and_jinx = [("Garen", Role::Top), ("Jinx", Role::Bot)];
         for (p, (champion, role)) in played.participants.iter_mut().zip(garen_and_jinx) {
             p.champion = id(champion);
             p.role = Some(role);
         }
-        assert!(draft_engine::is_training_draft(&played));
         let model = DraftModel::train(&[played], &champs());
         let mut s = DraftState::new(S::Blue);
         let play = |s: &mut DraftState, names: &[&str]| {
@@ -461,13 +458,25 @@ mod tests {
             value,
             sample,
         };
+        let into = EvidenceKind::Into {
+            champion: id("KSante"),
+            games: 9,
+        };
+        let with = EvidenceKind::With {
+            champion: id("Jinx"),
+            games: 12,
+        };
         assert_eq!(
-            evidence_line(&e(EvidenceKind::Presence, 0.684, 412), &c),
-            "Picked or banned in 68% of games, n = 412"
+            evidence_line(&e(EvidenceKind::Presence, 68.0, 100), &c),
+            "Picked or banned in 68 of the latest 100 games"
         );
         assert_eq!(
-            evidence_line(&e(EvidenceKind::ResponseTo(id("KSante")), 1.5, 23), &c),
-            "Taken after K'Sante ×1.50 more often, n = 23"
+            evidence_line(&e(into, 1.52, 41), &c),
+            "Picked into K'Sante in 9 of 41 games, 1.5 times the usual rate"
+        );
+        assert_eq!(
+            evidence_line(&e(with, 3.0, 30), &c),
+            "Picked with Jinx in 12 of 30 games, 3.0 times the usual rate"
         );
         assert_eq!(
             evidence_line(&e(EvidenceKind::Flex, 3.0, 90), &c),

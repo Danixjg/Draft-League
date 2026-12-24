@@ -1,179 +1,113 @@
-//! Headline numbers from training (`metrics/draft.json`) for Settings. Read leniently: a
-//! missing or changed field drops its line instead of failing.
+//! How good the suggestions are, from the training report (`metrics/draft.json`), in the
+//! words Settings and About show.
 
-use serde_json::Value;
+use draft_engine::{Compared, DraftReport, HitRate, Scores};
 
-fn pct(x: f64) -> String {
-    format!("{:.1}%", x * 100.0)
+fn pct(h: HitRate) -> String {
+    format!("{:.0}%", h.rate() * 100.0)
 }
 
-fn ratio(v: &Value, hits: &str, total: &str) -> Option<f64> {
-    let h = v.get(hits)?.as_f64()?;
-    let t = v.get(total)?.as_f64()?;
-    (t > 0.0).then(|| h / t)
-}
-
-fn hit_rate(v: &Value, key: &str) -> Option<f64> {
-    ratio(v.get(key)?, "hits", "total")
-}
-
-/// How often the real ban/pick was in the top 5, against popularity.
-pub fn draft_lines(m: &Value) -> Vec<String> {
-    let Some(test) = m.get("test") else {
-        return vec![];
-    };
-    let k = test.get("k").and_then(Value::as_u64).unwrap_or(5);
-    let games = test.get("games").and_then(Value::as_u64).unwrap_or(0);
-    let mut out = Vec::new();
-    if let (Some(model), Some(base)) = (
-        hit_rate(test, "pick_model"),
-        hit_rate(test, "pick_baseline"),
-    ) {
-        let by_role = hit_rate(test, "pick_baseline_role")
-            .map(|r| format!(", by role {}", pct(r)))
-            .unwrap_or_default();
-        out.push(format!(
-            "Picks: the real pick is in the top {k} {} of the time (popularity {}{by_role}), {} test games",
-            pct(model),
-            pct(base),
-            games
-        ));
-    }
-    if let (Some(model), Some(base)) = (hit_rate(test, "ban_model"), hit_rate(test, "ban_baseline"))
-    {
-        out.push(format!(
-            "Bans: in the top {k} {} of the time (popularity {})",
-            pct(model),
-            pct(base)
-        ));
-    }
-    out.extend(opponent_lines(m));
-    out
-}
-
-/// What knowing the opponent adds (specs/10-opponent-draft.md).
-pub fn opponent_lines(m: &Value) -> Vec<String> {
-    let Some(o) = m.get("opponent") else {
-        return vec![];
-    };
-    // "41.0% in game 1 (30.0% without, 33.0% with another team's history)"
-    let phase = |decision: &str, key: &str, when: &str| {
-        let g = o.get(decision)?.get(key)?;
-        Some(format!(
-            "{} in {when} ({} without, {} with another team's history)",
-            pct(hit_rate(g, "with")?),
-            pct(hit_rate(g, "without")?),
-            pct(hit_rate(g, "stranger")?),
-        ))
-    };
-    let mut out: Vec<String> = [
-        ("bans", "our bans"),
-        ("picks", "their picks"),
-        ("likely_bans", "their bans"),
-    ]
-    .iter()
-    .filter_map(|(key, name)| {
-        let phases: Vec<String> = [("game1", "game 1"), ("later", "later games")]
-            .iter()
-            .filter_map(|(k, when)| phase(key, k, when))
-            .collect();
-        (!phases.is_empty()).then(|| format!("Known opponent, {name}: {}", phases.join(", ")))
-    })
-    .collect();
-    let used = |key: &str| {
-        let weight = o.get(key)?.get("weight")?.as_f64()?;
-        Some(if weight > 0.0 {
-            "move the ranking"
-        } else {
-            "show as evidence only (no reliable gain)"
-        })
-    };
-    if let (Some(pools), Some(bans)) = (used("pool"), used("ban_habit")) {
-        out.push(format!(
-            "Their champion pools {pools}; their ban habits {bans}"
-        ));
-    }
-    out
-}
-
-/// The lines for the text of a metrics file; none when it can't be read.
+/// The lines for the text of a report; none when this build can't read it.
 pub fn lines(json: &[u8]) -> Vec<String> {
     serde_json::from_slice(json)
-        .map(|m| draft_lines(&m))
+        .map(|report| report_lines(&report))
         .unwrap_or_default()
+}
+
+fn report_lines(report: &DraftReport) -> Vec<String> {
+    let r = &report.results;
+    if r.all.games == 0 {
+        return Vec::new();
+    }
+    let against = |c: Compared| {
+        format!(
+            "{} of the time ({} for the most popular lately, {} for the players' most-played)",
+            pct(c.model),
+            pct(c.popular),
+            pct(c.most_played),
+        )
+    };
+    let three = |s: &Scores| {
+        let [role, any, bans] = [s.picks_in_role, s.picks, s.bans].map(|c| pct(c.model));
+        format!("{role}, {any} and {bans}")
+    };
+    let mut out = vec![
+        format!(
+            "Picks in a chosen role: the real one is in the top {} {}",
+            report.k,
+            against(r.all.picks_in_role)
+        ),
+        format!("Picks in any role: {}", against(r.all.picks)),
+        format!("Bans: {}", against(r.all.bans)),
+    ];
+    if r.this_year.games > 0 {
+        out.push(format!("This year alone: {}", three(&r.this_year)));
+    }
+    out.push(format!(
+        "With match data a month old: {}, so keep it up to date",
+        three(&r.month_old)
+    ));
+    out.push(format!(
+        "Measured on {} games of series it didn't learn from, each knowing only the games before it",
+        r.all.games
+    ));
+    out
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use draft_engine::{Results, Weights};
+
+    fn report(games: u32) -> DraftReport {
+        let hits = |hits| HitRate { hits, total: 100 };
+        let compared = |ours| Compared {
+            model: hits(ours),
+            unknown_team: hits(50),
+            popular: hits(40),
+            most_played: hits(30),
+        };
+        let scores = |games| Scores {
+            games,
+            bans: compared(55),
+            picks_in_role: compared(80),
+            picks: compared(60),
+        };
+        DraftReport {
+            format: 5,
+            k: 5,
+            weights: Weights::default(),
+            games: 1000,
+            results: Results {
+                all: scores(games),
+                this_year: scores(games),
+                month_old: scores(games),
+                ..Results::default()
+            },
+        }
+    }
 
     #[test]
-    fn draft_lines_compare_the_model_with_popularity() {
-        let m = json!({ "test": {
-            "k": 5, "games": 100,
-            "ban_model": { "hits": 30, "total": 100 },
-            "ban_baseline": { "hits": 25, "total": 100 },
-            "pick_model": { "hits": 60, "total": 100 },
-            "pick_baseline": { "hits": 20, "total": 100 },
-            "pick_baseline_role": { "hits": 40, "total": 100 }
-        }});
+    fn says_how_often_it_is_right_next_to_the_simple_lists() {
+        let json = serde_json::to_vec(&report(340)).unwrap();
         assert_eq!(
-            draft_lines(&m),
-            vec![
-                "Picks: the real pick is in the top 5 60.0% of the time (popularity 20.0%, by role 40.0%), 100 test games",
-                "Bans: in the top 5 30.0% of the time (popularity 25.0%)",
+            lines(&json),
+            [
+                "Picks in a chosen role: the real one is in the top 5 80% of the time (40% for the most popular lately, 30% for the players' most-played)",
+                "Picks in any role: 60% of the time (40% for the most popular lately, 30% for the players' most-played)",
+                "Bans: 55% of the time (40% for the most popular lately, 30% for the players' most-played)",
+                "This year alone: 80%, 60% and 55%",
+                "With match data a month old: 80%, 60% and 55%, so keep it up to date",
+                "Measured on 340 games of series it didn't learn from, each knowing only the games before it",
             ]
         );
     }
 
     #[test]
-    fn a_known_opponent_is_compared_with_none_and_with_a_stranger() {
-        let hits = |h: u32| json!({ "hits": h, "total": 100 });
-        let gain = json!({ "without": hits(30), "with": hits(41), "stranger": hits(33) });
-        let none = json!({ "hits": 0, "total": 0 });
-        let empty = json!({ "without": none, "with": none, "stranger": none });
-        let m = json!({ "test": {}, "opponent": {
-            "pool": { "weight": 2.0 },
-            "ban_habit": { "weight": 0.0 },
-            "bans": { "game1": gain, "later": gain },
-            "picks": { "game1": gain, "later": empty },
-            "likely_bans": { "game1": gain, "later": empty },
-        }});
-        assert_eq!(
-            opponent_lines(&m),
-            vec![
-                "Known opponent, our bans: 41.0% in game 1 (30.0% without, 33.0% with another team's history), 41.0% in later games (30.0% without, 33.0% with another team's history)",
-                "Known opponent, their picks: 41.0% in game 1 (30.0% without, 33.0% with another team's history)",
-                "Known opponent, their bans: 41.0% in game 1 (30.0% without, 33.0% with another team's history)",
-                "Their champion pools move the ranking; their ban habits show as evidence only (no reliable gain)",
-            ]
-        );
-        assert_eq!(
-            draft_lines(&m),
-            opponent_lines(&m),
-            "shown with the draft model"
-        );
-        assert!(
-            opponent_lines(&json!({ "test": {} })).is_empty(),
-            "older metrics files"
-        );
-    }
-
-    #[test]
-    fn missing_or_changed_fields_drop_lines_without_failing() {
-        assert!(draft_lines(&json!({})).is_empty());
-        // A zero total is not a 0% (or NaN) line.
-        let m = json!({ "test": { "pick_model": { "hits": 0, "total": 0 }, "pick_baseline": { "hits": 0, "total": 0 } } });
-        assert!(draft_lines(&m).is_empty());
-    }
-
-    #[test]
-    fn unreadable_text_gives_no_lines() {
+    fn nothing_measured_or_readable_gives_no_lines() {
+        assert!(report_lines(&report(0)).is_empty());
         assert!(lines(b"").is_empty());
-        assert!(lines(b"not json").is_empty());
-        let good = br#"{"test":{"k":5,"games":1,"pick_model":{"hits":1,"total":2},"pick_baseline":{"hits":1,"total":4}}}"#;
-        assert_eq!(lines(good).len(), 1);
+        assert!(lines(b"{\"test\":{}}").is_empty(), "an older report");
     }
 }

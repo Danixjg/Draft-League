@@ -48,33 +48,28 @@ In **RustRover**, open the folder and run **Set up and run**.
 
 - **The data** is GRID pro match data (LCK, LEC, LTA and LCS, 2025–26), about 700 MB, licensed by Cloud9 for the hackathon only. If you already have it, set `STL_DATA_DIR` to its folder.
 - **The first start** reads every match, so teams appear after about 15 s. Later starts are immediate.
-- **To retrain**, run `cargo setup --retrain`. The model goes to `.cache/models/` and its results to `.cache/metrics/`.
+- **For newer matches**, run `git pull` in the data folder. The app reads them at its next start and its suggestions use them at once.
+- **To retrain**, which learns again how much each reason counts, run `cargo setup --retrain`. The model goes to `.cache/models/` and its results to `.cache/metrics/`.
 - **For development**, `npx --prefix ui tauri dev` runs the app with live reload after a first setup.
 - **For the Windows installer**, run `npx --prefix ui tauri build`. It writes `target/release/bundle/nsis/Breaking League_0.1.0_x64-setup.exe`. The installed app needs the data and cache paths set in **Settings**.
 
-## Model quality
+## How good the suggestions are
 
-Measured on held-out series (a series is held out if `fnv1a(series_id) % 5 == 0`, so no game leaks between train and test):
+350 real games were held out: the model never learned from their series. Each of their drafts was replayed with only the games played before it, as the app would have had on that day. How often was the real choice in the top 5?
 
-| How often the real choice is in the top 5 | Model | By popularity |
-|---|---|---|
-| Bans | 32.7% | 28.1% |
-| Picks, knowing the role | 65.1% | 22.7% |
-
-**Knowing the opponent** (the same held-out series, all games, top 5). The last column uses the history of a team that isn't playing: it shows how much of the gain is just what's popular.
-
-| Decision | With the opponent | Without | Another team's history |
+| | Breaking League | Most popular lately | Players' most-played |
 |---|---|---|---|
-| Our bans, game 1 | 34.2% | 32.7% | 33.3% |
-| Our bans, games 2+ (Fearless) | 35.4% | 33.5% | 32.4% |
-| Their picks, any role, game 1 | 39.1% | 35.1% | 37.7% |
-| Their picks, any role, games 2+ | 39.0% | 34.6% | 37.1% |
-| Their bans, game 1 | 39.1% | 32.7% | 38.1% |
-| Their bans, games 2+ | 40.7% | 33.5% | 38.0% |
+| Picks, once the coach chooses a role | **82%** | 77% | 72% |
+| Picks, any open role | **60%** | 45% | 40% |
+| Bans | **55%** | 43% | 32% |
 
-Both habits passed the test in `specs/10-opponent-draft.md`, so they move the ranking.
+The other two columns are lists anyone could make: the champions picked or banned most in the latest 100 games, and the ones the players involved picked most.
 
-These say how well it predicts what pros do, not that following it wins games. Training writes the current numbers to `.cache/metrics/draft.json`, and **Settings** shows them.
+- **2026 alone** (98 games): 79%, 59% and 50%. It also beats both lists there.
+- **Fresh data matters most.** With match data a week old it is 80%, 57% and 51%; a month old, 66%, 42% and 37%. Update the data before a match.
+- **Knowing the opponent** adds 1 to 2 points. Most of what a team picks is what everybody picks at the time. Their players' records still show next to every suggestion.
+
+These say how well it predicts what pros do, not that following it wins games. Training writes the numbers to `.cache/metrics/draft.json`, and **Settings** shows them.
 
 ## Repository layout
 

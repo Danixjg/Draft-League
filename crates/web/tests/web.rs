@@ -29,7 +29,7 @@ fn site() -> Vec<u8> {
     let model = DraftModel::train(&games(), &champions);
     SiteData {
         model: model.to_bytes().unwrap(),
-        metrics: br#"{"test":{"k":5,"games":1,"pick_model":{"hits":1,"total":2},"pick_baseline":{"hits":1,"total":4}}}"#.to_vec(),
+        metrics: Vec::new(),
         games: games(),
     }
     .to_bytes()

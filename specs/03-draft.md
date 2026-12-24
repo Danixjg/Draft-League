@@ -17,22 +17,36 @@ Bans 1 2 1 2 1 2, picks 1 2 2 1 1 2, bans 2 1 2 1, picks 2 1 1 2, where team 1 d
 - `finish_game` records a complete draft, `next_game` gives the next one with its locks, `reopen_last_game` takes the last one back.
 
 ## Scoring
-Trained on **game 1 of each valid series**, without the held-out ones:
+A suggestion's score is how likely a pro team is to take that champion now.
 
-`v(c) = presence·P + win·(W − 0.5) + response·R + role_fit·F + pool·C`
+**Picks in a role.** Four reasons, all logarithms, with learned weights:
 
-- `P` = (picks + bans) / games. `W` = (wins + 2.5) / (picks + 5).
-- `R` = how much more often a champion is taken after the enemy picked another, over pairs seen at least 5 times.
-- `F` = the champion's share of games in the best open role, or in the chosen one.
-- `C` = the opponent's comfort on it (specs/10-opponent-draft.md), for their side only.
+| Reason | What it is | Weight |
+|---|---|---|
+| Lately | How often it is picked in the role when it is open. A game counts half after 14 days, about a patch | 0.87 |
+| Player | How often the player in that role picks it. A game counts half after 28 days. Unknown player: the usual rate | 0.41 |
+| Lane | How much more often than usual it is played into the lane opponent's champion | 0.47 |
+| Partner | The same next to the bot champion for a support, and the other way round | 1.04 |
 
-**Bans** are what the enemy values most; **picks** what we do. The weights come from a grid search on part of the training series.
+"When it is open" matters: a champion that is always banned, or locked by the series, isn't unpopular.
+
+**Picks in any role** add up the open roles, each weighted by how often pros fill it at that point of the draft.
+
+**Bans** weigh how often the champion is banned when it is open, how often it is picked in the other team's open roles, and how often their players pick it. A team's first three bans and its last two have their own weights.
+
+**Reasons shown** are plain counts a coach can check: the player's games, the lane and the partner, the latest 100 games, win rate, roles. Win rate and what a team usually bans don't move the ranking: on the validation series they didn't help.
 
 ## Training
 `cargo setup` trains it (`--retrain` to do it again) and writes `.cache/models/draft.bin` and `.cache/metrics/draft.json`. Settings shows the results.
 
-**Measured on held-out series:** was the real ban or pick in the top 5? It must beat a ranking by popularity.
+- The **weights** are fitted on the training series (a conditional logit, `logit.rs`). Every draft is seen with only the games before it. Held-out series are left out entirely.
+- The settings around them (the half-lives, the smoothing) were chosen on a fifth of the training series. The results barely move with them.
+- The **counts** in the saved model come from every game, held-out ones too: a coach drafts with everything played so far. When the app has read the match data, it counts again, so newer games take effect without training.
+
+**Measured on the held-out series** (`evaluate.rs`): is the real ban or pick in the top 5? It must beat two lists anyone could make, in every cut: all games, this year's, first and later games, and with match data a week or a month old.
 
 ```bash
 cargo test --release -p draft-engine --test metrics -- --ignored --nocapture
 ```
+
+**What this replaced** (December 2026). The first model counted all games alike, however old, and only first games of the training series. On the 690 held-out picks since March 2026, with the role known, it had the real one in the top 5 62% of the time, behind a list of the players' most-played champions. It is 77% now. Over all held-out games, picks in any role went from 39% to 60%, and bans from 35% to 55%.

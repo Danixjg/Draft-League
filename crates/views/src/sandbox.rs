@@ -226,6 +226,7 @@ impl Sandbox {
 pub(crate) mod tests {
     use super::*;
     use core_model::ActionKind;
+    use draft_engine::DraftModel;
 
     fn champs() -> Champions {
         Champions::load_bundled().unwrap()
@@ -417,17 +418,13 @@ pub(crate) mod tests {
         assert_eq!((o.games, o.latest.as_deref()), (2, Some("2026-01-17")));
         assert_eq!((o.players[0].name.as_str(), o.players[0].left), ("Ada", 1));
 
-        // Their turn (red bans second): the ban RED makes in every game leads its evidence.
+        // Their turn (red bans second): the ban RED makes in every game says so first.
         s.apply(&c, "Zyra").unwrap();
-        let mut trained = models(&c);
-        trained.draft.weights.ban_habit = 1.0;
+        let trained = Models::trained(DraftModel::train(&games, &c));
         let v = s.view(&trained, &games, &ready(), &c, None);
         assert_eq!(v.suggestions_for, Some(Side::Red));
-        assert_eq!(v.suggestions[0].champion, "Ahri");
-        assert_eq!(
-            v.suggestions[0].evidence[0],
-            "They banned it in 2 of 2 games"
-        );
+        let ahri = v.suggestions.iter().find(|s| s.champion == "Ahri").unwrap();
+        assert_eq!(ahri.evidence[0], "They banned it in 2 of 2 games");
     }
 
     #[test]

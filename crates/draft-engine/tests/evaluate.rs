@@ -1,0 +1,176 @@
+//! The replay of past drafts that measures the suggestions.
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+mod synth;
+
+use champions::Champions;
+use core_model::split::is_test;
+use core_model::{ActionKind, GameRecord, SeriesId, Side};
+use draft_engine::{evaluate, fit, learn_weights, Results, Weights};
+use synth::*;
+
+const A: [&str; 5] = ["Aatrox", "Vi", "Ahri", "Jinx", "Rell"];
+const B: [&str; 5] = ["Gnar", "Sejuani", "Azir", "Varus", "Nautilus"];
+const C: [&str; 5] = ["Jax", "Viego", "Syndra", "Ezreal", "Rakan"];
+const BANS: [[&str; 5]; 2] = [
+    ["Zed", "Zyra", "Zoe", "Zac", "Yasuo"],
+    ["Yone", "Yorick", "Yuumi", "Zeri", "Ziggs"],
+];
+
+fn base() -> Champions {
+    Champions::load_bundled().unwrap()
+}
+
+/// A series id that is, or isn't, held out.
+fn series(n: usize, held_out: bool) -> String {
+    (0..)
+        .map(|i| format!("s{n}-{i}"))
+        .find(|s| is_test(&SeriesId(s.clone())) == held_out)
+        .unwrap()
+}
+
+fn play(id: &str, date: &str, teams: [&str; 2], picks: [[&str; 5]; 2]) -> GameRecord {
+    let mut g = exact_game(id, 1, teams, picks, BANS, Some(Side::Blue));
+    g.date = date.into();
+    g
+}
+
+/// One held-out game on `date` after `earlier`, scored with the unfitted weights.
+fn score_after(earlier: Vec<GameRecord>, date: &str, picks: [[&str; 5]; 2]) -> Results {
+    let mut games = earlier;
+    games.push(play(&series(99, true), date, ["X", "Y"], picks));
+    evaluate(&games, &base(), Weights::default(), 1)
+}
+
+#[test]
+fn a_draft_is_judged_by_earlier_series_only() {
+    let first = score_after(vec![], "2026-01-10", [A, B]);
+    // Nothing known: the first champion of the alphabet, which nobody picked.
+    assert_eq!(first.all.picks_in_role.model.hits, 0);
+    assert_eq!(first.all.picks_in_role.model.total, 10);
+
+    let habit: Vec<_> = (0..20)
+        .map(|n| play(&series(n, false), "2026-01-05", ["X", "Y"], [A, B]))
+        .collect();
+    let known = score_after(habit, "2026-01-10", [A, B]);
+    assert_eq!(known.all.picks_in_role.model.hits, 10);
+}
+
+#[test]
+fn old_match_data_does_not_have_the_last_weeks() {
+    let series_of = |from: usize, date: &str, picks: [[&str; 5]; 2]| -> Vec<GameRecord> {
+        (from..from + 20)
+            .map(|n| play(&series(n, false), date, ["X", "Y"], picks))
+            .collect()
+    };
+    // X and Y changed all their picks four days before the held-out game.
+    let mut games = series_of(0, "2025-12-01", [A, B]);
+    games.extend(series_of(
+        20,
+        "2026-01-06",
+        [C, C.map(|c| if c == "Jax" { "KSante" } else { c })],
+    ));
+    let mut last = C;
+    last[0] = "Gnar";
+    let r = score_after(games, "2026-01-10", [C, last]);
+    let hits = |s: &draft_engine::Scores| s.picks_in_role.model.hits;
+    assert!(hits(&r.all) >= 5, "{}", hits(&r.all));
+    assert!(hits(&r.week_old) <= 1, "{}", hits(&r.week_old));
+    assert_eq!(hits(&r.month_old), hits(&r.week_old));
+}
+
+#[test]
+fn it_is_compared_with_lists_anyone_could_make() {
+    // Everybody plays Ahri mid; X's own mid always plays Syndra.
+    let mut games = Vec::new();
+    let mut x = A;
+    x[2] = "Syndra";
+    for n in 0..20 {
+        games.push(play(&series(n, false), "2026-01-05", ["X", "Y"], [x, B]));
+        for m in [1, 2] {
+            let teams = ["V", "W"];
+            games.push(play(
+                &series(100 * m + n, false),
+                "2026-01-05",
+                teams,
+                [A, B],
+            ));
+        }
+    }
+    let r = score_after(games, "2026-01-10", [x, B]).all.picks_in_role;
+    assert_eq!(r.most_played.hits, 10);
+    assert!(r.popular.hits < 10, "Ahri is more popular than Syndra");
+}
+
+#[test]
+fn every_real_decision_counts_once_in_every_list() {
+    let mut rng = Rng::new(2);
+    let mut games = games(80, 4, &meta());
+    let ids = test_series(20);
+    games.extend(ids.iter().map(|s| game(s, 1, true, &meta(), &mut rng)));
+    // A second game of a held-out series, and one that doesn't count.
+    games.push(game(&ids[0], 2, true, &meta(), &mut rng));
+    games.push(game(&ids[1], 2, false, &meta(), &mut rng));
+    let r = evaluate(&games, &base(), Weights::default(), 5);
+    assert_eq!((r.all.games, r.game1.games, r.later.games), (21, 20, 1));
+    assert_eq!(r.this_year.games, 21);
+    let real = |kind| {
+        let held_out = games
+            .iter()
+            .filter(|g| g.game.valid && is_test(&g.game.series_id));
+        held_out
+            .flat_map(|g| &g.draft.actions)
+            .filter(|a| a.kind == kind)
+            .count()
+    };
+    let (bans, picks) = (real(ActionKind::Ban), real(ActionKind::Pick));
+    for s in [&r.all, &r.week_old, &r.month_old] {
+        for (c, all) in [(s.bans, bans), (s.picks, picks), (s.picks_in_role, picks)] {
+            for list in [c.model, c.unknown_team, c.popular, c.most_played] {
+                assert_eq!(list.total as usize, all);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_weights_never_depend_on_held_out_series() {
+    let mut rng = Rng::new(5);
+    let training = games(120, 4, &meta());
+    let mut all = training.clone();
+    all.extend(
+        test_series(20)
+            .iter()
+            .map(|s| game(s, 1, true, &meta(), &mut rng)),
+    );
+    let weights = learn_weights(&all, &base());
+    assert_eq!(weights, learn_weights(&training, &base()));
+    assert_ne!(weights, Weights::default());
+    assert_eq!(learn_weights(&[], &base()), Weights::default());
+}
+
+#[test]
+fn fitted_suggestions_beat_the_simple_lists_where_teams_have_habits() {
+    let mut rng = Rng::new(8);
+    // Three pairs of teams, each with its own five champions a side, against a background
+    // of random drafts.
+    let habits = [
+        (["T0", "T1"], [A, B]),
+        (["T2", "T3"], [B, C]),
+        (["T4", "T5"], [C, A]),
+    ];
+    let mut all = Vec::new();
+    for n in 0..150 {
+        let id = series(n, n % 5 == 0);
+        if n % 2 == 0 {
+            let (teams, picks) = habits[n % 3];
+            all.push(play(&id, "2026-01-05", teams, picks));
+        } else {
+            all.push(game(&id, 1, true, &meta(), &mut rng));
+        }
+    }
+    let (_, report) = fit(&all, &base());
+    let picks = report.results.all.picks;
+    assert!(picks.model.rate() > picks.popular.rate(), "{picks:?}");
+    assert!(picks.model.rate() > picks.unknown_team.rate(), "{picks:?}");
+}

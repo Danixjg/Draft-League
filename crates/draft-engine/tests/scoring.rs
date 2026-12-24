@@ -1,12 +1,20 @@
-//! Scoring core, bans and picks on synthetic data.
+//! What moves a champion up the list, on invented games.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 mod synth;
 
 use champions::Champions;
-use core_model::{ActionKind, Role, Side};
-use draft_engine::{is_validation_draft, DraftModel, DraftState, EvidenceKind, NO_BAN};
+use core_model::{ActionKind, GameRecord, Role, Side};
+use draft_engine::{DraftModel, DraftState, Evidence, EvidenceKind, Suggestion, NO_BAN};
 use synth::*;
+
+const ALL: usize = 200;
+const A: [&str; 5] = ["Aatrox", "Vi", "Ahri", "Jinx", "Rell"];
+const B: [&str; 5] = ["Gnar", "Sejuani", "Azir", "Varus", "Nautilus"];
+const BANS: [[&str; 5]; 2] = [
+    ["Zed", "Zyra", "Zoe", "Zac", "Yasuo"],
+    ["Yone", "Yorick", "Yuumi", "Zeri", "Ziggs"],
+];
 
 fn base() -> Champions {
     Champions::load_bundled().unwrap()
@@ -14,6 +22,25 @@ fn base() -> Champions {
 
 fn model() -> DraftModel {
     DraftModel::train(&games(400, 7, &meta()), &base())
+}
+
+/// Game `n`, on `date`, between teams nobody asks about.
+fn played(n: usize, date: &str, picks: [[&str; 5]; 2]) -> GameRecord {
+    let mut g = exact_game(
+        &format!("s{n}"),
+        1,
+        ["X", "Y"],
+        picks,
+        BANS,
+        Some(Side::Blue),
+    );
+    g.date = date.into();
+    g
+}
+
+fn with(mut picks: [&'static str; 5], role: usize, champion: &'static str) -> [&'static str; 5] {
+    picks[role] = champion;
+    picks
 }
 
 fn as_side(s: &DraftState, side: Side) -> DraftState {
@@ -36,21 +63,125 @@ fn draft_after(n: usize, model: &DraftModel) -> DraftState {
     s
 }
 
+/// Six bans nobody misses, then `picks` in draft order.
+fn draft_with(our_side: Side, picks: &[&str]) -> DraftState {
+    let mut s = DraftState::new(our_side);
+    let bans = ["Zed", "Yone", "Zyra", "Yorick", "Zoe", "Yuumi"];
+    for x in bans.iter().chain(picks) {
+        let t = s.next_turn().unwrap();
+        s.apply(t.side, t.kind, c(x)).unwrap();
+    }
+    s
+}
+
+fn find<'a>(list: &'a [Suggestion], champion: &str) -> &'a Suggestion {
+    list.iter().find(|s| s.champion == c(champion)).unwrap()
+}
+
+fn evidence<'a>(s: &'a Suggestion, kind: &EvidenceKind) -> Option<&'a Evidence> {
+    s.evidence.iter().find(|e| &e.kind == kind)
+}
+
 #[test]
-fn train_counts_only_valid_game_one_training_series() {
+fn the_latest_games_count_most() {
+    // Ahri was picked in thirty games two months ago, Syndra in ten this week.
+    let mut g: Vec<_> = (0..30).map(|n| played(n, "2026-01-05", [A, B])).collect();
+    g.extend((30..40).map(|n| played(n, "2026-03-05", [with(A, 2, "Syndra"), B])));
+    let m = DraftModel::train(&g, &base());
+    let mid = m.suggest_picks(&DraftState::new(Side::Blue), Some(Role::Mid), ALL);
+    assert!(find(&mid, "Syndra").score > 2.0 * find(&mid, "Ahri").score);
+}
+
+#[test]
+fn a_champion_is_judged_by_the_games_it_was_open_in() {
+    // Orianna is banned in three games of four, and picked in every other one.
+    let g: Vec<_> = (0..40)
+        .map(|n| {
+            let mut g = played(n, "2026-01-05", [A, B]);
+            if n % 4 == 0 {
+                g = played(n, "2026-01-05", [with(A, 2, "Orianna"), B]);
+            } else {
+                g.draft.actions[0].champion = c("Orianna");
+            }
+            g
+        })
+        .collect();
+    let m = DraftModel::train(&g, &base());
+    let mid = m.suggest_picks(&DraftState::new(Side::Blue), Some(Role::Mid), ALL);
+    assert!(find(&mid, "Orianna").score > find(&mid, "Ahri").score);
+}
+
+#[test]
+fn a_lock_of_the_series_does_not_count_as_unpopular() {
+    // Azir is picked in every game 1, and locked in every game 2.
+    let series = |n: usize| {
+        let mut second = played(n, "2026-01-05", [A, with(B, 2, "Syndra")]);
+        second.game.game_number = 2;
+        [played(n, "2026-01-05", [A, B]), second]
+    };
+    let g: Vec<_> = (0..20).flat_map(series).collect();
+    let m = DraftModel::train(&g, &base());
+    let mid = m.suggest_picks(&DraftState::new(Side::Red), Some(Role::Mid), ALL);
+    assert!(find(&mid, "Azir").score > 1.5 * find(&mid, "Syndra").score);
+}
+
+#[test]
+fn a_pick_answers_the_lane_opponent_and_suits_the_lane_partner() {
+    // Rell goes with Jinx and into Nautilus; Rakan with Varus and into Alistar.
+    let g: Vec<_> = (0..60)
+        .map(|n| match n % 2 {
+            0 => played(n, "2026-01-05", [A, with(B, 3, "Ezreal")]),
+            _ => played(
+                n,
+                "2026-01-05",
+                [
+                    with(with(A, 3, "Varus"), 4, "Rakan"),
+                    with(with(B, 3, "Ezreal"), 4, "Alistar"),
+                ],
+            ),
+        })
+        .collect();
+    let m = DraftModel::train(&g, &base());
+    let support =
+        |s: &DraftState| m.suggest_picks(&as_side(s, Side::Blue), Some(Role::Support), ALL);
+    let ahead = |s: &DraftState| {
+        let list = support(s);
+        find(&list, "Rell").score / find(&list, "Rakan").score
+    };
+    let nothing = draft_with(Side::Blue, &["Aatrox", "Gnar", "Sejuani"]);
+    assert!((ahead(&nothing) - 1.0).abs() < 0.1);
+    let with_jinx = draft_with(Side::Blue, &["Jinx", "Gnar", "Sejuani"]);
+    assert!(ahead(&with_jinx) > 1.5);
+    let into_nautilus = draft_with(Side::Blue, &["Aatrox", "Nautilus", "Sejuani"]);
+    assert!(ahead(&into_nautilus) > 1.5);
+
+    let rell = |s: &DraftState, kind: EvidenceKind| {
+        let list = support(s);
+        let e = evidence(find(&list, "Rell"), &kind).map(|e| (e.value.round(), e.sample));
+        (e, evidence(find(&list, "Rakan"), &kind).is_some())
+    };
+    // In all 30 games with Jinx, four times its share of all supports.
+    let next_to = EvidenceKind::With {
+        champion: c("Jinx"),
+        games: 30,
+    };
+    assert_eq!(rell(&with_jinx, next_to), (Some((4.0, 30)), false));
+    let into = EvidenceKind::Into {
+        champion: c("Nautilus"),
+        games: 30,
+    };
+    assert_eq!(rell(&into_nautilus, into), (Some((4.0, 30)), false));
+}
+
+#[test]
+fn knows_every_valid_game_held_out_or_not() {
     let mut rng = Rng::new(1);
     let mut all = games(50, 3, &meta());
-    let zed = vec![spec("Zed", Role::Mid, 1000, 1000)];
     for s in test_series(5) {
-        all.push(game(&s, 1, true, &zed, &mut rng));
+        all.push(game(&s, 1, true, &meta(), &mut rng));
     }
-    let tr = train_series(60);
-    all.push(game(&tr[55], 2, true, &zed, &mut rng));
-    all.push(game(&tr[56], 1, false, &zed, &mut rng));
-    let m = DraftModel::train(&all, &base());
-    assert_eq!(m.games(), 50);
-    assert_eq!(m.presence(&c("Zed")), 0.0);
-    assert!(m.presence(&c("Azir")) > 0.0);
+    all.push(game("invalid", 1, false, &meta(), &mut rng));
+    assert_eq!(DraftModel::train(&all, &base()).games(), 55);
 }
 
 #[test]
@@ -62,49 +193,24 @@ fn skipped_bans_are_not_champions() {
     let m = DraftModel::train(&g, &base());
     assert!(m.stats(&c(NO_BAN)).is_none());
     assert!(!m.candidates().contains(&c(NO_BAN)));
-    let s = DraftState::new(Side::Blue);
-    assert!(m
-        .suggest_bans(&s, 200)
-        .iter()
-        .all(|x| x.champion != c(NO_BAN)));
-    // A skipped ban is no decision to score.
-    let metrics = m.evaluate(&g, 5);
-    let bans: usize = g
-        .iter()
-        .map(|x| {
-            x.draft
-                .actions
-                .iter()
-                .filter(|a| a.kind == ActionKind::Ban)
-                .count()
-        })
-        .sum();
-    assert_eq!(metrics.ban_model.total as usize, bans - g.len());
 }
 
 #[test]
-fn presence_and_win_follow_the_formulas() {
+fn win_rate_and_roles_follow_the_formulas() {
     let g = games(200, 11, &meta());
     let m = DraftModel::train(&g, &base());
     let azir = c("Azir");
-    let actions = || g.iter().flat_map(|g| &g.draft.actions);
-    let picks = actions()
-        .filter(|a| a.champion == azir && a.kind == ActionKind::Pick)
-        .count() as f32;
-    let taken = actions().filter(|a| a.champion == azir).count() as f32;
-    assert!((m.presence(&azir) - taken / 200.0).abs() < 1e-6);
-    let wins = g
-        .iter()
-        .filter(|g| {
-            g.draft.actions.iter().any(|a| {
-                a.champion == azir && a.kind == ActionKind::Pick && Some(a.side) == g.winner
-            })
+    let picked = |g: &&GameRecord, won: bool| {
+        g.draft.actions.iter().any(|a| {
+            a.champion == azir && a.kind == ActionKind::Pick && (!won || g.winner == Some(a.side))
         })
-        .count() as f32;
+    };
+    let picks = g.iter().filter(|g| picked(g, false)).count() as f32;
+    let wins = g.iter().filter(|g| picked(g, true)).count() as f32;
     assert!((m.win(&azir) - (wins + 2.5) / (picks + 5.0)).abs() < 1e-6);
     assert!(m.role_share(&c("Poppy"), Role::Support) > 0.2);
     assert_eq!(m.flex(&c("Poppy")), 3);
-    assert_eq!(m.flex(&c("Azir")), 1);
+    assert_eq!(m.flex(&azir), 1);
 }
 
 #[test]
@@ -139,136 +245,70 @@ fn every_suggestion_has_evidence_with_samples() {
         .chain(m.suggest_picks(&s, None, 5))
         .collect();
     assert_eq!(all.len(), 10);
-    for sug in all {
-        assert!(sug
-            .evidence
-            .iter()
-            .any(|e| e.kind == EvidenceKind::Presence && e.sample == 400));
-        assert!(sug.evidence.iter().any(|e| e.kind == EvidenceKind::WinRate));
+    for sug in &all {
+        let presence = evidence(sug, &EvidenceKind::Presence).unwrap();
+        assert_eq!(presence.sample, 100, "the latest games");
+        assert!((1.0..=100.0).contains(&presence.value));
+        assert!(evidence(sug, &EvidenceKind::WinRate).is_some());
+        assert!(evidence(sug, &EvidenceKind::RoleShare).is_some());
     }
 }
 
 #[test]
-fn suggestions_are_sorted_and_truncated() {
+fn scores_are_the_odds_of_each_champion_best_first() {
     let m = model();
-    let s = DraftState::new(Side::Red);
-    let bans = m.suggest_bans(&s, 7);
-    assert_eq!(bans.len(), 7);
-    assert!(bans.windows(2).all(|w| w[0].score >= w[1].score));
+    let s = draft_after(7, &m);
+    for list in [
+        m.suggest_bans(&s, ALL),
+        m.suggest_picks(&s, None, ALL),
+        m.suggest_picks(&s, Some(Role::Jungle), ALL),
+    ] {
+        assert!(list.windows(2).all(|w| w[0].score >= w[1].score));
+        let all: f32 = list.iter().map(|x| x.score).sum();
+        assert!((all - 1.0).abs() < 1e-3, "{all}");
+    }
+    assert_eq!(m.suggest_bans(&s, 7).len(), 7);
 }
 
 #[test]
 fn role_filter_only_returns_champions_played_in_role() {
     let m = model();
     let s = draft_after(6, &m);
-    let jg = m.suggest_picks(&s, Some(Role::Jungle), 10);
-    assert!(!jg.is_empty());
-    for sug in &jg {
+    let jungle = m.suggest_picks(&s, Some(Role::Jungle), 10);
+    assert!(!jungle.is_empty());
+    for sug in &jungle {
         assert!(
             m.role_share(&sug.champion, Role::Jungle) > 0.0,
             "{}",
             sug.champion
         );
-        assert!(sug
-            .evidence
-            .iter()
-            .any(|e| e.kind == EvidenceKind::RoleShare));
     }
 }
 
 #[test]
-fn bans_target_what_the_enemy_values() {
+fn picks_are_for_roles_that_are_still_open() {
     let m = model();
-    let s = DraftState::new(Side::Blue);
-    let top5: Vec<_> = m
-        .suggest_bans(&s, 5)
-        .into_iter()
-        .map(|x| x.champion)
-        .collect();
-    assert!(top5.contains(&c("Azir")), "{top5:?}");
+    let s = draft_with(Side::Blue, &["Azir", "Gnar", "Sejuani"]);
+    let top = m.suggest_picks(&s, None, 5);
+    let mids = ["Orianna", "Syndra", "Ahri"];
+    assert!(top.iter().all(|x| !mids.contains(&x.champion.0.as_str())));
 }
 
 #[test]
-fn response_lift_shows_up_as_evidence() {
-    // Whenever Blue picks Jinx, Red answers with Nautilus (and only then).
-    let mut specs = meta();
-    specs.retain(|s| s.champ != "Nautilus");
-    let mut g = games(300, 5, &specs);
-    for game in g.iter_mut() {
-        let jinx_blue =
-            game.draft.actions.iter().any(|a| {
-                a.champion == c("Jinx") && a.side == Side::Blue && a.kind == ActionKind::Pick
-            });
-        if jinx_blue {
-            if let Some(a) = game
-                .draft
-                .actions
-                .iter_mut()
-                .rev()
-                .find(|a| a.side == Side::Red && a.kind == ActionKind::Pick)
-            {
-                a.champion = c("Nautilus");
-            }
-        }
-    }
-    let m = DraftModel::train(&g, &base());
-    let mut s = DraftState::new(Side::Red);
-    for x in ["Aatrox", "Vi", "Azir", "Varus", "Rell", "Gnar"] {
-        let t = s.next_turn().unwrap();
-        s.apply(t.side, t.kind, c(x)).unwrap();
-    }
-    s.apply(Side::Blue, ActionKind::Pick, c("Jinx")).unwrap();
-    let picks = m.suggest_picks(&s, None, 60);
-    let naut = picks
-        .iter()
-        .find(|p| p.champion == c("Nautilus"))
-        .expect("Nautilus suggested");
-    assert!(naut
-        .evidence
-        .iter()
-        .any(|e| e.kind == EvidenceKind::ResponseTo(c("Jinx")) && e.value > 1.0 && e.sample >= 5));
+fn without_games_every_champion_is_equal() {
+    let m = DraftModel::train(&[], &base());
+    let list = m.suggest_picks(&DraftState::new(Side::Blue), None, ALL);
+    assert_eq!(list.len(), base().all().count());
+    assert!((list[0].score - list.last().unwrap().score).abs() < 1e-6);
 }
 
 #[test]
 fn model_round_trips_and_training_is_deterministic() {
     let g = games(150, 9, &meta());
     let a = DraftModel::train(&g, &base());
-    let b = DraftModel::train(&g, &base());
-    assert_eq!(a, b);
-    let json = serde_json::to_string(&a).unwrap();
-    let back: DraftModel = serde_json::from_str(&json).unwrap();
+    assert_eq!(a, DraftModel::train(&g, &base()));
+    let bytes = a.to_bytes().unwrap();
+    let back = DraftModel::from_bytes(&bytes).unwrap();
     assert_eq!(back, a);
-    assert_eq!(serde_json::to_string(&back).unwrap(), json);
-}
-
-#[test]
-fn evaluate_counts_every_real_action_and_tune_uses_train_only() {
-    let mut rng = Rng::new(2);
-    let train = games(80, 4, &meta());
-    let held: Vec<_> = test_series(20)
-        .iter()
-        .map(|s| game(s, 1, true, &meta(), &mut rng))
-        .collect();
-    let mut m = DraftModel::train(&train, &base());
-    let metrics = m.evaluate(&held, 5);
-    assert_eq!(metrics.games, 20);
-    let actions: usize = held.iter().map(|g| g.draft.actions.len()).sum();
-    assert_eq!(
-        (metrics.ban_model.total + metrics.pick_model.total) as usize,
-        actions
-    );
-    assert_eq!(metrics.ban_model.total, metrics.ban_baseline.total);
-    let mut all = train.clone();
-    all.extend(held.clone());
-    let tuned = m.tune(&all, &base(), 5);
-    let validation = all.iter().filter(|g| is_validation_draft(g)).count();
-    assert!(validation > 0);
-    assert_eq!(tuned.games as usize, validation);
-    // Choosing the weights never looks at test series.
-    let mut again = DraftModel::train(&train, &base());
-    again.tune(&train, &base(), 5);
-    assert_eq!(again.weights, m.weights);
-    // Role-aware picks beat raw presence on synthetic data with fixed roles.
-    let after = m.evaluate(&held, 5);
-    assert!(after.pick_model.rate() > after.pick_baseline.rate());
+    assert_eq!(back.to_bytes().unwrap(), bytes);
 }

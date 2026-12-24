@@ -36,7 +36,7 @@ The hackathon build uses GRID pro match data (LCK, LEC, LTA and LCS, 2025–26).
 ## Facts verified in the data (don't derive them again)
 - 745 series, 1,741 games; 1,697 of them valid. One series (`2885343`) has two feed sessions. Skip invalid sessions in training and statistics.
 - **Red can draft first** since 2026: 239 of 444 LCS and LEC games. See 03.
-- Every event plays **hard Fearless**: none of the 2,020 real picks in games 2–5 was locked. Draft statistics use **game 1 only**.
+- Every event plays **hard Fearless**: none of the 2,020 real picks in games 2–5 was locked. In draft statistics a locked champion counts as not open, never as not wanted.
 - Of the finished games, 18 have 8 or 9 bans: teams do lose a ban. 3 have no draft events.
 - `seriesState` is partial unless `includesFullState: true`. Removals are explicit `!` events.
 - Player `roles` is always empty; roles are inferred (02).

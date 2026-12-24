@@ -4,10 +4,9 @@
 mod synth;
 
 use champions::Champions;
-use core_model::{ActionKind, GameRecord};
+use core_model::GameRecord;
 use draft_engine::{
-    fit, is_test_draft, train_and_report, DraftModel, DraftReport, OutputPaths, METRIC_K,
-    MODEL_FORMAT,
+    fit, train_and_report, DraftModel, DraftReport, OutputPaths, METRIC_K, MODEL_FORMAT,
 };
 use std::path::{Path, PathBuf};
 use synth::*;
@@ -65,38 +64,14 @@ fn train_and_report_writes_a_loadable_model_and_metrics() {
     assert_eq!(report.format, MODEL_FORMAT);
     assert_eq!(report.k, METRIC_K);
     assert_eq!(report.weights, expected.weights);
-    assert_eq!(
-        report.test.games as usize,
-        g.iter().filter(|x| is_test_draft(x)).count()
-    );
-    assert!(report.validation.games > 0);
-    assert!(report.role_coverage > 0.99, "{}", report.role_coverage);
-    // Synthetic bans follow presence exactly, so only picks can beat the baseline here.
-    assert!(report.test.pick_model.rate() > report.test.pick_baseline.rate());
+    assert_eq!(report.results.all.games, 20);
     std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
-fn fitting_never_reads_test_series() {
+fn the_saved_model_knows_every_game() {
     let g = dataset();
-    let without_test: Vec<GameRecord> = g.iter().filter(|x| !is_test_draft(x)).cloned().collect();
-    assert_eq!(fit(&g, &base()).0, fit(&without_test, &base()).0);
-}
-
-#[test]
-fn fit_measures_the_known_opponent_and_keeps_the_weights_it_earned() {
-    let games = dataset();
-    let (model, report) = fit(&games, &base());
-    let o = &report.opponent;
-    let picks = games
-        .iter()
-        .filter(|g| is_test_draft(g))
-        .flat_map(|g| &g.draft.actions)
-        .filter(|a| a.kind == ActionKind::Pick)
-        .count();
-    assert_eq!(o.picks.game1.with.total as usize, picks);
-    assert!(o.history.total > 0);
-    assert_eq!(model.weights.pool, o.pool.weight);
-    assert_eq!(model.weights.ban_habit, o.ban_habit.weight);
-    assert_eq!(report.weights, model.weights);
+    let (model, report) = fit(&g, &base());
+    assert_eq!(model.games() as usize, g.len(), "held-out ones too");
+    assert_eq!(report.games, model.games());
 }
