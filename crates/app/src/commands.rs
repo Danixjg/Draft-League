@@ -1,30 +1,36 @@
 //! Thin `#[tauri::command]` wrappers: read the state, call a pure function, return
 //! a serde type. No logic lives here. Errors are plain strings for the UI.
 
-use crate::draft_view::DraftView;
-use crate::sandbox::Sandbox;
-use crate::{icons, AppInfo, AppState};
+use crate::settings::{champion_data, path_views, Settings, SettingsView};
+use crate::AppState;
 use core_model::{Role, Side};
 use tauri::State;
+use views::draft_view::DraftView;
+use views::icons::{icon_index as index_of, IconIndex, IconSheets};
+use views::models::ModelStatus;
+use views::opponent_view::TeamRef;
+use views::sandbox::Sandbox;
+use views::scout::{self, ScoutFilter, ScoutIndex, ScoutView};
+use views::AppInfo;
 
 #[tauri::command]
 #[specta::specta]
 pub fn app_info(state: State<'_, AppState>) -> Result<AppInfo, String> {
-    Ok(crate::app_info(&*state.champions()?))
+    Ok(views::app_info(&*state.champions()?))
 }
 
 /// Where every icon sits on the sprite sheets (load once per session).
 #[tauri::command]
 #[specta::specta]
-pub fn icon_index(state: State<'_, AppState>) -> Result<icons::IconIndex, String> {
-    Ok(icons::icon_index(&*state.champions()?))
+pub fn icon_index(state: State<'_, AppState>) -> Result<IconIndex, String> {
+    Ok(index_of(&*state.champions()?))
 }
 
 /// Cached sprite sheets with their sizes, and the ones still downloading.
 #[tauri::command]
 #[specta::specta]
-pub fn icon_sheets(state: State<'_, AppState>) -> Result<icons::IconSheets, String> {
-    Ok(icons::icon_sheets(
+pub fn icon_sheets(state: State<'_, AppState>) -> Result<IconSheets, String> {
+    Ok(crate::icons::icon_sheets(
         &*state.champions()?,
         &state.cache_dir()?,
     ))
@@ -115,7 +121,7 @@ pub fn draft_series_next(
 #[specta::specta]
 pub fn draft_set_opponent(
     state: State<'_, AppState>,
-    team: Option<crate::opponent_view::TeamRef>,
+    team: Option<TeamRef>,
 ) -> Result<DraftView, String> {
     state.edit_sandbox(|s| s.opponent = team)?;
     sandbox_view(&state, None)
@@ -132,22 +138,22 @@ pub fn draft_series_end(state: State<'_, AppState>) -> Result<DraftView, String>
 /// Whether the draft model is loaded, and if not, why.
 #[tauri::command]
 #[specta::specta]
-pub fn model_status(state: State<'_, AppState>) -> Result<crate::models::ModelStatus, String> {
-    Ok(state.models()?.status.clone())
+pub fn model_status(state: State<'_, AppState>) -> Result<ModelStatus, String> {
+    state.model_status()
 }
 
-fn settings_view_of(state: &AppState) -> Result<crate::settings::SettingsView, String> {
+fn settings_view_of(state: &AppState) -> Result<SettingsView, String> {
     let champions = state.champions()?;
     let paths = state.paths()?;
-    let (data_dir, cache_dir) = crate::settings::path_views(&paths);
-    Ok(crate::settings::SettingsView {
+    let (data_dir, cache_dir) = path_views(&paths);
+    Ok(SettingsView {
         saved: state.settings(),
         data_dir,
         cache_dir,
-        model: state.models()?.status.clone(),
-        champion_data: crate::settings::champion_data(
+        model: state.model_status()?,
+        champion_data: champion_data(
             &champions,
-            &icons::icon_sheets(&champions, &paths.cache_dir),
+            &crate::icons::icon_sheets(&champions, &paths.cache_dir),
         ),
     })
 }
@@ -155,7 +161,7 @@ fn settings_view_of(state: &AppState) -> Result<crate::settings::SettingsView, S
 /// The Settings screen: paths and where they come from, the model, champion data.
 #[tauri::command]
 #[specta::specta]
-pub fn settings_view(state: State<'_, AppState>) -> Result<crate::settings::SettingsView, String> {
+pub fn settings_view(state: State<'_, AppState>) -> Result<SettingsView, String> {
     settings_view_of(&state)
 }
 
@@ -166,8 +172,8 @@ pub fn settings_view(state: State<'_, AppState>) -> Result<crate::settings::Sett
 pub fn settings_save(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-    settings: crate::settings::Settings,
-) -> Result<crate::settings::SettingsView, String> {
+    settings: Settings,
+) -> Result<SettingsView, String> {
     let before = state.paths()?.data_dir;
     let resolved = state.apply_settings(settings)?;
     crate::state::allow_assets(&app, &resolved.cache_dir)?;
@@ -189,12 +195,12 @@ pub fn assets_download(app: tauri::AppHandle, state: State<'_, AppState>) -> Res
 /// The Scout screen's pickers: load status, teams (most games first), events.
 #[tauri::command]
 #[specta::specta]
-pub fn scout_index(state: State<'_, AppState>) -> crate::scout::ScoutIndex {
+pub fn scout_index(state: State<'_, AppState>) -> ScoutIndex {
     let games = state.games().games();
-    crate::scout::ScoutIndex {
+    ScoutIndex {
         status: state.games().status(),
-        teams: crate::scout::teams(&games),
-        events: crate::scout::events(&games),
+        teams: scout::teams(&games),
+        events: scout::events(&games),
     }
 }
 
@@ -205,10 +211,10 @@ pub fn scout_index(state: State<'_, AppState>) -> crate::scout::ScoutIndex {
 pub fn scout_team(
     state: State<'_, AppState>,
     team: String,
-    filter: crate::scout::ScoutFilter,
-) -> Result<Option<crate::scout::ScoutView>, String> {
+    filter: ScoutFilter,
+) -> Result<Option<ScoutView>, String> {
     let champions = state.champions()?;
-    Ok(crate::scout::scout_view(
+    Ok(scout::scout_view(
         &state.games().games(),
         &team,
         &filter,

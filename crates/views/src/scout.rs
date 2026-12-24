@@ -102,10 +102,27 @@ pub struct ScoutView {
     pub objectives: Vec<ObjectiveRow>,
 }
 
+#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GamesState {
+    /// No GRID data folder is set or found.
+    NoData,
+    Loading,
+    Ready,
+    Failed,
+}
+
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct GamesStatus {
+    pub state: GamesState,
+    pub games: u32,
+    /// What went wrong, or how many series could not be read.
+    pub message: Option<String>,
+}
+
 /// What the Scout screen needs before a team is chosen.
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct ScoutIndex {
-    pub status: crate::games::GamesStatus,
+    pub status: GamesStatus,
     pub teams: Vec<TeamOption>,
     pub events: Vec<String>,
 }
@@ -279,68 +296,10 @@ pub fn scout_view(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-    use core_model::{
-        Draft, DraftAction, FirstObjective, GameId, GameRef, Participant, PlayerId, SeriesId,
-    };
-
-    pub(crate) fn game(
-        n: u8,
-        event: &str,
-        date: &str,
-        blue: &str,
-        red: &str,
-        winner: Side,
-    ) -> ScoutGame {
-        let act = |seq: u8, side, kind, c: &str| DraftAction {
-            seq,
-            side,
-            kind,
-            champion: ChampionId(c.into()),
-            team: None,
-        };
-        let player = |p: &str, side, c: &str| Participant {
-            player: PlayerId(p.into()),
-            name: p.into(),
-            team: TeamId(if side == Side::Blue { blue } else { red }.into()),
-            side,
-            champion: ChampionId(c.into()),
-            role: None,
-        };
-        ScoutGame {
-            record: GameRecord {
-                game: GameRef {
-                    series_id: SeriesId(format!("s{n}")),
-                    game_id: GameId(format!("g{n}")),
-                    game_number: 1,
-                    session: 1,
-                    valid: true,
-                },
-                patch: None,
-                teams: [
-                    (TeamId(blue.into()), format!("Team {blue}"), Side::Blue),
-                    (TeamId(red.into()), format!("Team {red}"), Side::Red),
-                ],
-                draft: Draft {
-                    actions: vec![
-                        act(0, Side::Blue, ActionKind::Ban, "Azir"),
-                        act(1, Side::Red, ActionKind::Ban, "Ahri"),
-                        act(2, Side::Blue, ActionKind::Pick, "KSante"),
-                        act(3, Side::Red, ActionKind::Pick, "Jinx"),
-                    ],
-                },
-                participants: vec![
-                    player("b1", Side::Blue, "KSante"),
-                    player("r1", Side::Red, "Jinx"),
-                ],
-                winner: Some(winner),
-                firsts: vec![],
-            },
-            event: event.into(),
-            date: date.into(),
-        }
-    }
+    use crate::testing::game;
+    use core_model::FirstObjective;
 
     fn champs() -> Champions {
         Champions::load_bundled().unwrap()

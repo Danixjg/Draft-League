@@ -2,10 +2,9 @@
 //! series against a chosen team. Plain data around `DraftState`; no engine state.
 
 use crate::draft_view::{draft_view, name_of, Advice, DraftView, LockedView, SeriesView};
-use crate::games::GamesStatus;
 use crate::models::Models;
 use crate::opponent_view::{find_team, opponent_view, TeamRef};
-use crate::scout::ScoutGame;
+use crate::scout::{GamesStatus, ScoutGame};
 use champions::Champions;
 use core_model::{ChampionId, Role, Side};
 use draft_engine::{DraftState, Opponent, Series};
@@ -379,14 +378,14 @@ pub(crate) mod tests {
     }
 
     fn models(c: &Champions) -> Models {
-        crate::models::load_models(&crate::test_support::temp_dir("sandbox-models"), c)
+        Models::untrained(c)
     }
 
     fn ready() -> GamesStatus {
-        status(crate::games::GamesState::Ready)
+        status(crate::scout::GamesState::Ready)
     }
 
-    fn status(state: crate::games::GamesState) -> GamesStatus {
+    fn status(state: crate::scout::GamesState) -> GamesStatus {
         GamesStatus {
             state,
             games: 0,
@@ -398,7 +397,7 @@ pub(crate) mod tests {
     fn games() -> Vec<ScoutGame> {
         [(1, "2026-01-10"), (2, "2026-01-17")]
             .map(|(n, date)| {
-                let mut g = crate::scout::tests::game(n, "LCS", date, "BLUE", "RED", Side::Red);
+                let mut g = crate::testing::game(n, "LCS", date, "BLUE", "RED", Side::Red);
                 g.record.participants[1].role = Some(Role::Bot);
                 g.record.participants[1].name = "Ada".into();
                 g
@@ -433,7 +432,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_view_says_why_an_opponent_has_no_players() {
-        use crate::games::GamesState::{Failed, Loading, NoData, Ready};
+        use crate::scout::GamesState::{Failed, Loading, NoData, Ready};
         let c = champs();
         let m = models(&c);
         let mut s = Sandbox::new(Side::Blue);

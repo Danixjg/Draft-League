@@ -173,9 +173,10 @@ export type LockedView = {
 	ours: boolean,
 };
 
-/**  The model file as Settings shows it. */
+/**  The model as Settings shows it. */
 export type ModelStatus = {
-	path: string,
+	/**  Its file; `None` in the web version. */
+	path: string | null,
 	/**  Why it isn't loaded: missing, corrupt or outdated. */
 	problem: string | null,
 	/**  Headline held-out results from training, when present. */
@@ -308,8 +309,8 @@ export type SettingsView = {
 };
 
 /**
- *  A cached sprite sheet. `path` is an absolute file path; the frontend turns it into
- *  an asset-protocol URL with `convertFileSrc`.
+ *  A sprite sheet. `path` is an absolute file path, which the frontend turns into an
+ *  asset-protocol URL with `convertFileSrc`; in the web version it is a URL.
  */
 export type SheetInfo = {
 	sheet: string,

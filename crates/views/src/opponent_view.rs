@@ -2,8 +2,7 @@
 //! player's champions, and what is left of them in this draft.
 
 use crate::draft_view::name_of;
-use crate::games::{GamesState, GamesStatus};
-use crate::scout::ScoutGame;
+use crate::scout::{GamesState, GamesStatus, ScoutGame};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, Role, TeamId};
 use draft_engine::{DraftState, OpponentProfile, PlayerPool, Series};
@@ -161,7 +160,7 @@ fn why_unavailable(c: &ChampionId, state: &DraftState, series: Option<&Series>) 
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::scout::tests::game;
+    use crate::testing::game;
     use core_model::Side;
 
     /// RED's bot laner picks these, one per game; RED wins the first.

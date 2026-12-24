@@ -1,87 +1,9 @@
-//! Icon view models: where every champion icon sits on the Data Dragon
-//! sprite sheets, and where the cached sheets are on disk.
-//!
-//! The frontend loads both once per session (`icon_index`, `icon_sheets`) and the
-//! `<Icon>` component turns them into CSS (`ui/src/lib/icon.ts`).
+//! The sprite sheets in the cache folder.
 
-use champions::{png_size, Champions, SpriteRef};
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use champions::{png_size, Champions};
 use std::io::Read;
 use std::path::Path;
-
-/// A 48×48 icon's place on a sprite sheet (mirror of `champions::SpriteRef`).
-#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
-pub struct Sprite {
-    pub sheet: String,
-    pub x: u16,
-    pub y: u16,
-    pub w: u16,
-    pub h: u16,
-}
-
-impl From<&SpriteRef> for Sprite {
-    fn from(s: &SpriteRef) -> Self {
-        Self {
-            sheet: s.sheet.clone(),
-            x: s.x,
-            y: s.y,
-            w: s.w,
-            h: s.h,
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct IconEntry {
-    /// Display name, used for `aria-label` and the initials fallback.
-    pub name: String,
-    pub sprite: Sprite,
-}
-
-/// Every champion the UI can draw, by Data Dragon id ("MonkeyKing").
-#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct IconIndex {
-    pub version: String,
-    pub champions: BTreeMap<String, IconEntry>,
-}
-
-pub fn icon_index(base: &Champions) -> IconIndex {
-    IconIndex {
-        version: base.version().to_string(),
-        champions: base
-            .all()
-            .map(|c| {
-                (
-                    c.id.0.clone(),
-                    IconEntry {
-                        name: c.name.clone(),
-                        sprite: (&c.icon).into(),
-                    },
-                )
-            })
-            .collect(),
-    }
-}
-
-/// A cached sprite sheet. `path` is an absolute file path; the frontend turns it into
-/// an asset-protocol URL with `convertFileSrc`.
-#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct SheetInfo {
-    pub sheet: String,
-    pub path: String,
-    pub width: u32,
-    pub height: u32,
-}
-
-#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct IconSheets {
-    pub version: String,
-    /// Sheets present in the cache, with their real pixel size.
-    pub sheets: Vec<SheetInfo>,
-    /// Sheets not downloaded yet: icons on them render as initials.
-    pub missing: Vec<String>,
-}
+use views::icons::{IconSheets, SheetInfo};
 
 /// Size of a cached sheet from its PNG header; `None` if it's missing, corrupt
 /// or truncated (then it's downloaded again).
@@ -124,17 +46,6 @@ mod tests {
 
     fn base() -> Champions {
         Champions::load_bundled().unwrap()
-    }
-
-    #[test]
-    fn index_has_every_champion_with_its_name() {
-        let idx = icon_index(&base());
-        assert_eq!(idx.version, "16.23.1");
-        assert_eq!(idx.champions.len(), 173);
-        let wukong = &idx.champions["MonkeyKing"];
-        assert_eq!(wukong.name, "Wukong");
-        assert_eq!(wukong.sprite.w, 48);
-        assert!(wukong.sprite.sheet.starts_with("champion"));
     }
 
     #[test]

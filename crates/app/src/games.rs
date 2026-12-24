@@ -2,33 +2,16 @@
 //! data, with the series' event and date, loaded once in the background (reading every
 //! feed takes a while) and reloaded when the data path changes.
 
-use crate::scout::ScoutGame;
 use grid_adapter::{parallel, GridSource};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use views::scout::{GamesState, GamesStatus, ScoutGame};
 
 /// Sent when a load of the games finishes (or fails); screens reload.
 #[derive(Serialize, Deserialize, specta::Type, tauri_specta::Event, Clone, Debug)]
 pub struct GamesReady {
     pub status: GamesStatus,
-}
-
-#[derive(Serialize, Deserialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GamesState {
-    /// No GRID data folder is set or found.
-    NoData,
-    Loading,
-    Ready,
-    Failed,
-}
-
-#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
-pub struct GamesStatus {
-    pub state: GamesState,
-    pub games: u32,
-    /// What went wrong, or how many series could not be read.
-    pub message: Option<String>,
 }
 
 #[derive(Default)]
@@ -150,8 +133,8 @@ pub fn load_games(data_dir: &Path) -> Result<(Vec<ScoutGame>, Vec<String>), Stri
 mod tests {
     use super::*;
     use crate::games_cache::GamesCache;
-    use crate::scout::tests::game;
     use core_model::Side;
+    use views::testing::game;
 
     #[test]
     fn date_is_the_day_part_of_the_scheduled_start() {

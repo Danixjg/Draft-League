@@ -58,7 +58,7 @@ fn files_without_the_magic_are_not_models() {
     for junk in [&b"not a model"[..], b"", b"BLDRAFT"] {
         std::fs::write(&path, junk).unwrap();
         assert!(
-            matches!(DraftModel::load(&path), Err(ModelError::NotAModel { .. })),
+            matches!(DraftModel::load(&path), Err(ModelError::NotAModel)),
             "{junk:?}"
         );
     }
@@ -74,7 +74,7 @@ fn truncated_or_padded_bodies_are_errors() {
     std::fs::write(&path, &bytes[..bytes.len() - 3]).unwrap();
     assert!(matches!(
         DraftModel::load(&path),
-        Err(ModelError::Decode { .. })
+        Err(ModelError::Decode(_))
     ));
     let mut padded = bytes.clone();
     padded.push(0);

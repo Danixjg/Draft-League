@@ -1,0 +1,23 @@
+[package]
+name = "views"
+description = "What each screen shows, for the desktop app and the web version (specs/06-app.md)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Games to test with, for the crates that build on this one.
+test-games = []
+
+[dependencies]
+core-model = { workspace = true, features = ["specta"] }
+champions.workspace = true
+draft-engine = { path = "../draft-engine" }
+serde.workspace = true
+serde_json.workspace = true
+# TypeScript types for the interface; same pin as the app's tauri-specta stack.
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+
+[lints]
+workspace = true

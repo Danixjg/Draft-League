@@ -2,17 +2,18 @@
 
 use crate::games::{load_games, GameStore, GamesReady};
 use crate::games_cache::{this_build, GamesCache};
-use crate::models::{load_models, Models};
-use crate::sandbox::Sandbox;
+use crate::models::load_models;
 use crate::saved_draft::{self, DRAFT_FILE};
 use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
 use champions::Champions;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 use tauri::Manager;
 use tauri_specta::Event;
+use views::models::{ModelStatus, Models};
+use views::sandbox::Sandbox;
 
 /// Sent when the background download of sprite sheets finishes; the UI reloads
 /// `icon_sheets` and the initials are replaced by icons.
@@ -25,7 +26,7 @@ pub struct SheetsReady {
 pub struct AppState {
     champions: RwLock<Arc<Champions>>,
     paths: RwLock<paths::ResolvedPaths>,
-    models: RwLock<Arc<Models>>,
+    models: RwLock<(Arc<Models>, ModelStatus)>,
     sandbox: Mutex<Sandbox>,
     /// Environment and directories, without the user's settings.
     inputs: paths::PathInputs,
@@ -39,13 +40,13 @@ impl AppState {
     /// `inputs` without the user's settings; they are read from `settings_file`.
     pub fn new(champions: Champions, inputs: paths::PathInputs, settings_file: PathBuf) -> Self {
         let paths = paths::resolve(&with_settings(&inputs, &Settings::load(&settings_file)));
-        let models = load_models(&paths.cache_dir, &champions);
+        let (models, status) = load_models(&paths.cache_dir, &champions);
         let draft_file = settings_file.with_file_name(DRAFT_FILE);
         let sandbox = saved_draft::load_or_default(&draft_file, &champions);
         Self {
             champions: RwLock::new(Arc::new(champions)),
             paths: RwLock::new(paths),
-            models: RwLock::new(Arc::new(models)),
+            models: RwLock::new((Arc::new(models), status)),
             sandbox: Mutex::new(sandbox),
             inputs,
             settings_file,
@@ -75,9 +76,17 @@ impl AppState {
 
     /// The trained model (loaded once at startup; an untrained one if missing).
     pub fn models(&self) -> Result<Arc<Models>, String> {
+        Ok(Arc::clone(&self.lock_models()?.0))
+    }
+
+    /// Whether the model is loaded, and how good it is.
+    pub fn model_status(&self) -> Result<ModelStatus, String> {
+        Ok(self.lock_models()?.1.clone())
+    }
+
+    fn lock_models(&self) -> Result<RwLockReadGuard<'_, (Arc<Models>, ModelStatus)>, String> {
         self.models
             .read()
-            .map(|m| Arc::clone(&m))
             .map_err(|_| "models lock poisoned".to_string())
     }
 
@@ -96,7 +105,7 @@ impl AppState {
         let settings = settings.normalized();
         settings.save(&self.settings_file)?;
         let resolved = paths::resolve(&with_settings(&self.inputs, &settings));
-        let models = load_models(&resolved.cache_dir, &*self.champions()?);
+        let (models, status) = load_models(&resolved.cache_dir, &*self.champions()?);
         *self
             .paths
             .write()
@@ -104,7 +113,7 @@ impl AppState {
         *self
             .models
             .write()
-            .map_err(|_| "models lock poisoned".to_string())? = Arc::new(models);
+            .map_err(|_| "models lock poisoned".to_string())? = (Arc::new(models), status);
         Ok(resolved)
     }
 

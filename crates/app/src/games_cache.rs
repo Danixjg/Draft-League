@@ -3,9 +3,9 @@
 //! folder, which is never committed.
 
 use crate::files::write_atomic;
-use crate::scout::ScoutGame;
 use core_model::split::fnv1a64;
 use std::path::{Path, PathBuf};
+use views::scout::ScoutGame;
 
 /// The file, relative to the cache directory.
 pub const GAMES_CACHE_FILE: &str = "games/scout.bin";
@@ -75,9 +75,9 @@ fn stamp(path: &Path) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::scout::tests::game;
     use crate::test_support::temp_dir;
     use core_model::Side;
+    use views::testing::game;
 
     /// A data folder with two feeds (contents don't matter here).
     fn data(name: &str) -> (PathBuf, PathBuf) {

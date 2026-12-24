@@ -21,6 +21,7 @@ tauri-build = { version = "2", features = [] }
 core-model = { workspace = true, features = ["specta"] }
 champions.workspace = true
 draft-engine = { path = "../draft-engine" }
+views = { path = "../views" }
 grid-adapter = { path = "../grid-adapter" }
 serde.workspace = true
 serde_json.workspace = true
@@ -32,6 +33,9 @@ bincode = { version = "2", default-features = false, features = ["std", "serde"]
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 specta-typescript = "0.0.15"
+
+[dev-dependencies]
+views = { path = "../views", features = ["test-games"] }
 
 [lints]
 workspace = true

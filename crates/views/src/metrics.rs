@@ -1,8 +1,7 @@
-//! Headline numbers from training (`<cache>/metrics/draft.json`) for Settings. Read
-//! leniently: a missing or changed field drops its line instead of failing.
+//! Headline numbers from training (`metrics/draft.json`) for Settings. Read leniently: a
+//! missing or changed field drops its line instead of failing.
 
 use serde_json::Value;
-use std::path::Path;
 
 fn pct(x: f64) -> String {
     format!("{:.1}%", x * 100.0)
@@ -97,11 +96,9 @@ pub fn opponent_lines(m: &Value) -> Vec<String> {
     out
 }
 
-/// The lines for the metrics file at `path`; none when it can't be read.
-pub fn read_lines(path: &Path) -> Vec<String> {
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+/// The lines for the text of a metrics file; none when it can't be read.
+pub fn lines(json: &[u8]) -> Vec<String> {
+    serde_json::from_slice(json)
         .map(|m| draft_lines(&m))
         .unwrap_or_default()
 }
@@ -173,18 +170,10 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_files_give_no_lines() {
-        let dir = crate::test_support::temp_dir("metrics-read");
-        assert!(read_lines(&dir.join("nope.json")).is_empty());
-        let bad = dir.join("bad.json");
-        std::fs::write(&bad, "not json").unwrap();
-        assert!(read_lines(&bad).is_empty());
-        let good = dir.join("draft.json");
-        std::fs::write(
-            &good,
-            r#"{"test":{"k":5,"games":1,"pick_model":{"hits":1,"total":2},"pick_baseline":{"hits":1,"total":4}}}"#,
-        )
-        .unwrap();
-        assert_eq!(read_lines(&good).len(), 1);
+    fn unreadable_text_gives_no_lines() {
+        assert!(lines(b"").is_empty());
+        assert!(lines(b"not json").is_empty());
+        let good = br#"{"test":{"k":5,"games":1,"pick_model":{"hits":1,"total":2},"pick_baseline":{"hits":1,"total":4}}}"#;
+        assert_eq!(lines(good).len(), 1);
     }
 }

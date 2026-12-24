@@ -1,10 +1,11 @@
 //! Settings screen: the user's path overrides (saved as JSON in the app's config
 //! folder) and what the screen shows about paths, the model and champion data.
 
-use crate::models::ModelStatus;
 use crate::paths::{PathSource, ResolvedPaths};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use views::icons::IconSheets;
+use views::models::ModelStatus;
 
 /// File name inside the app's config directory.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -112,10 +113,7 @@ pub fn path_views(p: &ResolvedPaths) -> (PathView, PathView) {
     (data, cache)
 }
 
-pub fn champion_data(
-    base: &champions::Champions,
-    sheets: &crate::icons::IconSheets,
-) -> ChampionData {
+pub fn champion_data(base: &champions::Champions, sheets: &IconSheets) -> ChampionData {
     let n = |x: usize| u32::try_from(x).unwrap_or(u32::MAX);
     ChampionData {
         patch: base.version().to_string(),
@@ -171,12 +169,8 @@ mod tests {
         assert_eq!(resolved.cache_dir, cache);
         assert_eq!(resolved.cache_source, PathSource::Setting);
         assert_eq!(state.cache_dir().unwrap(), cache);
-        assert!(state
-            .models()
-            .unwrap()
-            .status
-            .path
-            .starts_with(&*cache.to_string_lossy()));
+        let model = state.model_status().unwrap().path.unwrap();
+        assert!(model.starts_with(&*cache.to_string_lossy()));
         // Saved (normalized) for the next start.
         assert_eq!(state.settings().data_dir, None);
         assert_eq!(state.settings().cache_path(), Some(cache));
