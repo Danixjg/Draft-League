@@ -1,11 +1,14 @@
 <!-- Scout: one team's most-picked and most-banned champions, what opponents ban
-     against them, and first-objective timings. Filters: event and date range. -->
+     against them, and when it takes which objective first. Filters: event and date range. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import Icon from '../lib/Icon.svelte'
+  import Meter from '../lib/Meter.svelte'
+  import Score from '../lib/Score.svelte'
+  import Wins from '../lib/Wins.svelte'
   import { commands, events, type ChampionCount, type ScoutIndex, type ScoutView, type TeamOption } from '../lib/bindings'
   import { nav } from '../lib/nav.svelte'
-  import { scoutFilter, statusText, winRate } from '../lib/scout'
+  import { scoutFilter, statusText } from '../lib/scout'
 
   let index = $state<ScoutIndex | null>(null)
   let team = $state('')
@@ -35,6 +38,13 @@
       .catch((e) => (error = String(e)))
   }
 
+  /** The longest bar of the three lists, so that they can be compared. */
+  const most = $derived(
+    view ? Math.max(1, ...[view.most_picked, view.most_banned, view.banned_against].flat().map((c) => c.count)) : 1,
+  )
+  /** The end of the objectives' timeline, a round number of minutes. */
+  const longest = $derived(5 * Math.ceil(Math.max(1, ...(view?.objectives ?? []).map((o) => o.median_seconds)) / 300))
+
   $effect(() => {
     if (!team || index?.status.state !== 'Ready') return
     commands
@@ -50,15 +60,20 @@
 {#snippet column(title: string, rows: ChampionCount[], showWins: boolean)}
   <div class="panel">
     <h2>{title}</h2>
-    <ol class="counts">
+    {#if rows.length}
+      <div class="count head" class:wins={showWins} aria-hidden="true">
+        <span class="champ"></span><span>Games</span>{#if showWins}<span>Won</span>{/if}
+      </div>
+    {/if}
+    <ol>
       {#each rows as c (c.champion)}
-        <li>
-          <span class="champ">
-            <Icon name={c.champion} size={32} />
-            <span class="name">{c.name}</span>
+        <li title={c.text}>
+          <span class="sr">{c.text}.</span>
+          <span class="count" class:wins={showWins} aria-hidden="true">
+            <span class="champ"><Icon name={c.champion} size={28} /><span class="name">{c.name}</span></span>
+            <span class="bar"><b>{c.count}</b><Meter percent={(100 * c.count) / most} /></span>
+            {#if showWins && c.known_results}<Wins won={c.wins} games={c.known_results} />{/if}
           </span>
-          <span class="stat">{c.count} · {c.share}%</span>
-          {#if showWins}<span class="muted small">Win rate {winRate(c.wins, c.known_results, c.count)}</span>{/if}
         </li>
       {:else}
         <li class="muted">None in these games.</li>
@@ -96,10 +111,13 @@
   {/if}
 
   {#if view}
-    <p class="summary">
-      <strong>{view.team.name}</strong> · {view.games} games · {view.wins} wins ({winRate(view.wins, view.known_results, view.games)}) · blue side in {view.blue_games} · drafted first in {view.first_games}
+    <div class="summary">
+      <strong>{view.team.name}</strong>
+      <Score label="Won" score={{ hits: view.wins, total: view.known_results }} />
+      <Score label="On blue side" score={{ hits: view.blue_games, total: view.games }} />
+      <Score label="Drafted first" score={{ hits: view.first_games, total: view.games }} />
       <button class="action" onclick={() => view && prepare(view.team)}>Prepare against {view.team.name}</button>
-    </p>
+    </div>
     <div class="columns">
       {@render column('Most picked', view.most_picked, true)}
       {@render column('Most banned', view.most_banned, false)}
@@ -108,14 +126,21 @@
     <div class="panel">
       <h2>First objectives</h2>
       {#if view.objectives.length}
-        <table>
-          <thead><tr><th>Objective</th><th>Taken first</th><th>Median time</th><th>Games</th></tr></thead>
-          <tbody>
-            {#each view.objectives as o (o.objective)}
-              <tr><td>{o.objective}</td><td>{o.taken_first}%</td><td>{o.median}</td><td>{o.sample}</td></tr>
-            {/each}
-          </tbody>
-        </table>
+        <div class="objective head" aria-hidden="true">
+          <span></span><span>They took it first</span><span class="scale"><span>0 min</span><span>Usual time</span><span>{longest} min</span></span>
+        </div>
+        <ul>
+          {#each view.objectives as o (o.objective)}
+            <li title={o.text}>
+              <span class="sr">{o.text}.</span>
+              <span class="objective" aria-hidden="true">
+                <span>{o.objective}</span>
+                <span class="first"><b>{o.taken_first}%</b> <small>of {o.sample}</small><Meter percent={o.taken_first} /></span>
+                <span class="time" style="--at: {o.median_seconds / (60 * longest)}"><i></i><b>{o.median}</b></span>
+              </span>
+            </li>
+          {/each}
+        </ul>
       {:else}
         <p class="muted">None in these games.</p>
       {/if}
@@ -129,16 +154,30 @@
   .scout { display: flex; flex-direction: column; gap: 14px; }
   .topbar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
-  .summary { margin: 0; }
+  .summary { display: flex; align-items: center; gap: 12px 32px; flex-wrap: wrap; }
+  .summary > strong { font-size: 18px; }
   .columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  .counts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .counts li { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
-  .counts li .small { grid-column: 1 / 3; padding-left: 40px; }
-  .champ { display: flex; align-items: center; gap: 8px; }
-  .stat { color: var(--gold-bright); font-variant-numeric: tabular-nums; }
-  table { border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 4px 16px 4px 0; text-align: left; }
-  th { color: var(--muted); font-weight: 500; }
+  h2 { margin-bottom: 8px; }
+  ol, ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  li { position: relative; }
+  .count { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; column-gap: 14px; }
+  .count.wins { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 62px; }
+  .head { margin-bottom: 4px; font-size: 11px; color: var(--muted); }
+  .champ { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { display: grid; grid-template-columns: 22px 1fr; align-items: center; gap: 6px; }
+  .objective { display: grid; grid-template-columns: 96px minmax(130px, 220px) minmax(180px, 1fr); align-items: center; column-gap: 28px; }
+  .objective.head { align-items: end; }
+  .first :global(.meter) { margin-top: 3px; }
+  .scale { display: flex; justify-content: space-between; margin-right: 50px; }
+  /* A line from the start of the game to when the objective usually falls. The end of the
+     timeline leaves room for the time beside it. */
+  .time { display: flex; align-items: center; gap: 6px; }
+  .time i { position: relative; width: calc(var(--at) * (100% - 50px)); height: 2px; background: var(--frame-strong); }
+  .time i::after { content: ''; position: absolute; right: 0; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold-bright); }
+  .time b { font-size: 13px; }
+  b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .small { font-size: 12px; }
   .link { background: none; border: none; padding: 0; color: var(--gold-bright); text-decoration: underline; cursor: pointer; }
   .error { color: var(--red-side); }
@@ -146,5 +185,6 @@
     .columns { grid-template-columns: 1fr; }
     label { min-width: 0; }
     select { min-width: 0; max-width: 100%; }
+    .objective { grid-template-columns: 78px minmax(80px, 1fr) minmax(96px, 1.4fr); column-gap: 12px; }
   }
 </style>

@@ -6,6 +6,7 @@
   import Icon from '../../lib/Icon.svelte'
   import Meter from '../../lib/Meter.svelte'
   import Pips from '../../lib/Pips.svelte'
+  import Wins from '../../lib/Wins.svelte'
   import type { DraftView, Role } from '../../lib/bindings'
   import { suggestionTitle } from '../../lib/draft'
 
@@ -27,9 +28,6 @@
   /** A role is named without its share when it is where the champion usually goes. */
   const COMMON = 80
 
-  /** Fewer games than this are shown as wins, not as a share. */
-  const FEW = 20
-
   const recently = $derived(`In last ${view.suggestions.find((s) => s.recent)?.recent?.of ?? 0} games`)
   const paired = $derived(view.suggestions.some((s) => s.matchups.length))
   // The known team's own habits: what they ban when it's their ban, else what they play.
@@ -39,7 +37,7 @@
     return view.suggestions.some((s) => s.players.length) ? 'Their player, ● won' : null
   })
   const columns = $derived(
-    ['minmax(170px, 2.2fr)', 'minmax(64px, 1fr)', 'minmax(92px, 1fr)', '82px', paired && 'minmax(96px, 1.1fr)', known && 'minmax(118px, 1.4fr)']
+    ['minmax(140px, 2.2fr)', 'minmax(48px, 1fr)', 'minmax(68px, 1fr)', '80px', paired && 'minmax(90px, 1.1fr)', known && 'minmax(108px, 1.4fr)']
       .filter(Boolean)
       .join(' '),
   )
@@ -91,11 +89,12 @@
             <span class="rank">{i + 1}</span>
             <Icon name={s.champion} size={44} side={view.suggestions_for} />
             <span class="title">
-              <span class="name">{s.name}{#if s.champion === chosen}<span class="tag">Real choice</span>{/if}</span>
+              <span class="name">{s.name}</span>
               <span class="roles-of">
                 {#each s.roles as r, j (r.role)}
                   <span class="role" class:other={j > 0} title={r.text}>{r.percent < COMMON ? `${r.role} ${r.percent}%` : r.role}</span>
                 {/each}
+                {#if s.champion === chosen}<span class="role tag">Taken</span>{/if}
               </span>
             </span>
           </span>
@@ -107,7 +106,7 @@
             {@render cell(recently, s.recent?.text, recent)}
             {#snippet recent()}{#if s.recent}<b>{s.recent.games}</b><Meter percent={(100 * s.recent.games) / s.recent.of} />{/if}{/snippet}
             {@render cell('Won', s.wins?.text, wins)}
-            {#snippet wins()}{#if s.wins}<span class="of"><b>{s.wins.games < FEW ? s.wins.won : `${s.wins.percent}%`}</b> <small>of {s.wins.games}</small></span>{/if}{/snippet}
+            {#snippet wins()}{#if s.wins}<Wins won={s.wins.won} games={s.wins.games} />{/if}{/snippet}
             {#if paired}
               {@render cell('Matchup', s.matchups.map((m) => m.text).join('. '), matchups)}
               {#snippet matchups()}
@@ -142,33 +141,31 @@
   ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   .row {
     display: grid; grid-template-columns: var(--columns);
-    align-items: center; column-gap: 18px; width: 100%; padding: 5px 8px;
+    align-items: center; column-gap: 12px; width: 100%; padding: 5px 8px;
     text-align: left; background: none; border: 1px solid transparent;
   }
   .chosen { border-color: var(--gold); background: var(--panel-2); }
   button.row:hover { border-color: var(--frame-strong); background: var(--panel-2); }
-  .head { padding-block: 0 4px; font-size: 11px; color: var(--muted); }
+  .head { align-items: end; padding-block: 0 4px; font-size: 11px; color: var(--muted); }
   .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .rank { flex: none; width: 12px; color: var(--gold); font-family: var(--heading-font); }
   .title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .name { font-weight: 600; }
-  .tag { margin-left: 8px; padding: 0 6px; border: 1px solid var(--gold); color: var(--gold); font-size: 11px; font-weight: 400; white-space: nowrap; }
   .roles-of { display: flex; flex-wrap: wrap; gap: 4px; }
   .role { padding: 0 7px; border-radius: 9px; background: #1e2a44; font-size: 11px; line-height: 17px; white-space: nowrap; }
+  .role.tag { background: var(--gold); color: var(--bg); font-weight: 600; }
   .role.other { background: none; box-shadow: inset 0 0 0 1px #1e2a44; color: var(--muted); }
   .cell { position: relative; min-width: 0; }
   .label { display: none; font-size: 11px; color: var(--muted); }
   .figure { display: flex; flex-direction: column; gap: 4px; }
   b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
   small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
-  .of { white-space: nowrap; }
   .matchup, .player { display: flex; align-items: center; gap: 6px; }
   .player { flex-wrap: wrap; row-gap: 2px; }
   .none { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   /* Too narrow for columns: the figures under the name, each with its label. */
-  @container (max-width: 620px) {
+  @container (max-width: 600px) {
     .head { display: none; }
     .row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; padding-block: 8px; }
     .who { grid-column: 1 / -1; }

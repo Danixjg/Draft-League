@@ -101,6 +101,8 @@ export type ChampionCount = {
 	 *  (picks only; 0 for bans).
 	 */
 	known_results: number,
+	/**  The same as a sentence. */
+	text: string,
 };
 
 export type ChampionData = {
@@ -211,9 +213,12 @@ export type ObjectiveRow = {
 	objective: string,
 	/**  Share of games where this team took it first, in percent. */
 	taken_first: number,
-	/**  Median time of the first one (either team), "8:15". */
+	/**  Median time of the first one (either team), "8:15", and in seconds. */
 	median: string,
+	median_seconds: number,
 	sample: number,
+	/**  The same as a sentence. */
+	text: string,
 };
 
 export type OpponentPlayerView = {
@@ -263,9 +268,13 @@ export type PoolChampionView = {
 	name: string,
 	picks: number,
 	wins: number,
-	known_results: number,
-	/**  Why they can't pick it any more: "Banned", "Picked", "Locked, game 1". */
-	unavailable: string | null,
+	/**
+	 *  Why they can't pick it any more: "Banned", "Picked", or the game of the series it
+	 *  is locked from, "Game 1".
+	 */
+	gone: string | null,
+	/**  The same as a sentence. */
+	text: string,
 };
 
 /**  In how many of the latest games. */

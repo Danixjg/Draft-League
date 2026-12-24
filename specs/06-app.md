@@ -16,11 +16,11 @@
    - Top 5 bans or picks for the side to move, each with its reasons. Picks are for any open role, or one the coach chooses.
    - **Reasons are figures, not sentences**, in columns so the five can be compared: a bar for how likely (against the first), a count and bar for the latest 100 games, wins "of n", the matchup as an icon and "1.4×", their player's picks with a dot per game. A column without anything in it isn't shown. A share under 20 games is shown as wins, not as a percentage. Every figure has its full sentence on hover and for screen readers (`reasons.rs`).
    - Series bar: start a best of 1, 3 or 5, record each result, see what is locked and who played it.
-   - Opponent bar: each of their players' champions, and what is left of them (specs/10-opponent-draft.md).
+   - Opponent bar: each of their players' champions with a dot per game, filled when won; a tag for what is gone ("Game 1", "Banned"); a bar for what is left of the pool (specs/10-opponent-draft.md). More than ten games are shown as wins "of n".
    - "We are" sets the side and "and draft" the order. Changing them keeps the bans and picks. After a loss, the series bar says who has First Selection.
    - Opens on game 1 of a best of 3, blue side, drafting first. "No ban" for a lost ban. Undo goes back through earlier games.
    - Every change is saved to `draft.json` next to the settings and restored at start (`saved_draft.rs`). A file that can't be restored is kept as `draft.json.bad`.
-2. **Scout:** opens on the opponent, or on the team with most games. Choose a team → most picked, most banned, banned against them, first objectives. Filters: event and dates. "Prepare against" makes it the opponent in Draft.
+2. **Scout:** opens on the opponent, or on the team with most games. Choose a team → most picked, most banned, banned against them, first objectives. The three lists share one scale, so a bar can be compared across them. Objectives have how often the team took the first one, and a line to when it usually falls. Filters: event and dates. "Prepare against" makes it the opponent in Draft.
 3. **Replay:** a real series turn by turn, with the real choices marked in the suggestions of that day (specs/13-replay.md).
 4. **Settings:** match data and cache folders, the model with its held-out results, champion icons.
 

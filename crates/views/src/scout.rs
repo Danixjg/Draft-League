@@ -1,7 +1,8 @@
 //! Scout screen view model: one team's most-picked and most-banned champions and how
 //! often, and when, it takes each objective first. Filters: event and date range.
 
-use crate::opponent_view::TeamRef;
+use crate::draft_view::name_of;
+use crate::opponent_view::{record, TeamRef};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, ObjectiveKind, Side, TeamId};
 use serde::{Deserialize, Serialize};
@@ -64,6 +65,8 @@ pub struct ChampionCount {
     /// Picks whose game has a known result, the denominator of the win rate
     /// (picks only; 0 for bans).
     pub known_results: u32,
+    /// The same as a sentence.
+    pub text: String,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -71,9 +74,12 @@ pub struct ObjectiveRow {
     pub objective: String,
     /// Share of games where this team took it first, in percent.
     pub taken_first: i32,
-    /// Median time of the first one (either team), "8:15".
+    /// Median time of the first one (either team), "8:15", and in seconds.
     pub median: String,
+    pub median_seconds: u32,
     pub sample: u32,
+    /// The same as a sentence.
+    pub text: String,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -206,17 +212,22 @@ struct Tally {
     known_results: u32,
 }
 
+/// `what` was done with each champion: "picked", "banned", ….
 fn counts(
     map: BTreeMap<ChampionId, Tally>,
+    what: &str,
     games: u32,
     champions: &Champions,
 ) -> Vec<ChampionCount> {
     let mut v: Vec<ChampionCount> = map
         .into_iter()
-        .map(|(c, tally)| ChampionCount {
-            name: champions
-                .by_id(&c)
-                .map_or_else(|| c.0.clone(), |x| x.name.clone()),
+        .map(|(c, tally)| (name_of(champions, &c), c, tally))
+        .map(|(name, c, tally)| ChampionCount {
+            text: format!(
+                "{name}: {what} in {}",
+                record(tally.count, games, tally.wins, tally.known_results)
+            ),
+            name,
             champion: c.0,
             count: tally.count,
             share: if games == 0 {
@@ -301,11 +312,21 @@ pub fn scout_view(
     }
     let objectives: Vec<ObjectiveRow> = firsts
         .into_iter()
-        .map(|(k, (ours_first, times))| ObjectiveRow {
-            objective: label(k).into(),
-            taken_first: ((ours_first as f32 / times.len().max(1) as f32) * 100.0).round() as i32,
-            sample: u32::try_from(times.len()).unwrap_or(u32::MAX),
-            median: median(times).map(clock).unwrap_or_default(),
+        .map(|(k, (ours_first, times))| {
+            let sample = u32::try_from(times.len()).unwrap_or(u32::MAX);
+            let median_seconds = median(times).unwrap_or(0);
+            let median = clock(median_seconds);
+            ObjectiveRow {
+                objective: label(k).into(),
+                taken_first: ((ours_first as f32 / sample.max(1) as f32) * 100.0).round() as i32,
+                text: format!(
+                    "{}: they took the first one in {ours_first} of {sample} games. It usually falls at {median}",
+                    label(k)
+                ),
+                sample,
+                median,
+                median_seconds,
+            }
         })
         .collect();
     Some(ScoutView {
@@ -320,9 +341,9 @@ pub fn scout_view(
         blue_games: blue,
         first_games: first,
         events: events(games),
-        most_picked: counts(picks, n, champions),
-        most_banned: counts(bans, n, champions),
-        banned_against: counts(against, n, champions),
+        most_picked: counts(picks, "picked", n, champions),
+        most_banned: counts(bans, "banned", n, champions),
+        banned_against: counts(against, "banned against them", n, champions),
         objectives,
     })
 }
@@ -433,6 +454,11 @@ mod tests {
         assert_eq!((v.games, v.known_results, v.wins), (3, 2, 1));
         let pick = &v.most_picked[0];
         assert_eq!((pick.count, pick.known_results, pick.wins), (3, 2, 1));
+        assert_eq!(
+            pick.text,
+            "K'Sante: picked in 3 of 3 games, won 1 of the 2 with a known result"
+        );
+        assert_eq!(v.most_banned[0].text, "Azir: banned in 3 of 3 games");
         assert_eq!(pick.share, 100);
         assert_eq!(v.most_banned[0].count, 3);
         assert_eq!(v.banned_against[0].count, 3);
@@ -510,6 +536,12 @@ mod tests {
         assert_eq!(
             rows,
             [("First blood", 0, "3:20", 1), ("Dragon", 100, "7:30", 2)]
+        );
+        let dragon = &v.objectives[1];
+        assert_eq!(dragon.median_seconds, 450);
+        assert_eq!(
+            dragon.text,
+            "Dragon: they took the first one in 2 of 2 games. It usually falls at 7:30"
         );
     }
 }

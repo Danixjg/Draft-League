@@ -41,6 +41,7 @@
       <span class="note">{opponent.note}</span>
     {:else if opponent}
       <span class="muted">{opponent.games} games, latest {opponent.latest}</span>
+      <span class="muted legend">● won ○ lost</span>
     {:else if !teams.length}
       <span class="muted">{status}</span>
     {:else}
@@ -55,4 +56,5 @@
   .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12px; }
   label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
   .note { color: var(--gold); }
+  .legend { margin-left: auto; }
 </style>

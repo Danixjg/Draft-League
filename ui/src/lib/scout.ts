@@ -1,4 +1,4 @@
-// Scout screen helpers: filter from form fields, win rates, load status text.
+// Scout screen helpers: filter from form fields, load status text.
 import type { GamesStatus, ScoutFilter } from './bindings'
 
 /** Blank fields are "no filter"; a reversed date range is swapped. */
@@ -6,12 +6,6 @@ export function scoutFilter(event: string, from: string, to: string): ScoutFilte
   let [a, b] = [from || null, to || null]
   if (a && b && a > b) [a, b] = [b, a]
   return { event: event || null, from: a, to: b }
-}
-
-export function winRate(wins: number, known: number, total = known): string {
-  if (!known) return 'N/A'
-  const rate = `${Math.round((wins / known) * 100)}%`
-  return known === total ? rate : `${rate} of ${known} known result${known === 1 ? '' : 's'}`
 }
 
 export function statusText(s: GamesStatus): string {

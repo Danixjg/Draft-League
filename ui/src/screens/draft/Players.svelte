@@ -1,9 +1,11 @@
-<!-- Each player of a team with their most-played champions, what bans, picks and Fearless
-     have taken, and how much of the pool is left. -->
+<!-- Each player of a team with their most-played champions: a dot for each game, or since
+     when it's gone. Then how much of the player's pool is left. -->
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
+  import Meter from '../../lib/Meter.svelte'
+  import Pips, { MOST } from '../../lib/Pips.svelte'
+  import Wins from '../../lib/Wins.svelte'
   import type { OpponentView } from '../../lib/bindings'
-  import { pickRecord } from '../../lib/draft'
 
   let { opponent }: { opponent: OpponentView } = $props()
 </script>
@@ -15,14 +17,20 @@
         <span class="who"><span class="role">{p.role ?? 'Role unknown'}</span> <span class="name">{p.name}</span></span>
         <span class="picks">
           {#each p.champions as c (c.champion)}
-            <span class="pick" class:gone={c.unavailable}>
-              <Icon name={c.champion} size={24} banned={c.unavailable !== null} />
-              <span>{c.name}</span> <span class="record">{pickRecord(c)}</span>
-              {#if c.unavailable}<span class="why">{c.unavailable}</span>{/if}
+            <span class="pick" class:gone={c.gone} title={c.text}>
+              <span class="sr">{c.text}.</span>
+              <span class="figure" aria-hidden="true">
+                <Icon name={c.champion} size={24} banned={c.gone !== null} />
+                <span class="champion">{c.name}</span>
+                {#if c.gone}<span class="tag">{c.gone}</span>{:else if c.picks > MOST}<Wins won={c.wins} games={c.picks} />{:else}<Pips wins={c.wins} games={c.picks} />{/if}
+              </span>
             </span>
           {/each}
         </span>
-        <span class="left" title="Champions they played in their latest {p.games} games that are still available">{p.left} of {p.total} left</span>
+        <span class="left" title="Champions of their latest {p.games} games that are still available">
+          <span><b>{p.left}</b> of {p.total} left</span>
+          <Meter percent={(100 * p.left) / p.total} />
+        </span>
       </li>
     {/each}
   </ul>
@@ -30,16 +38,19 @@
 
 <style>
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .player { display: grid; grid-template-columns: 170px 1fr auto; align-items: center; gap: 12px; font-size: 12px; }
+  .player { display: grid; grid-template-columns: 158px 1fr 84px; align-items: center; gap: 12px; font-size: 12px; }
   .role { color: var(--muted); display: inline-block; min-width: 52px; }
   .name { font-weight: 600; }
-  .picks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  .pick { display: inline-flex; align-items: center; gap: 5px; }
-  .record, .why, .left { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .gone { opacity: 0.6; }
-  .why { font-style: italic; }
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 4px 10px; }
+  .pick { position: relative; min-width: 0; }
+  .figure { display: flex; align-items: center; gap: 6px; }
+  .champion { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gone .champion { color: var(--muted); }
+  .tag { padding: 0 6px; border-radius: 8px; background: #1e2a44; color: var(--muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
+  .left { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .left b { color: var(--text); font-weight: 600; }
   @media (max-width: 700px) {
-    .player { grid-template-columns: 1fr auto; gap: 4px 12px; }
+    .player { grid-template-columns: 1fr 84px; gap: 4px 12px; }
     .picks { grid-row: 2; grid-column: 1 / 3; padding-bottom: 6px; }
   }
 </style>

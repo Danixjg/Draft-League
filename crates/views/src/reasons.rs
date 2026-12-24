@@ -2,6 +2,7 @@
 //! for, which the interface shows on hover and gives to screen readers.
 
 use crate::draft_view::name_of;
+use crate::opponent_view::record;
 use champions::Champions;
 use core_model::Role;
 use draft_engine::{Evidence, EvidenceKind, Suggestion};
@@ -156,16 +157,12 @@ impl SuggestionView {
                 wins,
                 known_results,
             } => {
-                let won = match *known_results {
-                    0 => String::new(),
-                    n if n == count => format!(", won {wins}"),
-                    n => format!(", won {wins} of the {n} with a known result"),
-                };
+                let record = record(count, of, *wins, *known_results);
                 self.players.push(PlayerPicksView {
                     name: player.clone(),
                     picks: count,
                     wins: *wins,
-                    text: format!("{player} picked it in {count} of {of} games{won}"),
+                    text: format!("{player} picked it in {record}"),
                 });
             }
         }

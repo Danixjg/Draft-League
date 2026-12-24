@@ -1,5 +1,5 @@
 // Pure helpers for the Draft screen.
-import type { DraftView, LockedView, PoolChampionView, SeriesView, SideView } from './bindings'
+import type { DraftView, LockedView, SeriesView, SideView } from './bindings'
 
 /** Champions already picked or banned (greyed out in the picker). */
 export function takenChampions(blue: SideView, red: SideView, series: SeriesView | null = null): Set<string> {
@@ -34,12 +34,6 @@ export function lockedByGame(locked: LockedView[]): LockedGame[] {
     ;(l.ours ? g.ours : g.theirs).push(l)
   }
   return out.sort((a, b) => a.game - b.game)
-}
-
-/** "9 (6W)": picks, then wins, of how many known results when some are missing. */
-export function pickRecord(c: PoolChampionView): string {
-  if (!c.known_results) return `${c.picks}`
-  return `${c.picks} (${c.wins}W${c.known_results === c.picks ? '' : ` of ${c.known_results}`})`
 }
 
 /** The heading over the suggestions: advice for us (`us`: our name, if it's known), a

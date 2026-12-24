@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { DraftView, PoolChampionView, SeriesView, SideView } from './bindings'
-import { firstSelection, lockedByGame, pickRecord, seriesLabel, suggestionTitle, takenChampions } from './draft'
-
-describe('pickRecord', () => {
-  const pick = (picks: number, wins: number, known_results: number): PoolChampionView => ({
-    champion: 'Ahri', name: 'Ahri', picks, wins, known_results, unavailable: null,
-  })
-  it('shows wins next to the picks, and how many results are known when some are missing', () => {
-    expect(pickRecord(pick(9, 6, 9))).toBe('9 (6W)')
-    expect(pickRecord(pick(9, 6, 8))).toBe('9 (6W of 8)')
-    expect(pickRecord(pick(2, 0, 0))).toBe('2')
-  })
-})
+import type { DraftView, SeriesView, SideView } from './bindings'
+import { firstSelection, lockedByGame, seriesLabel, suggestionTitle, takenChampions } from './draft'
 
 describe('suggestionTitle', () => {
   const view = (over: Partial<DraftView>): DraftView =>

@@ -163,7 +163,7 @@
             {/if}
           {/each}
         </ol>
-        <p class="legend muted small">✓ {MARKS.five.text}<br />○ {MARKS.role.text}<br />– {MARKS.neither.text}</p>
+        <p class="legend muted small"><span>✓ {MARKS.five.text}</span> <span>○ {MARKS.role.text}</span> <span>– {MARKS.neither.text}</span></p>
       </div>
     </div>
 
@@ -229,6 +229,7 @@
   .lost { width: 32px; height: 32px; box-sizing: border-box; border: 1px solid var(--frame-strong); border-radius: 50%; }
   .timeline { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; }
   .legend, .choice { margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0 14px; }
   .choice { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; }
   .choice.blue strong { color: var(--blue-side); }
   .choice.red strong { color: var(--red-side); }

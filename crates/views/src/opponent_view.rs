@@ -24,9 +24,11 @@ pub struct PoolChampionView {
     pub name: String,
     pub picks: u32,
     pub wins: u32,
-    pub known_results: u32,
-    /// Why they can't pick it any more: "Banned", "Picked", "Locked, game 1".
-    pub unavailable: Option<String>,
+    /// Why they can't pick it any more: "Banned", "Picked", or the game of the series it
+    /// is locked from, "Game 1".
+    pub gone: Option<String>,
+    /// The same as a sentence.
+    pub text: String,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -129,13 +131,21 @@ fn player_view(
             .champions
             .iter()
             .take(SHOWN)
-            .map(|e| PoolChampionView {
-                name: name_of(champions, &e.champion),
-                champion: e.champion.0.clone(),
-                picks: e.picks,
-                wins: e.wins,
-                known_results: e.known_results,
-                unavailable: why_unavailable(&e.champion, state, series),
+            .map(|e| {
+                let name = name_of(champions, &e.champion);
+                let gone = why_gone(&e.champion, state, series);
+                let record = record(e.picks, p.games, e.wins, e.known_results);
+                let now = gone
+                    .as_ref()
+                    .map_or_else(String::new, |(_, now)| format!(". {now}"));
+                PoolChampionView {
+                    text: format!("{name}: picked in {record}{now}"),
+                    name,
+                    champion: e.champion.0.clone(),
+                    picks: e.picks,
+                    wins: e.wins,
+                    gone: gone.map(|(tag, _)| tag),
+                }
             })
             .collect(),
         left: count(left),
@@ -143,16 +153,39 @@ fn player_view(
     }
 }
 
-fn why_unavailable(c: &ChampionId, state: &DraftState, series: Option<&Series>) -> Option<String> {
+/// "7 of 40 games, won 4", saying so when not every result is known.
+pub(crate) fn record(picks: u32, games: u32, wins: u32, known_results: u32) -> String {
+    let won = match known_results {
+        0 => String::new(),
+        n if n == picks => format!(", won {wins}"),
+        n => format!(", won {wins} of the {n} with a known result"),
+    };
+    format!("{picks} of {games} games{won}")
+}
+
+/// Why nobody can pick `c` any more, as a tag and as a sentence.
+fn why_gone(
+    c: &ChampionId,
+    state: &DraftState,
+    series: Option<&Series>,
+) -> Option<(String, String)> {
+    let same = |tag: &str| (tag.to_string(), format!("{tag} now"));
     if let Some(a) = state.actions.iter().find(|a| &a.champion == c) {
-        return Some(match a.kind {
-            ActionKind::Ban => "Banned".into(),
-            ActionKind::Pick => "Picked".into(),
-        });
+        return Some(same(match a.kind {
+            ActionKind::Ban => "Banned",
+            ActionKind::Pick => "Picked",
+        }));
     }
     state.locked.contains(c).then(|| {
         let game = series.and_then(|s| s.used().into_iter().find(|u| &u.champion == c));
-        game.map_or_else(|| "Locked".into(), |u| format!("Locked, game {}", u.game))
+        game.map_or_else(
+            || same("Locked"),
+            |u| {
+                let tag = format!("Game {}", u.game);
+                let text = format!("Locked since game {}", u.game);
+                (tag, text)
+            },
+        )
     })
 }
 
@@ -243,13 +276,26 @@ mod tests {
         assert_eq!((jinx.name.as_str(), jinx.picks, jinx.wins), ("Jinx", 2, 1));
         let why = |id: &str| {
             let c = p.champions.iter().find(|c| c.champion == id).unwrap();
-            c.unavailable.clone()
+            c.gone.clone()
         };
         assert_eq!(why("Jinx").as_deref(), Some("Banned"));
         assert_eq!(why("Varus").as_deref(), Some("Picked"));
-        assert_eq!(why("Ezreal").as_deref(), Some("Locked, game 1"));
+        assert_eq!(why("Ezreal").as_deref(), Some("Game 1"));
+        assert_eq!(jinx.text, "Jinx: picked in 2 of 8 games, won 1. Banned now");
+        let ezreal = p.champions.iter().find(|c| c.champion == "Ezreal").unwrap();
+        assert!(ezreal.text.ends_with(". Locked since game 1"));
         assert_eq!(why("Ashe"), None);
         assert_eq!((p.left, p.total), (4, 7));
         assert_eq!(v.note, None);
+    }
+
+    #[test]
+    fn a_record_says_what_is_known_of_the_results() {
+        assert_eq!(record(7, 40, 4, 7), "7 of 40 games, won 4");
+        assert_eq!(
+            record(7, 40, 4, 6),
+            "7 of 40 games, won 4 of the 6 with a known result"
+        );
+        assert_eq!(record(2, 5, 0, 0), "2 of 5 games");
     }
 }

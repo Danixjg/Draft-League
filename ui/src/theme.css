@@ -67,6 +67,8 @@ button.chip { padding: 3px 10px; font-size: 12px; }
 button.chip[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); background: #1e2328; }
 
 .muted { color: var(--muted); }
+/* The sentence behind a figure, for screen readers. Its parent needs `position: relative`. */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Marks screens or panels that run on a stub engine until the real crate lands. */
 .stub-badge {
   display: inline-block;

@@ -21,8 +21,9 @@ const known: OpponentView = {
     {
       name: 'Player B', role: 'Mid', games: 40, left: 5, total: 9,
       champions: [
-        { champion: 'Ahri', name: 'Ahri', picks: 12, wins: 8, known_results: 12, unavailable: null },
-        { champion: 'Azir', name: 'Azir', picks: 7, wins: 4, known_results: 7, unavailable: 'Locked, game 1' },
+        { champion: 'Ahri', name: 'Ahri', picks: 12, wins: 8, gone: null, text: 'Ahri: picked in 12 of 40 games, won 8' },
+        { champion: 'Azir', name: 'Azir', picks: 7, wins: 4, gone: 'Game 1', text: 'Azir: picked in 7 of 40 games, won 4. Locked since game 1' },
+        { champion: 'Jinx', name: 'Jinx', picks: 3, wins: 1, gone: null, text: 'Jinx: picked in 3 of 40 games, won 1' },
       ],
     },
     { name: 'Sub', role: null, games: 1, left: 1, total: 1, champions: [] },
@@ -53,12 +54,20 @@ describe('OpponentBar', () => {
     expect(rows).toHaveLength(2)
     expect(text(rows[0])).toContain('Mid Player B')
     expect(text(rows[0])).toContain('5 of 9 left')
+    expect(rows[0].querySelector<HTMLElement>('.meter > span')?.style.width).toMatch(/^55/)
     expect(text(rows[1])).toContain('Role unknown')
-    const [ahri, azir] = rows[0].querySelectorAll('.pick')
-    expect(text(ahri)).toContain('Ahri 12 (8W)')
+    const [ahri, azir, jinx] = rows[0].querySelectorAll('.pick')
+    const seen = (el: Element) => text(el.querySelector('[aria-hidden]'))
+    // Too many for a dot each.
+    expect(seen(ahri)).toMatch(/Ahri 8 of 12$/)
     expect(ahri.classList.contains('gone')).toBe(false)
-    expect(text(azir)).toContain('Azir 7 (4W) Locked, game 1')
+    expect(jinx.querySelectorAll('.pips > span')).toHaveLength(3)
+    expect(jinx.querySelectorAll('.pips .won')).toHaveLength(1)
+    // What is gone says since when instead.
+    expect(seen(azir)).toMatch(/Azir Game 1$/)
     expect(azir.classList.contains('gone')).toBe(true)
+    expect(azir.getAttribute('title')).toBe('Azir: picked in 7 of 40 games, won 4. Locked since game 1')
+    expect(text(azir.querySelector('.sr'))).toBe(`${azir.getAttribute('title')}.`)
   })
 
   it('chooses a team by id and name, or none', () => {
