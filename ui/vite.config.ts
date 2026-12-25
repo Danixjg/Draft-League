@@ -20,5 +20,5 @@ export default defineConfig(({ mode }) => ({
     ...(mode === 'web' && { alias: { '@tauri-apps/api/core': web('core.ts'), '@tauri-apps/api/event': web('event.ts') } }),
   },
   // `--mode module` tries the compiled web program, which cargo must have built.
-  test: { include: [mode === 'module' ? 'src/web/module.check.ts' : 'src/**/*.test.ts'] },
+  test: { include: [mode === 'module' ? 'src/web/module.check.ts' : '{src,hosting}/**/*.test.ts'] },
 }))

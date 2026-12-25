@@ -1,4 +1,5 @@
-//! The web version (specs/12-web.md): a folder of files any web server can serve.
+//! The web version (specs/12-web.md): a folder ready for Vercel, with the page in
+//! [`PAGE`] and a lock in front of it that needs a password.
 
 use draft_engine::{OutputPaths, DRAFT_METRICS_FILE};
 use std::path::Path;
@@ -8,16 +9,31 @@ use web::SiteData;
 /// Where it is made, in the ignored build folder: it holds match data.
 pub const FOLDER: &str = "target/web";
 
+/// The page itself, in [`FOLDER`]: files any web server can serve.
+pub const PAGE: &str = "public";
+
+/// What puts the page behind a password on Vercel.
+const LOCK: [(&str, &str); 2] = [
+    (
+        "middleware.js",
+        include_str!("../../../ui/hosting/middleware.js"),
+    ),
+    (
+        "vercel.json",
+        include_str!("../../../ui/hosting/vercel.json"),
+    ),
+];
+
 /// The names the page asks for (`ui/src/web/backend.ts`).
 const PROGRAM: &str = "breaking-league.wasm";
 const DATA: &str = "breaking-league.data";
 
 pub const BEFORE_PUBLISHING: &str = "\
 It contains records of the licensed matches. The data licence allows showing the project
-to the judges and organisers, not publishing the data: put it online only where you
-choose who can open it, unless the organisers have agreed to more.";
+to the judges and organisers, not publishing the data. The folder is ready for Vercel
+behind a password: see \"Publishing it\" in specs/12-web.md.";
 
-/// Complete the built page in `site`: the program it runs, and what that shows.
+/// Complete the built page in `site`: the program it runs, what that shows, and the lock.
 pub fn add_program_and_data(
     site: &Path,
     program: &Path,
@@ -30,8 +46,12 @@ pub fn add_program_and_data(
         let path = site.join(name);
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     };
-    write(PROGRAM, &read(program)?)?;
-    write(DATA, &site_data.to_bytes()?)
+    // The lock first: the folder never holds match data without it.
+    for (name, text) in LOCK {
+        write(name, text.as_bytes())?;
+    }
+    write(&format!("{PAGE}/{PROGRAM}"), &read(program)?)?;
+    write(&format!("{PAGE}/{DATA}"), &site_data.to_bytes()?)
 }
 
 fn collect(data: &Path, cache: &Path) -> Result<SiteData, String> {
@@ -76,11 +96,21 @@ mod tests {
         let scripts = include_str!("../../../ui/package.json");
         for script in ["build:web", "preview:web"] {
             let line = scripts.lines().find(|l| l.contains(script)).unwrap();
-            assert!(line.contains(&format!("--outDir ../{FOLDER}\"")), "{line}");
+            let folder = format!("--outDir ../{FOLDER}/{PAGE}\"");
+            assert!(line.contains(&folder), "{line}");
         }
         let ignored = include_str!("../../../.gitignore");
         let (top, _) = FOLDER.split_once('/').unwrap();
         assert!(ignored.lines().any(|l| l == format!("{top}/")));
+    }
+
+    #[test]
+    fn vercel_serves_only_the_page_and_never_without_the_lock() {
+        let [(lock, _), (settings, text)] = LOCK;
+        assert_eq!((lock, settings), ("middleware.js", "vercel.json"));
+        assert!(text.contains(&format!("\"outputDirectory\": \"{PAGE}\"")));
+        // A list of paths could leave one out.
+        assert!(!text.contains("matcher") && !LOCK[0].1.contains("matcher"));
     }
 
     #[test]
