@@ -1,7 +1,7 @@
 //! The draft as text, so a series being prepared survives closing the app.
 
-use crate::opponent_view::TeamRef;
 use crate::sandbox::Sandbox;
+use crate::team_view::TeamRef;
 use champions::Champions;
 use core_model::{DraftAction, Side};
 use draft_engine::{is_skipped_ban, DraftState, Series};
@@ -18,6 +18,9 @@ struct SavedDraft {
     actions: Vec<DraftAction>,
     series: Option<Series>,
     opponent: Option<TeamRef>,
+    /// Files from before our team could be chosen don't say.
+    #[serde(default)]
+    us: Option<TeamRef>,
 }
 
 fn blue() -> Side {
@@ -32,6 +35,7 @@ impl SavedDraft {
             actions: s.state.actions.clone(),
             series: s.series.clone(),
             opponent: s.opponent.clone(),
+            us: s.us.clone(),
         }
     }
 
@@ -61,6 +65,7 @@ impl SavedDraft {
             state,
             series: self.series,
             opponent: self.opponent,
+            us: self.us,
         })
     }
 }
@@ -130,12 +135,14 @@ mod tests {
     }
 
     #[test]
-    fn the_opponent_comes_back() {
+    fn the_teams_come_back() {
+        let team = |id: &str| TeamRef {
+            id: id.into(),
+            name: format!("Team {id}"),
+        };
         let mut s = Sandbox::new(Side::Blue);
-        s.opponent = Some(TeamRef {
-            id: "T1".into(),
-            name: "Team One".into(),
-        });
+        s.opponent = Some(team("T1"));
+        s.us = Some(team("C9"));
         assert_eq!(round_trip(&s), s);
     }
 
@@ -147,6 +154,7 @@ mod tests {
             (back.state.our_side, back.state.first),
             (Side::Red, Side::Blue)
         );
+        assert_eq!(back.us, None, "nor could our team");
     }
 
     #[test]

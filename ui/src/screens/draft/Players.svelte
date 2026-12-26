@@ -5,14 +5,14 @@
   import Meter from '../../lib/Meter.svelte'
   import Pips, { MOST } from '../../lib/Pips.svelte'
   import Wins from '../../lib/Wins.svelte'
-  import type { OpponentView } from '../../lib/bindings'
+  import type { TeamView } from '../../lib/bindings'
 
-  let { opponent }: { opponent: OpponentView } = $props()
+  let { team }: { team: TeamView } = $props()
 </script>
 
-{#if opponent.players.length}
+{#if team.players.length}
   <ul>
-    {#each opponent.players as p (p.name)}
+    {#each team.players as p (p.name)}
       <li class="player">
         <span class="who"><span class="role">{p.role ?? 'Role unknown'}</span> <span class="name">{p.name}</span></span>
         <span class="picks">

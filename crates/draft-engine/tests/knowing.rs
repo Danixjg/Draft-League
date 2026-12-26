@@ -1,5 +1,4 @@
-//! Suggestions against a known opponent: their players' picks as evidence and in the
-//! ranking.
+//! Suggestions for known teams: their players' picks as evidence and in the ranking.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 mod synth;
@@ -7,7 +6,7 @@ mod synth;
 use champions::Champions;
 use core_model::{ActionKind, GameRecord, Side, TeamId};
 use draft_engine::{
-    DraftModel, DraftState, EarlierBan, EvidenceKind, Opponent, OpponentProfile, Suggestion,
+    DraftModel, DraftState, EarlierBan, EvidenceKind, Suggestion, TeamProfile, Teams,
 };
 use synth::*;
 
@@ -38,18 +37,19 @@ fn games_of_x(dates: &[&str]) -> Vec<GameRecord> {
         .collect()
 }
 
-fn profile_of(games: &[GameRecord]) -> OpponentProfile {
+fn profile_of(games: &[GameRecord]) -> TeamProfile {
     let refs: Vec<&GameRecord> = games.iter().collect();
-    OpponentProfile::build(&refs, &TeamId("X".into())).unwrap()
+    TeamProfile::build(&refs, &TeamId("X".into())).unwrap()
 }
 
 /// X's profile after `n` games on one day.
-fn profile(n: usize) -> OpponentProfile {
+fn profile(n: usize) -> TeamProfile {
     profile_of(&games_of_x(&vec!["2026-01-01"; n]))
 }
 
-fn on(side: Side, profile: &OpponentProfile) -> Option<Opponent<'_>> {
-    Some(Opponent { side, profile })
+/// One known team.
+fn on(side: Side, profile: &TeamProfile) -> Teams<'_> {
+    Teams::new(side, Some(profile), None)
 }
 
 fn rank(list: &[Suggestion], champ: &str) -> usize {
@@ -64,7 +64,7 @@ fn score(list: &[Suggestion], champ: &str) -> f32 {
 fn our_bans_rise_for_what_their_players_pick() {
     let (m, p, s) = (model(), profile(30), DraftState::new(Side::Blue));
     let before = m.suggest_bans(&s, ALL);
-    let after = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+    let after = m.suggest_bans_knowing(&s, on(Side::Red, &p), ALL);
     assert!(rank(&after, "Taliyah") < rank(&before, "Taliyah"));
     assert!(score(&after, "Taliyah") > 1.2 * score(&before, "Taliyah"));
 }
@@ -85,7 +85,7 @@ fn our_bans_rise_for_what_others_ban_against_them() {
             )
         };
         let p = profile_of(&(0..20).map(game).collect::<Vec<_>>());
-        let list = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+        let list = m.suggest_bans_knowing(&s, on(Side::Red, &p), ALL);
         list[rank(&list, "Ezreal")].clone()
     };
     let (feared, usual) = (
@@ -169,7 +169,7 @@ fn a_player_stops_counting_once_that_role_is_filled() {
         };
         s.apply(t.side, t.kind, c(id)).unwrap();
     }
-    let known = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+    let known = m.suggest_bans_knowing(&s, on(Side::Red, &p), ALL);
     let taliyah = &known[rank(&known, "Taliyah")];
     assert!(taliyah
         .evidence
@@ -181,9 +181,9 @@ fn a_player_stops_counting_once_that_role_is_filled() {
 #[test]
 fn few_or_old_games_move_a_champion_less() {
     let (m, s) = (model(), DraftState::new(Side::Blue));
-    let gain = |p: &OpponentProfile| {
+    let gain = |p: &TeamProfile| {
         score(
-            &m.suggest_bans_against(&s, on(Side::Red, p), ALL),
+            &m.suggest_bans_knowing(&s, on(Side::Red, p), ALL),
             "Taliyah",
         )
     };
@@ -206,7 +206,7 @@ fn few_or_old_games_move_a_champion_less() {
 #[test]
 fn the_sides_mirror() {
     let (m, p) = (model(), profile(30));
-    let bans = |ours, theirs| m.suggest_bans_against(&DraftState::new(ours), on(theirs, &p), ALL);
+    let bans = |ours, theirs| m.suggest_bans_knowing(&DraftState::new(ours), on(theirs, &p), ALL);
     assert_eq!(bans(Side::Blue, Side::Red), bans(Side::Red, Side::Blue));
 }
 
@@ -216,7 +216,7 @@ fn what_they_usually_ban_is_shown_but_moves_nothing() {
     // Their turn: the App scores it with `our_side` set to their side.
     let s = DraftState::new(Side::Red);
     let before = m.suggest_bans(&s, ALL);
-    let after = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+    let after = m.suggest_bans_knowing(&s, on(Side::Red, &p), ALL);
     let ranking =
         |l: &[Suggestion]| -> Vec<_> { l.iter().map(|s| (s.champion.clone(), s.score)).collect() };
     assert_eq!(ranking(&after), ranking(&before));
@@ -231,16 +231,52 @@ fn what_they_usually_ban_is_shown_but_moves_nothing() {
 fn their_likely_picks_follow_their_players_and_ours_do_not() {
     let (m, p, s) = (model(), profile(30), DraftState::new(Side::Red));
     let before = m.suggest_picks(&s, None, ALL);
-    let theirs = m.suggest_picks_against(&s, on(Side::Red, &p), None, ALL);
+    let theirs = m.suggest_picks_knowing(&s, on(Side::Red, &p), None, ALL);
     assert!(score(&theirs, "Taliyah") > score(&before, "Taliyah"));
-    let ours = m.suggest_picks_against(&s, on(Side::Blue, &p), None, ALL);
+    let ours = m.suggest_picks_knowing(&s, on(Side::Blue, &p), None, ALL);
     assert_eq!(ours, before);
+}
+
+#[test]
+fn both_teams_can_be_known() {
+    let (m, x) = (model(), profile(30));
+    let y = {
+        let games = games_of_x(&["2026-01-01"; 30]);
+        let refs: Vec<&GameRecord> = games.iter().collect();
+        TeamProfile::build(&refs, &TeamId("Y".into())).unwrap()
+    };
+    let teams = Teams {
+        blue: Some(&x),
+        red: Some(&y),
+    };
+    // Red bans: for what blue's players pick, and it shows what red usually bans.
+    let red = DraftState::new(Side::Red);
+    let bans = m.suggest_bans_knowing(&red, teams, ALL);
+    let score_of = |champ| score(&bans, champ);
+    let alone = m.suggest_bans_knowing(&red, on(Side::Blue, &x), ALL);
+    assert_eq!(score_of("Taliyah"), score(&alone, "Taliyah"));
+    let kinds = |champ: &str| -> Vec<EvidenceKind> {
+        let s = &bans[rank(&bans, champ)];
+        s.evidence.iter().map(|e| e.kind.clone()).collect()
+    };
+    assert!(
+        kinds("Orianna").contains(&EvidenceKind::BannedByTeam),
+        "a ban of Y"
+    );
+    assert!(kinds("Taliyah")
+        .iter()
+        .any(|k| matches!(k, EvidenceKind::PickedBy { player, .. } if player == "X Mid")));
+    // Each side picks what its own players play.
+    let picks = |side| m.suggest_picks_knowing(&DraftState::new(side), teams, None, ALL);
+    let (blue, red) = (picks(Side::Blue), picks(Side::Red));
+    assert!(score(&blue, "Taliyah") > score(&red, "Taliyah"));
+    assert!(score(&red, "Azir") > score(&blue, "Azir"));
 }
 
 #[test]
 fn evidence_names_the_player_first() {
     let (m, mut p, s) = (model(), profile(12), DraftState::new(Side::Blue));
-    let bans = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+    let bans = m.suggest_bans_knowing(&s, on(Side::Red, &p), ALL);
     let e = &bans[rank(&bans, "Taliyah")].evidence[0];
     let by = |player: &str| EvidenceKind::PickedBy {
         player: player.into(),
@@ -263,8 +299,8 @@ fn evidence_names_the_player_first() {
         None,
     );
     let mid = exact_game("x98", 1, ["X", "Y"], [X, Y], [X_BANS, Y_BANS], None);
-    p = OpponentProfile::build(&[&mid, &flex], &TeamId("X".into())).unwrap();
-    let bans = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+    p = TeamProfile::build(&[&mid, &flex], &TeamId("X".into())).unwrap();
+    let bans = m.suggest_bans_knowing(&s, on(Side::Red, &p), ALL);
     let names: Vec<_> = bans[rank(&bans, "Taliyah")]
         .evidence
         .iter()

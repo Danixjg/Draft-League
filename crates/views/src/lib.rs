@@ -8,13 +8,13 @@ pub mod icons;
 pub mod load;
 pub mod metrics;
 pub mod models;
-pub mod opponent_view;
 pub mod reasons;
 pub mod replay;
 pub mod sandbox;
 pub mod saved_draft;
 pub mod scout;
 pub mod stages;
+pub mod team_view;
 #[cfg(any(test, feature = "test-games"))]
 pub mod testing;
 

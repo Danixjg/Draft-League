@@ -36,14 +36,13 @@ export function lockedByGame(locked: LockedView[]): LockedGame[] {
   return out.sort((a, b) => a.game - b.game)
 }
 
-/** The heading over the suggestions: advice for us (`us`: our name, if it's known), a
- *  forecast for a known opponent. */
-export function suggestionTitle(view: DraftView, us: string | null = null): string {
+/** The heading over the suggestions: advice for us, a forecast for a known opponent. */
+export function suggestionTitle(view: DraftView): string {
   if (!view.suggestions_for) return 'Draft complete'
   const what = view.turn?.kind === 'Ban' ? 'bans' : 'picks'
   const role = view.suggestion_role ? ` · ${view.suggestion_role}` : ''
   const known = view.opponent && !view.opponent.note
   if (known && view.suggestions_for !== view.our_side) return `Likely ${what} for ${view.opponent?.team.name}${role}`
-  const side = view.suggestions_for === view.our_side ? (us ?? view.suggestions_for) : view.suggestions_for
+  const side = view.suggestions_for === view.our_side ? (view.us?.team.name ?? view.suggestions_for) : view.suggestions_for
   return `Suggested ${what} for ${side}${role}`
 }

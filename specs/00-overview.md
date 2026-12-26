@@ -5,7 +5,7 @@ Breaking League prepares a team for a Fearless series against a known opponent. 
 
 - **Scout:** what a team picks, bans and gets banned, how that changes through a series, and which objectives it takes first.
 - **Replay:** a real series turn by turn, with what the app would have shown that day.
-- **Draft:** a best-of series in which picks lock game by game, with ban and pick suggestions that know the opponent's players.
+- **Draft:** a best-of series in which picks lock game by game, with ban and pick suggestions that know the players of both teams.
 
 **The bar for a feature:** it does its job really well, shown on matches it has never seen or by a coach using it, or it isn't in the app. What missed the bar is listed in [Removed](#removed), so nobody builds it again without a better idea.
 
@@ -18,7 +18,7 @@ The hackathon build uses GRID pro match data (LCK, LEC, LTA and LCS, 2025–26).
 | `core-model` | Shared types and the held-out split | 01 |
 | `champions` | Champion names and icons from Data Dragon | 01 |
 | `grid-adapter` | GRID feeds → games: draft, line-ups, roles, first objectives | 02 |
-| `draft-engine` | Suggestions, series, opponents, training | 03, 10 |
+| `draft-engine` | Suggestions, series, teams, training | 03, 10 |
 | `views` | What each screen shows | 06 |
 | `app` | Desktop app: Tauri commands, files, downloads | 06 |
 | `web` | Web version, compiled to WebAssembly | 12 |

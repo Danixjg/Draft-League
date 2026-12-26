@@ -45,6 +45,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::draft_series_start,
             commands::draft_series_next,
             commands::draft_series_end,
+            commands::draft_set_us,
             commands::draft_set_opponent,
             commands::model_status,
             commands::settings_view,

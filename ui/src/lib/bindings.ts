@@ -40,6 +40,8 @@ export const commands = {
 	draftSeriesNext: (weWon: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_next", { weWon }, options),
 	/**  Leave the series; the current draft stays, without locks. */
 	draftSeriesEnd: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_end", undefined, options),
+	/**  Choose our own team. */
+	draftSetUs: (team: TeamRef, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_us", { team }, options),
 	/**  Choose the team this draft prepares for (`null`: none). */
 	draftSetOpponent: (team: TeamRef | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_opponent", { team }, options),
 	/**  Whether the draft model is loaded, and if not, why. */
@@ -138,8 +140,10 @@ export type DraftView = {
 	stub: boolean,
 	/**  The series this draft belongs to. */
 	series: SeriesView | null,
+	/**  Our team, once there is one in the match data or one was chosen. */
+	us: TeamView | null,
 	/**  The team this draft prepares for. */
-	opponent: OpponentView | null,
+	opponent: TeamView | null,
 };
 
 /**  Sent when a load of the games finishes (or fails); screens reload. */
@@ -227,28 +231,6 @@ export type ObjectiveRow = {
 	text: string,
 };
 
-export type OpponentPlayerView = {
-	name: string,
-	role: Role | null,
-	/**  Games the pool is counted from. */
-	games: number,
-	/**  Their most-played champions, at most [`SHOWN`]. */
-	champions: PoolChampionView[],
-	/**  Champions of the whole pool still available, out of `total`. */
-	left: number,
-	total: number,
-};
-
-export type OpponentView = {
-	team: TeamRef,
-	/**  The team's games in the match data, and the date of the latest. */
-	games: number,
-	latest: string | null,
-	players: OpponentPlayerView[],
-	/**  Why there are no players. */
-	note: string | null,
-};
-
 /**  Where each resolved path came from, so Settings can explain it. */
 export type PathSource = "Setting" | "Environment" | "Workspace" | "AppData" | "Missing";
 
@@ -267,6 +249,18 @@ export type PlayerPicksView = {
 	picks: number,
 	wins: number,
 	text: string,
+};
+
+export type PlayerView = {
+	name: string,
+	role: Role | null,
+	/**  Games the pool is counted from. */
+	games: number,
+	/**  Their most-played champions, at most [`SHOWN`]. */
+	champions: PoolChampionView[],
+	/**  Champions of the whole pool still available, out of `total`. */
+	left: number,
+	total: number,
 };
 
 export type PoolChampionView = {
@@ -401,6 +395,8 @@ export type ScoutIndex = {
 	events: string[],
 	/**  The team to open on: the one being prepared for, else the first. */
 	open_on: string | null,
+	/**  Our own team, which nobody prepares against. */
+	us: string | null,
 };
 
 export type ScoutView = {
@@ -561,6 +557,16 @@ export type TeamOption = {
 export type TeamRef = {
 	id: string,
 	name: string,
+};
+
+export type TeamView = {
+	team: TeamRef,
+	/**  The team's games in the match data, and the date of the latest. */
+	games: number,
+	latest: string | null,
+	players: PlayerView[],
+	/**  Why there are no players. */
+	note: string | null,
 };
 
 /**  How often the real choice was among our five suggestions. */

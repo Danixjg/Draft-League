@@ -2,7 +2,7 @@
 //! for, which the interface shows on hover and gives to screen readers.
 
 use crate::draft_view::name_of;
-use crate::opponent_view::record;
+use crate::team_view::record;
 use champions::Champions;
 use core_model::Role;
 use draft_engine::{Evidence, EvidenceKind, Suggestion};

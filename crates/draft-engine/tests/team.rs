@@ -4,7 +4,7 @@
 mod synth;
 
 use core_model::{GameRecord, PlayerId, Role, Side, TeamId};
-use draft_engine::{OpponentProfile, PlayerPool, POOL_GAMES};
+use draft_engine::{PlayerPool, TeamProfile, POOL_GAMES};
 use synth::*;
 
 const A: [&str; 5] = ["Aatrox", "Vi", "Ahri", "Jinx", "Rell"];
@@ -24,12 +24,12 @@ fn x_vs_y(n: usize, x: [&str; 5], winner: Option<Side>) -> GameRecord {
     )
 }
 
-fn profile(games: &[GameRecord], team: &str) -> Option<OpponentProfile> {
+fn profile(games: &[GameRecord], team: &str) -> Option<TeamProfile> {
     let refs: Vec<&GameRecord> = games.iter().collect();
-    OpponentProfile::build(&refs, &TeamId(team.into()))
+    TeamProfile::build(&refs, &TeamId(team.into()))
 }
 
-fn player(p: &OpponentProfile, role: Role) -> &PlayerPool {
+fn player(p: &TeamProfile, role: Role) -> &PlayerPool {
     p.lineup().iter().find(|x| x.role == Some(role)).unwrap()
 }
 

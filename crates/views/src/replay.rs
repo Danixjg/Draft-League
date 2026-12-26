@@ -3,12 +3,12 @@
 
 use crate::draft_view::{name_of, DraftView, NO_BAN_NAME};
 use crate::models::Models;
-use crate::opponent_view::{find_team, KnownTeam, TeamRef};
-use crate::sandbox::Sandbox;
+use crate::sandbox::{Known, Sandbox};
 use crate::scout::{self, GamesState, GamesStatus, TeamOption, HOME_TEAM};
+use crate::team_view::{find_team, KnownTeam, TeamRef};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, DraftAction, GameRecord, Role, SeriesId, Side};
-use draft_engine::{DraftModel, Opponent, Turn, METRIC_K};
+use draft_engine::{DraftModel, Turn, METRIC_K};
 use serde::Serialize;
 
 /// The series to choose from.
@@ -183,6 +183,7 @@ fn play(
 ) -> Result<(), String> {
     let most = wins(series, &us.id).max(wins(series, &them.id));
     let mut draft = Sandbox::new(Side::Blue);
+    draft.us = Some(us.clone());
     draft.opponent = Some(them.clone());
     draft.start_series(match most {
         1 => 1,
@@ -248,6 +249,7 @@ pub fn replay(
             draft: DraftModel::train(before, champions).with_weights(models.draft.weights),
             draft_trained: models.draft_trained,
         },
+        us: find_team(before, &us.id),
         them: find_team(before, &them.id),
         champions,
     };
@@ -300,19 +302,28 @@ impl ReplayGame {
 /// What the app knew when the series was played.
 struct Then<'a> {
     models: Models,
+    us: Option<KnownTeam>,
     them: Option<KnownTeam>,
     champions: &'a Champions,
 }
 
 impl Then<'_> {
+    fn known(&self) -> Known<'_> {
+        Known {
+            us: self.us.as_ref(),
+            them: self.them.as_ref(),
+        }
+    }
+
     fn turn(&self, draft: &Sandbox, g: &GameRecord, event: Event<'_>) -> ReplayTurn {
         let status = GamesStatus {
             state: GamesState::Ready,
             games: self.models.draft.games(),
             message: None,
         };
-        let known = self.them.as_ref();
-        let view = draft.view_against(&self.models, known, &status, self.champions, None);
+        let us = draft.us.as_ref();
+        let known = self.known();
+        let view = draft.view_knowing(&self.models, us, known, &status, self.champions, None);
         let choice = draft.state.next_turn().and_then(|turn| match event {
             Event::Chose(a) => Some(self.choice(draft, g, turn, a)),
             Event::LostBan => Some(ReplayChoice {
@@ -330,10 +341,7 @@ impl Then<'_> {
 
     fn choice(&self, draft: &Sandbox, g: &GameRecord, turn: Turn, a: &DraftAction) -> ReplayChoice {
         let model = &self.models.draft;
-        let opponent = self.them.as_ref().map(|k| Opponent {
-            side: draft.state.our_side.opponent(),
-            profile: &k.profile,
-        });
+        let teams = self.known().teams(draft.state.our_side);
         // As the Draft screen does: the draft seen by whoever moves.
         let mut s = draft.state.clone();
         s.our_side = turn.side;
@@ -354,11 +362,11 @@ impl Then<'_> {
             champion: Some(a.champion.0.clone()),
             name: name_of(self.champions, &a.champion),
             place: match turn.kind {
-                ActionKind::Ban => place(model.ban_odds(&s, opponent)),
-                ActionKind::Pick => place(model.pick_odds(&s, opponent, None)),
+                ActionKind::Ban => place(model.ban_odds(&s, teams)),
+                ActionKind::Pick => place(model.pick_odds(&s, teams, None)),
             },
             role,
-            place_in_role: role.and_then(|r| place(model.pick_odds(&s, opponent, Some(r)))),
+            place_in_role: role.and_then(|r| place(model.pick_odds(&s, teams, Some(r)))),
         }
     }
 }

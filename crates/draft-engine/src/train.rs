@@ -68,7 +68,7 @@ pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
         |_| true,
         |d| {
             let (model, s) = (d.model, d.draft);
-            let profile = d.team.map(|t| t.profile);
+            let profile = d.about;
             let open = model.available(s);
             let taken = open
                 .iter()

@@ -8,10 +8,10 @@ use tauri::State;
 use views::draft_view::DraftView;
 use views::icons::{icon_index as index_of, IconIndex, IconSheets};
 use views::models::ModelStatus;
-use views::opponent_view::TeamRef;
 use views::replay::{self, Replay, ReplayIndex};
 use views::sandbox::Sandbox;
 use views::scout::{self, ScoutFilter, ScoutIndex, ScoutView};
+use views::team_view::TeamRef;
 use views::AppInfo;
 
 #[tauri::command]
@@ -117,6 +117,14 @@ pub fn draft_series_next(
     sandbox_view(&state, None)
 }
 
+/// Choose our own team.
+#[tauri::command]
+#[specta::specta]
+pub fn draft_set_us(state: State<'_, AppState>, team: TeamRef) -> Result<DraftView, String> {
+    state.edit_sandbox(|s| s.set_us(team))??;
+    sandbox_view(&state, None)
+}
+
 /// Choose the team this draft prepares for (`null`: none).
 #[tauri::command]
 #[specta::specta]
@@ -124,7 +132,7 @@ pub fn draft_set_opponent(
     state: State<'_, AppState>,
     team: Option<TeamRef>,
 ) -> Result<DraftView, String> {
-    state.edit_sandbox(|s| s.opponent = team)?;
+    state.edit_sandbox(|s| s.set_opponent(team))??;
     sandbox_view(&state, None)
 }
 
@@ -199,7 +207,10 @@ pub fn assets_download(app: tauri::AppHandle, state: State<'_, AppState>) -> Res
 #[specta::specta]
 pub fn scout_index(state: State<'_, AppState>) -> Result<ScoutIndex, String> {
     let (games, status) = (state.games().games(), state.games().status());
-    state.with_sandbox(|s| scout::scout_index(&games, status, s.opponent.as_ref()))
+    state.with_sandbox(|s| {
+        let us = s.our_team(&games);
+        scout::scout_index(&games, status, us, s.opponent.as_ref())
+    })
 }
 
 /// The series that can be replayed.

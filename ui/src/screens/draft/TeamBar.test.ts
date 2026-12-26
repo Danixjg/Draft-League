@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OpponentView, TeamOption, TeamRef } from '../../lib/bindings'
-import OpponentBar from './OpponentBar.svelte'
+import type { TeamView, TeamOption, TeamRef } from '../../lib/bindings'
+import TeamBar from './TeamBar.svelte'
 
 vi.mock('../../lib/iconStore.svelte', () => ({
   iconStore: () => ({ lookup: { index: null, sheets: {} }, load() {} }),
@@ -12,7 +12,7 @@ const teams: TeamOption[] = [
   { id: 'x', name: 'Team X', games: 48 },
   { id: 'y', name: 'Team Y', games: 30 },
 ]
-const known: OpponentView = {
+const known: TeamView = {
   team: { id: 'x', name: 'Team X' },
   games: 48,
   latest: '2026-10-03',
@@ -37,16 +37,16 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function render(opponent: OpponentView | null, onchoose: (t: TeamRef | null) => void = () => {}, list = teams) {
+function render(opponent: TeamView | null, onchoose: (t: TeamRef | null) => void = () => {}, list = teams, us: TeamView | null = null) {
   const target = document.createElement('div')
   document.body.appendChild(target)
-  mounted.push(mount(OpponentBar, { target, props: { opponent, teams: list, status: 'Loading the pro games…', onchoose } }))
+  mounted.push(mount(TeamBar, { target, props: { us, opponent, teams: list, status: 'Loading the pro games…', onchoose } }))
   flushSync()
   return target
 }
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim()
 
-describe('OpponentBar', () => {
+describe('TeamBar', () => {
   it('lists each player with their picks, what is gone and what is left', () => {
     const el = render(known)
     expect(text(el)).toContain('48 games, latest 2026-10-03')
@@ -68,6 +68,28 @@ describe('OpponentBar', () => {
     expect(azir.classList.contains('gone')).toBe(true)
     expect(azir.getAttribute('title')).toBe('Azir: picked in 7 of 40 games, won 4. Locked since game 1')
     expect(text(azir.querySelector('.sr'))).toBe(`${azir.getAttribute('title')}.`)
+  })
+
+  it('shows our own players instead when asked, and when there is no opponent', () => {
+    const us: TeamView = { ...known, team: { id: 'c9', name: 'Cloud9' }, games: 142, players: [{ ...known.players[0], name: 'Our mid' }] }
+    const el = render(known, () => {}, teams, us)
+    const chip = (name: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === name)!
+    expect(chip('Team X').getAttribute('aria-pressed')).toBe('true')
+    chip('Cloud9').click()
+    flushSync()
+    expect(text(el.querySelector('li.player .name'))).toBe('Our mid')
+    expect(text(el)).toContain('142 games')
+    chip('Team X').click()
+    flushSync()
+    expect(text(el.querySelector('li.player .name'))).toBe('Player B')
+    const alone = render(null, () => {}, teams, us)
+    expect(text(alone.querySelector('li.player .name'))).toBe('Our mid')
+  })
+
+  it('does not offer our own team as the opponent', () => {
+    const us: TeamView = { ...known, team: { id: 'y', name: 'Team Y' } }
+    const options = [...render(null, () => {}, teams, us).querySelectorAll('option')]
+    expect(options.filter((o) => o.disabled).map((o) => o.value)).toEqual(['y'])
   })
 
   it('chooses a team by id and name, or none', () => {

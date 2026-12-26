@@ -1,11 +1,11 @@
-//! The opponent on the Draft screen (specs/10-opponent-draft.md): who they are, each
-//! player's champions, and what is left of them in this draft.
+//! A team on the Draft screen (specs/10-opponent-draft.md), ours or theirs: who they are,
+//! each player's champions, and what is left of them in this draft.
 
 use crate::draft_view::name_of;
 use crate::scout::{GamesState, GamesStatus};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, Role, TeamId};
-use draft_engine::{DraftState, OpponentProfile, PlayerPool, Series};
+use draft_engine::{DraftState, PlayerPool, Series, TeamProfile};
 use serde::{Deserialize, Serialize};
 
 /// Champions shown per player.
@@ -32,7 +32,7 @@ pub struct PoolChampionView {
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct OpponentPlayerView {
+pub struct PlayerView {
     pub name: String,
     pub role: Option<Role>,
     /// Games the pool is counted from.
@@ -45,12 +45,12 @@ pub struct OpponentPlayerView {
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
-pub struct OpponentView {
+pub struct TeamView {
     pub team: TeamRef,
     /// The team's games in the match data, and the date of the latest.
     pub games: u32,
     pub latest: Option<String>,
-    pub players: Vec<OpponentPlayerView>,
+    pub players: Vec<PlayerView>,
     /// Why there are no players.
     pub note: Option<String>,
 }
@@ -58,7 +58,7 @@ pub struct OpponentView {
 /// A team found in the match data.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KnownTeam {
-    pub profile: OpponentProfile,
+    pub profile: TeamProfile,
     pub games: u32,
     pub latest: String,
 }
@@ -67,7 +67,7 @@ pub struct KnownTeam {
 pub fn find_team(games: &[GameRecord], team: &str) -> Option<KnownTeam> {
     let id = TeamId(team.into());
     let records: Vec<&GameRecord> = games.iter().collect();
-    let profile = OpponentProfile::build(&records, &id)?;
+    let profile = TeamProfile::build(&records, &id)?;
     let theirs: Vec<&GameRecord> = games
         .iter()
         .filter(|g| g.game.valid && g.teams.iter().any(|(t, _, _)| t == &id))
@@ -80,17 +80,17 @@ pub fn find_team(games: &[GameRecord], team: &str) -> Option<KnownTeam> {
 }
 
 /// The panel for `team`, against the draft on screen.
-pub fn opponent_view(
+pub fn team_view(
     team: &TeamRef,
     known: Option<&KnownTeam>,
     status: &GamesStatus,
     state: &DraftState,
     series: Option<&Series>,
     champions: &Champions,
-) -> OpponentView {
+) -> TeamView {
     let note = match (known, status.state) {
         (Some(_), _) => None,
-        (None, GamesState::NoData) => Some("Opponents need the match data (see Settings)."),
+        (None, GamesState::NoData) => Some("Teams need the match data (see Settings)."),
         (None, GamesState::Loading) => Some("Match data is still loading…"),
         (None, GamesState::Failed) => Some("The match data could not be read (see Settings)."),
         (None, GamesState::Ready) => Some("No games for this team."),
@@ -102,7 +102,7 @@ pub fn opponent_view(
             .map(|p| player_view(p, state, series, champions))
             .collect()
     });
-    OpponentView {
+    TeamView {
         team: team.clone(),
         games: known.map_or(0, |k| k.games),
         latest: known.map(|k| k.latest.clone()),
@@ -116,14 +116,14 @@ fn player_view(
     state: &DraftState,
     series: Option<&Series>,
     champions: &Champions,
-) -> OpponentPlayerView {
+) -> PlayerView {
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let left = p
         .champions
         .iter()
         .filter(|e| !state.is_unavailable(&e.champion))
         .count();
-    OpponentPlayerView {
+    PlayerView {
         name: p.name.clone(),
         role: p.role,
         games: p.games,
@@ -212,7 +212,7 @@ mod tests {
             .collect()
     }
 
-    fn view(known: &KnownTeam, state: &DraftState, series: Option<&Series>) -> OpponentView {
+    fn view(known: &KnownTeam, state: &DraftState, series: Option<&Series>) -> TeamView {
         let team = TeamRef {
             id: "RED".into(),
             name: "Team RED".into(),
@@ -223,7 +223,7 @@ mod tests {
             message: None,
         };
         let c = Champions::load_bundled().unwrap();
-        opponent_view(&team, Some(known), &status, state, series, &c)
+        team_view(&team, Some(known), &status, state, series, &c)
     }
 
     #[test]

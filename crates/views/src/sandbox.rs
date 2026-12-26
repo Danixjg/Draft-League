@@ -3,19 +3,36 @@
 
 use crate::draft_view::{draft_view, name_of, Advice, DraftView, LockedView, SeriesView};
 use crate::models::Models;
-use crate::opponent_view::{find_team, opponent_view, KnownTeam, TeamRef};
-use crate::scout::GamesStatus;
+use crate::scout::{club, GamesStatus, HOME_TEAM};
+use crate::team_view::{find_team, team_view, KnownTeam, TeamRef};
 use champions::Champions;
 use core_model::{ChampionId, GameRecord, Role, Side};
-use draft_engine::{DraftState, Opponent, Series};
+use draft_engine::{DraftState, Series, Teams};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sandbox {
     pub state: DraftState,
     /// The best-of series the current draft belongs to, if one was started.
     pub series: Option<Series>,
+    /// Our team, once it was chosen. See [`Self::our_team`].
+    pub us: Option<TeamRef>,
     /// The team we're preparing for. Kept until another one is chosen.
     pub opponent: Option<TeamRef>,
+}
+
+/// What the match data knows about the two teams.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Known<'a> {
+    pub us: Option<&'a KnownTeam>,
+    pub them: Option<&'a KnownTeam>,
+}
+
+impl<'a> Known<'a> {
+    /// By side, for the suggestions.
+    pub fn teams(self, our_side: Side) -> Teams<'a> {
+        let profile = |k: &'a KnownTeam| &k.profile;
+        Teams::new(our_side, self.us.map(profile), self.them.map(profile))
+    }
 }
 
 /// What the Draft screen opens on: game 1 of a Fearless best of 3, the usual
@@ -34,8 +51,28 @@ impl Sandbox {
         Self {
             state: DraftState::new(our_side),
             series: None,
+            us: None,
             opponent: None,
         }
+    }
+
+    /// Our team: the one that was chosen, else [`HOME_TEAM`] unless it is the opponent.
+    pub fn our_team(&self, games: &[GameRecord]) -> Option<TeamRef> {
+        let home = || club(games, HOME_TEAM);
+        let other = |t: &TeamRef| self.opponent.as_ref().is_none_or(|o| o.id != t.id);
+        self.us.clone().or_else(|| home().filter(other))
+    }
+
+    pub fn set_us(&mut self, team: TeamRef) -> Result<(), String> {
+        two_teams(Some(&team), self.opponent.as_ref())?;
+        self.us = Some(team);
+        Ok(())
+    }
+
+    pub fn set_opponent(&mut self, team: Option<TeamRef>) -> Result<(), String> {
+        two_teams(self.us.as_ref(), team.as_ref())?;
+        self.opponent = team;
+        Ok(())
     }
 
     /// The Draft screen: this draft with suggestions, series and opponent.
@@ -47,15 +84,22 @@ impl Sandbox {
         champions: &Champions,
         role: Option<Role>,
     ) -> DraftView {
-        let known = self.opponent.as_ref().and_then(|t| find_team(games, &t.id));
-        self.view_against(models, known.as_ref(), status, champions, role)
+        let our_team = self.our_team(games);
+        let find = |t: Option<&TeamRef>| t.and_then(|t| find_team(games, &t.id));
+        let (us, them) = (find(our_team.as_ref()), find(self.opponent.as_ref()));
+        let known = Known {
+            us: us.as_ref(),
+            them: them.as_ref(),
+        };
+        self.view_knowing(models, our_team.as_ref(), known, status, champions, role)
     }
 
-    /// [`Self::view`] with what is `known` about the opponent.
-    pub(crate) fn view_against(
+    /// [`Self::view`] for `our_team`, with what is `known` about the teams.
+    pub(crate) fn view_knowing(
         &self,
         models: &Models,
-        known: Option<&KnownTeam>,
+        our_team: Option<&TeamRef>,
+        known: Known<'_>,
         status: &GamesStatus,
         champions: &Champions,
         role: Option<Role>,
@@ -63,17 +107,16 @@ impl Sandbox {
         let advice = Advice {
             model: &models.draft,
             stub: !models.draft_trained,
-            opponent: known.map(|k| Opponent {
-                side: self.state.our_side.opponent(),
-                profile: &k.profile,
-            }),
+            teams: known.teams(self.state.our_side),
         };
         let mut view = draft_view(&self.state, advice, champions, role);
         view.series = self.series_view(champions);
-        view.opponent = self.opponent.as_ref().map(|t| {
+        let team = |team: &TeamRef, known| {
             let series = self.series.as_ref();
-            opponent_view(t, known, status, &self.state, series, champions)
-        });
+            team_view(team, known, status, &self.state, series, champions)
+        };
+        view.us = our_team.map(|t| team(t, known.us));
+        view.opponent = self.opponent.as_ref().map(|t| team(t, known.them));
         view.can_undo = self.can_undo();
         view
     }
@@ -231,6 +274,15 @@ impl Sandbox {
             }
             None => false,
         }
+    }
+}
+
+fn two_teams(us: Option<&TeamRef>, them: Option<&TeamRef>) -> Result<(), String> {
+    match (us, them) {
+        (Some(us), Some(them)) if us.id == them.id => {
+            Err(format!("{} can't play against itself", us.name))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -442,14 +494,83 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_view_says_why_an_opponent_has_no_players() {
+    fn we_are_the_home_team_until_another_is_chosen() {
+        let c = champs();
+        let (m, mut games) = (models(&c), games());
+        games[1].teams[0].1 = "Cloud9 Kia".into();
+        let mut s = Sandbox::new(Side::Blue);
+        let us = |s: &Sandbox, games: &[GameRecord]| {
+            let view = s.view(&m, games, &ready(), &c, None);
+            view.us.map(|t| (t.team.name, t.games))
+        };
+        assert_eq!(us(&s, &games), Some(("Cloud9 Kia".into(), 2)));
+        assert_eq!(us(&s, &[]), None, "nobody to be yet");
+        // Somebody else prepares against the home team.
+        s.opponent = Some(team("BLUE"));
+        assert_eq!(us(&s, &games), None);
+        s.opponent = None;
+        s.set_us(team("RED")).unwrap();
+        assert_eq!(us(&s, &games), Some(("Team RED".into(), 2)));
+        assert_eq!(us(&s, &[]), Some(("Team RED".into(), 0)), "chosen stays");
+    }
+
+    #[test]
+    fn nobody_plays_against_themselves() {
+        let mut s = Sandbox::new(Side::Blue);
+        s.set_us(team("BLUE")).unwrap();
+        s.set_opponent(Some(team("RED"))).unwrap();
+        assert!(s.set_opponent(Some(team("BLUE"))).is_err());
+        assert!(s.set_us(team("RED")).is_err());
+        assert_eq!(
+            (s.us.clone(), s.opponent.clone()),
+            (Some(team("BLUE")), Some(team("RED")))
+        );
+        s.set_opponent(None).unwrap();
+        s.set_us(team("RED")).unwrap();
+    }
+
+    #[test]
+    fn our_players_count_for_our_picks_and_their_bans() {
+        let c = champs();
+        let mut games = games();
+        // Our top laner plays K'Sante, theirs bans Ahri.
+        for g in &mut games {
+            g.participants[0].role = Some(Role::Top);
+            g.participants[0].name = "Bo".into();
+        }
+        let trained = Models::trained(DraftModel::train(&games, &c));
+        let mut s = Sandbox::new(Side::Blue);
+        s.set_us(team("BLUE")).unwrap();
+        s.set_opponent(Some(team("RED"))).unwrap();
+        let of = |s: &Sandbox, champion: &str| {
+            let v = s.view(&trained, &games, &ready(), &c, None);
+            let x = v
+                .suggestions
+                .into_iter()
+                .find(|x| x.champion == champion)
+                .unwrap();
+            x.players.into_iter().map(|p| p.name).collect::<Vec<_>>()
+        };
+        assert_eq!(of(&s, "Jinx"), ["Ada"], "our ban: what their player picks");
+        s.apply(&c, "Zyra").unwrap();
+        assert_eq!(of(&s, "KSante"), ["Bo"], "their ban: what ours picks");
+        for ban in ["Zed", "Zoe", "Zac", "Yone", "Yuumi"] {
+            s.apply(&c, ban).unwrap();
+        }
+        assert_eq!(of(&s, "KSante"), ["Bo"], "our pick");
+        s.apply(&c, "Garen").unwrap();
+        assert_eq!(of(&s, "Jinx"), ["Ada"], "their pick");
+    }
+
+    #[test]
+    fn the_view_says_why_a_team_has_no_players() {
         use crate::scout::GamesState::{Failed, Loading, NoData, Ready};
         let c = champs();
         let m = models(&c);
         let mut s = Sandbox::new(Side::Blue);
         s.opponent = Some(team("RED"));
         for (state, note) in [
-            (NoData, "Opponents need the match data (see Settings)."),
+            (NoData, "Teams need the match data (see Settings)."),
             (Loading, "Match data is still loading…"),
             (Failed, "The match data could not be read (see Settings)."),
             (Ready, "No games for this team."),

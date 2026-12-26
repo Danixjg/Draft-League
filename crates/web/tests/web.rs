@@ -92,6 +92,12 @@ fn a_draft_is_played_with_the_names_the_interface_sends() {
     let team = json!({ "team": { "id": "TL", "name": "TL" } });
     let view = ask(&mut page, "draft_set_opponent", team).unwrap();
     assert_eq!(view["opponent"]["team"]["name"], "TL");
+    assert_eq!(view["us"]["team"]["id"], "C9", "the home team");
+    let team = json!({ "team": { "id": "LYON", "name": "LYON" } });
+    let view = ask(&mut page, "draft_set_us", team).unwrap();
+    assert_eq!(view["us"]["team"]["name"], "LYON");
+    let us = json!({ "team": { "id": "TL", "name": "TL" } });
+    assert!(ask(&mut page, "draft_set_us", us).is_err(), "the opponent");
     let filter = json!({ "team": "C9", "filter": { "event": null, "from": null, "to": null } });
     let scout = ask(&mut page, "scout_team", filter).unwrap();
     assert_eq!(scout["games"], 2);

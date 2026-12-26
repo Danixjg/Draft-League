@@ -2,8 +2,8 @@
 //! often, and when, it takes each objective first. Filters: event and date range.
 
 use crate::draft_view::name_of;
-use crate::opponent_view::{record, TeamRef};
 use crate::stages::{stages, StageView};
+use crate::team_view::{record, TeamRef};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, ObjectiveKind, Side, TeamId};
 use serde::{Deserialize, Serialize};
@@ -129,11 +129,14 @@ pub struct ScoutIndex {
     pub events: Vec<String>,
     /// The team to open on: the one being prepared for, else the first.
     pub open_on: Option<String>,
+    /// Our own team, which nobody prepares against.
+    pub us: Option<String>,
 }
 
 pub fn scout_index(
     games: &[GameRecord],
     status: GamesStatus,
+    us: Option<TeamRef>,
     opponent: Option<&TeamRef>,
 ) -> ScoutIndex {
     let teams = teams(games);
@@ -146,28 +149,38 @@ pub fn scout_index(
         teams,
         events: events(games),
         open_on,
+        us: us.map(|t| t.id),
     }
 }
 
 /// Whose coaches this is for, as its team name starts whoever sponsors it.
 pub const HOME_TEAM: &str = "Cloud9";
 
-/// The team that the club `name` played last, whoever sponsors it that season.
-pub fn last_opponent(games: &[GameRecord], name: &str) -> Option<TeamRef> {
+/// The club `name`, as it was called in its latest game, and the team it played then.
+fn latest_game(games: &[GameRecord], name: &str) -> Option<[TeamRef; 2]> {
     let played = games.iter().filter_map(|g| {
         let [a, b] = &g.teams;
-        let them = match (a.1.starts_with(name), b.1.starts_with(name)) {
-            (true, _) => b,
-            (_, true) => a,
-            _ => return None,
-        };
-        Some((&g.date, them))
+        match (a.1.starts_with(name), b.1.starts_with(name)) {
+            (true, _) => Some((&g.date, [a, b])),
+            (_, true) => Some((&g.date, [b, a])),
+            _ => None,
+        }
     });
-    let (_, (id, name, _)) = played.max_by_key(|(date, _)| *date)?;
-    Some(TeamRef {
+    let (_, teams) = played.max_by_key(|(date, _)| *date)?;
+    Some(teams.map(|(id, name, _)| TeamRef {
         id: id.0.clone(),
         name: name.clone(),
-    })
+    }))
+}
+
+/// The team of the club `name`, whoever sponsors it that season.
+pub fn club(games: &[GameRecord], name: &str) -> Option<TeamRef> {
+    latest_game(games, name).map(|[us, _]| us)
+}
+
+/// The team that the club `name` played last.
+pub fn last_opponent(games: &[GameRecord], name: &str) -> Option<TeamRef> {
+    latest_game(games, name).map(|[_, them]| them)
 }
 
 const TOP: usize = 10;
@@ -374,7 +387,8 @@ mod tests {
             games: 2,
             message: None,
         };
-        let open_on = |opponent: Option<&TeamRef>| scout_index(&games, ready(), opponent).open_on;
+        let open_on =
+            |opponent: Option<&TeamRef>| scout_index(&games, ready(), None, opponent).open_on;
         let team = |id: &str| TeamRef {
             id: id.into(),
             name: id.into(),
@@ -382,7 +396,9 @@ mod tests {
         assert_eq!(open_on(None).as_deref(), Some("C9"), "most games");
         assert_eq!(open_on(Some(&team("TL"))).as_deref(), Some("TL"));
         assert_eq!(open_on(Some(&team("gone"))).as_deref(), Some("C9"));
-        assert_eq!(scout_index(&[], ready(), None).open_on, None);
+        assert_eq!(scout_index(&[], ready(), None, None).open_on, None);
+        let us = scout_index(&games, ready(), Some(team("FLY")), None).us;
+        assert_eq!(us.as_deref(), Some("FLY"));
     }
 
     #[test]
@@ -396,6 +412,9 @@ mod tests {
         games[1].teams[0].1 = "Cloud9".into();
         assert_eq!(last_opponent(&games, "Cloud9").unwrap().id, "FLY");
         assert_eq!(last_opponent(&games, "T1"), None);
+        // Under the name of its latest sponsor.
+        assert_eq!(club(&games, "Cloud9").unwrap().name, "Cloud9 Kia");
+        assert_eq!(club(&games, "T1"), None);
     }
 
     #[test]

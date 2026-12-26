@@ -7,10 +7,11 @@
   import { iconStore } from '../lib/iconStore.svelte'
   import { statusText } from '../lib/scout'
   import ChampionGrid from './draft/ChampionGrid.svelte'
-  import OpponentBar from './draft/OpponentBar.svelte'
   import SeriesBar from './draft/SeriesBar.svelte'
   import Suggestions from './draft/Suggestions.svelte'
+  import TeamBar from './draft/TeamBar.svelte'
   import TeamColumn from './draft/TeamColumn.svelte'
+  import TeamSelect from './draft/TeamSelect.svelte'
 
   const icons = iconStore()
   void icons.load()
@@ -56,6 +57,15 @@
     {#if view}
       <label>
         We are
+        <TeamSelect
+          team={view.us?.team ?? null}
+          teams={scout?.teams ?? []}
+          not={view.opponent?.team.id}
+          onchoose={(team) => team && run(commands.draftSetUs(team))}
+        />
+      </label>
+      <label>
+        on
         <select value={view.our_side} disabled={fixed} onchange={(e) => arrange(e.currentTarget.value as Side, view!.we_draft_first)}>
           <option value="Blue">Blue side</option>
           <option value="Red">Red side</option>
@@ -83,7 +93,8 @@
       onnext={(weWon) => run(commands.draftSeriesNext(weWon))}
       onend={() => run(commands.draftSeriesEnd())}
     />
-    <OpponentBar
+    <TeamBar
+      us={view.us}
       opponent={view.opponent}
       teams={scout?.teams ?? []}
       status={scout ? statusText(scout.status) : ''}

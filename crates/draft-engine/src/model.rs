@@ -4,8 +4,8 @@
 
 use crate::history::{Beside, ChampStats, History};
 use crate::logit::{odds, value};
-use crate::opponent::{Opponent, OpponentProfile};
 use crate::state::{DraftState, EarlierBan};
+use crate::team::{TeamProfile, Teams};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, Role, Side};
 use serde::{Deserialize, Serialize};
@@ -45,15 +45,16 @@ pub enum EvidenceKind {
     Into { champion: ChampionId, games: u32 },
     /// The same for the bot champion next to a support, or the other way round.
     With { champion: ChampionId, games: u32 },
-    /// One of the opponent's players picks it. Value = picks, sample = their games.
+    /// A player of a known team picks it: of the picking one, or of the one that is banned
+    /// against. Value = picks, sample = their games.
     PickedBy {
         player: String,
         wins: u32,
         known_results: u32,
     },
-    /// The opponent bans it. Value = bans, sample = their games.
+    /// The banning team bans it. Value = bans, sample = its games.
     BannedByTeam,
-    /// Others ban it against the opponent. Value = bans, sample = their games.
+    /// Others ban it against the other team. Value = bans, sample = that team's games.
     BannedAgainst,
     /// The banning team banned it earlier in the series, last in `game`. Value = in how
     /// many games, sample = the games played.
@@ -227,7 +228,7 @@ impl DraftModel {
         &self,
         s: &DraftState,
         side: Side,
-        profile: Option<&OpponentProfile>,
+        profile: Option<&TeamProfile>,
         role: Role,
     ) -> Vec<PickReasons> {
         let shares = self.history.pick_shares(role);
@@ -257,12 +258,7 @@ impl DraftModel {
 
     /// How often the player in `role` picks each champion, starting from how often
     /// everybody does (`shares`), which is all we have for an unknown player.
-    fn player_shares(
-        &self,
-        profile: Option<&OpponentProfile>,
-        role: Role,
-        shares: &[f32],
-    ) -> Vec<f32> {
+    fn player_shares(&self, profile: Option<&TeamProfile>, role: Role, shares: &[f32]) -> Vec<f32> {
         let all: f32 = shares.iter().sum();
         let usual: Vec<f32> = shares.iter().map(|x| x / all).collect();
         match profile.and_then(|p| p.player(role)) {
@@ -276,7 +272,7 @@ impl DraftModel {
     pub(crate) fn ban_reasons(
         &self,
         s: &DraftState,
-        profile: Option<&OpponentProfile>,
+        profile: Option<&TeamProfile>,
         open: &[Role],
     ) -> Vec<BanReasons> {
         let banned = self.history.ban_shares(is_last_bans(s));
@@ -309,7 +305,7 @@ impl DraftModel {
 
     /// How often others ban each champion against a team, starting from how often it is
     /// banned at all, which is all we have for an unknown team.
-    fn banned_against_shares(&self, profile: Option<&OpponentProfile>) -> Vec<f32> {
+    fn banned_against_shares(&self, profile: Option<&TeamProfile>) -> Vec<f32> {
         let [first, last] = [false, true].map(|last| self.history.ban_shares(last));
         let usual: Vec<f32> = first.iter().zip(&last).map(|(a, b)| a + b).collect();
         match profile {
@@ -338,14 +334,10 @@ impl DraftModel {
     }
 
     /// Every champion our side can still ban with its odds, the most likely first (ties in
-    /// roster order). See [`Self::suggest_bans_against`].
-    pub fn ban_odds(
-        &self,
-        s: &DraftState,
-        opponent: Option<Opponent<'_>>,
-    ) -> Vec<(&ChampionId, f32)> {
+    /// roster order). See [`Self::suggest_bans_knowing`].
+    pub fn ban_odds(&self, s: &DraftState, teams: Teams<'_>) -> Vec<(&ChampionId, f32)> {
         let target = s.our_side.opponent();
-        let profile = opponent.filter(|o| o.side == target).map(|o| o.profile);
+        let profile = teams.on(target);
         let from = self.available(s);
         let weights = &self.weights.ban[usize::from(is_last_bans(s))];
         let reasons = self.ban_reasons(s, profile, &self.open_roles(s, target));
@@ -354,15 +346,15 @@ impl DraftModel {
     }
 
     /// Every champion our side can still pick in `role`, or in any open one, as
-    /// [`Self::ban_odds`]. See [`Self::suggest_picks_against`].
+    /// [`Self::ban_odds`]. See [`Self::suggest_picks_knowing`].
     pub fn pick_odds(
         &self,
         s: &DraftState,
-        opponent: Option<Opponent<'_>>,
+        teams: Teams<'_>,
         role: Option<Role>,
     ) -> Vec<(&ChampionId, f32)> {
         let side = s.our_side;
-        let profile = opponent.filter(|o| o.side == side).map(|o| o.profile);
+        let profile = teams.on(side);
         let open = role.map_or_else(|| self.open_roles(s, side), |r| vec![r]);
         let mut from = self.available(s);
         if let Some(r) = role {
@@ -391,23 +383,23 @@ impl DraftModel {
 
     /// Bans for our side: what the other team is likely to want.
     pub fn suggest_bans(&self, s: &DraftState, n: usize) -> Vec<Suggestion> {
-        self.suggest_bans_against(s, None, n)
+        self.suggest_bans_knowing(s, Teams::default(), n)
     }
 
-    /// [`Self::suggest_bans`] with a known opponent. Our bans count what their players
-    /// pick. On their turn (`our_side` is theirs) nobody knows our players, and what they
-    /// usually ban is shown but, on past drafts, didn't help to predict them.
-    pub fn suggest_bans_against(
+    /// [`Self::suggest_bans`] with known teams. What the other team's players pick counts,
+    /// and what others ban against it. What the banning team usually bans is shown but, on
+    /// past drafts, didn't help to predict it.
+    pub fn suggest_bans_knowing(
         &self,
         s: &DraftState,
-        opponent: Option<Opponent<'_>>,
+        teams: Teams<'_>,
         n: usize,
     ) -> Vec<Suggestion> {
         let target = s.our_side.opponent();
         let open = self.open_roles(s, target);
-        let profile = opponent.filter(|o| o.side == target).map(|o| o.profile);
-        let banning = opponent.filter(|o| o.side == s.our_side).map(|o| o.profile);
-        self.with_reasons(self.ban_odds(s, opponent), n, |c| {
+        let profile = teams.on(target);
+        let banning = teams.on(s.our_side);
+        self.with_reasons(self.ban_odds(s, teams), n, |c| {
             let mut evidence = self.evidence(c, &open, profile, None);
             if let Some(p) = banning.filter(|p| p.bans(c) > 0) {
                 let bans = p.bans(c) as f32;
@@ -425,22 +417,21 @@ impl DraftModel {
 
     /// Picks for our side: any role still open, or only champions played in `role`.
     pub fn suggest_picks(&self, s: &DraftState, role: Option<Role>, n: usize) -> Vec<Suggestion> {
-        self.suggest_picks_against(s, None, role, n)
+        self.suggest_picks_knowing(s, Teams::default(), role, n)
     }
 
-    /// [`Self::suggest_picks`] with a known opponent: only their own picks
-    /// (`our_side` is theirs) count their players' champions.
-    pub fn suggest_picks_against(
+    /// [`Self::suggest_picks`] with known teams: the champions of our players count.
+    pub fn suggest_picks_knowing(
         &self,
         s: &DraftState,
-        opponent: Option<Opponent<'_>>,
+        teams: Teams<'_>,
         role: Option<Role>,
         n: usize,
     ) -> Vec<Suggestion> {
         let side = s.our_side;
-        let profile = opponent.filter(|o| o.side == side).map(|o| o.profile);
+        let profile = teams.on(side);
         let open = role.map_or_else(|| self.open_roles(s, side), |r| vec![r]);
-        self.with_reasons(self.pick_odds(s, opponent, role), n, |c| {
+        self.with_reasons(self.pick_odds(s, teams, role), n, |c| {
             self.evidence(c, &open, profile, Some(s))
         })
     }
@@ -468,7 +459,7 @@ impl DraftModel {
         &self,
         c: &ChampionId,
         roles: &[Role],
-        profile: Option<&OpponentProfile>,
+        profile: Option<&TeamProfile>,
         draft: Option<&DraftState>,
     ) -> Vec<Evidence> {
         let Some(i) = self.history.place(c) else {

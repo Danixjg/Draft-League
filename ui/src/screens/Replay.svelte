@@ -182,7 +182,7 @@
       <TeamColumn team={now.view.blue} name={now.view.our_side === 'Blue' ? names.us : names.them} />
       <div class="center">
         {#if now.choice}
-          <Suggestions view={now.view} chosen={now.choice.champion} us={names.us} />
+          <Suggestions view={now.view} chosen={now.choice.champion} />
         {:else}
           <div class="panel">
             <h2>In game {game.number}</h2>
@@ -200,7 +200,7 @@
       <TeamColumn team={now.view.red} name={now.view.our_side === 'Red' ? names.us : names.them} />
     </div>
     {#if now.view.opponent?.players.length}
-      <div class="panel"><h2>What {names.them} had been playing</h2><Players opponent={now.view.opponent} /></div>
+      <div class="panel"><h2>What {names.them} had been playing</h2><Players team={now.view.opponent} /></div>
     {/if}
   {:else if index?.status.state === 'Ready' && !options.length}
     <p class="muted">No series of this team can be replayed.</p>

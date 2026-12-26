@@ -1,11 +1,11 @@
 //! Draft screen view model: a `DraftState` plus the draft model → two columns of
 //! ban/pick slots, the current turn, and the top-5 suggestions with evidence lines.
 
-use crate::opponent_view::OpponentView;
 use crate::reasons::{suggestion_view, SuggestionView};
+use crate::team_view::TeamView;
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, DraftAction, Role, Side};
-use draft_engine::{is_skipped_ban, DraftModel, DraftState, Opponent, Turn};
+use draft_engine::{is_skipped_ban, DraftModel, DraftState, Teams, Turn};
 use serde::Serialize;
 
 /// Suggestions shown per turn.
@@ -61,8 +61,10 @@ pub struct DraftView {
     pub stub: bool,
     /// The series this draft belongs to.
     pub series: Option<SeriesView>,
+    /// Our team, once there is one in the match data or one was chosen.
+    pub us: Option<TeamView>,
     /// The team this draft prepares for.
-    pub opponent: Option<OpponentView>,
+    pub opponent: Option<TeamView>,
 }
 
 /// A best-of series, with its Fearless locks.
@@ -162,8 +164,7 @@ pub struct Advice<'a> {
     pub model: &'a DraftModel,
     /// No trained model is loaded.
     pub stub: bool,
-    /// The team we're drafting against, when it's known.
-    pub opponent: Option<Opponent<'a>>,
+    pub teams: Teams<'a>,
 }
 
 /// The Draft screen. `role` narrows pick suggestions to one role.
@@ -173,11 +174,7 @@ pub fn draft_view(
     champions: &Champions,
     role: Option<Role>,
 ) -> DraftView {
-    let Advice {
-        model,
-        stub,
-        opponent,
-    } = advice;
+    let Advice { model, stub, teams } = advice;
     let turn = s.next_turn();
     let mut open_roles = Vec::new();
     let mut suggestion_role = None;
@@ -189,11 +186,11 @@ pub fn draft_view(
             ..s.clone()
         };
         list = match t.kind {
-            ActionKind::Ban => model.suggest_bans_against(&theirs, opponent, SUGGESTIONS),
+            ActionKind::Ban => model.suggest_bans_knowing(&theirs, teams, SUGGESTIONS),
             ActionKind::Pick => {
                 open_roles = model.open_roles(s, t.side);
                 suggestion_role = role.filter(|r| open_roles.contains(r));
-                model.suggest_picks_against(&theirs, opponent, suggestion_role, SUGGESTIONS)
+                model.suggest_picks_knowing(&theirs, teams, suggestion_role, SUGGESTIONS)
             }
         };
     }
@@ -216,6 +213,7 @@ pub fn draft_view(
         complete: turn.is_none(),
         stub,
         series: None,
+        us: None,
         opponent: None,
     }
 }
@@ -238,7 +236,7 @@ mod tests {
         let advice = Advice {
             model,
             stub: true,
-            opponent: None,
+            teams: Teams::default(),
         };
         draft_view(s, advice, &champs(), role)
     }

@@ -16,9 +16,9 @@ mod logit;
 mod model;
 
 pub use model::{DraftModel, Evidence, EvidenceKind, Suggestion, Weights, ROLES};
-mod opponent;
+mod team;
 
-pub use opponent::{Opponent, OpponentProfile, PlayerPool, PoolEntry, POOL_GAMES};
+pub use team::{PlayerPool, PoolEntry, TeamProfile, Teams, POOL_GAMES};
 mod series;
 
 pub use series::{Series, SeriesError, SeriesGame, UsedChampion};

@@ -7,9 +7,9 @@ use draft_engine::DraftModel;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use views::models::{ModelStatus, Models};
-use views::opponent_view::TeamRef;
 use views::sandbox::Sandbox;
 use views::scout::{self, GamesState, GamesStatus, ScoutFilter};
+use views::team_view::TeamRef;
 use views::{icons, metrics, replay, saved_draft};
 
 /// The desktop app's commands, as its interface sends them (`ui/src/lib/bindings.ts`),
@@ -56,6 +56,9 @@ enum Command {
         we_won: Option<bool>,
     },
     DraftSeriesEnd {},
+    DraftSetUs {
+        team: TeamRef,
+    },
     DraftSetOpponent {
         team: Option<TeamRef>,
     },
@@ -179,8 +182,9 @@ impl Open {
             }
             Command::ScoutIndex {} => {
                 let status = self.games_status.clone();
+                let us = draft.our_team(&self.games);
                 let opponent = draft.opponent.as_ref();
-                return json(&scout::scout_index(&self.games, status, opponent));
+                return json(&scout::scout_index(&self.games, status, us, opponent));
             }
             Command::ScoutTeam { team, filter } => {
                 return json(&scout::scout_view(&self.games, &team, &filter, champions));
@@ -199,7 +203,8 @@ impl Open {
             Command::DraftSeriesStart { best_of } => draft.start_series(best_of)?,
             Command::DraftSeriesNext { we_won } => draft.next_game(we_won)?,
             Command::DraftSeriesEnd {} => draft.end_series(),
-            Command::DraftSetOpponent { team } => draft.opponent = team,
+            Command::DraftSetUs { team } => draft.set_us(team)?,
+            Command::DraftSetOpponent { team } => draft.set_opponent(team)?,
             Command::Restore { saved } => *draft = saved_draft::from_json(&saved, champions)?,
         }
         let status = &self.games_status;

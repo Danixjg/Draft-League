@@ -60,7 +60,7 @@ impl PlayerPool {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct OpponentProfile {
+pub struct TeamProfile {
     pub team: TeamId,
     /// As broadcast in the team's latest game.
     pub name: String,
@@ -80,15 +80,39 @@ struct BannedAgainst {
     habit: f32,
 }
 
-/// A known team on one side of the draft. The side is explicit because the App
-/// flips `our_side` to score the other team's turn.
-#[derive(Clone, Copy, Debug)]
-pub struct Opponent<'a> {
-    pub side: Side,
-    pub profile: &'a OpponentProfile,
+/// What is known of the two teams of a draft. By side, not by "ours" and "theirs", because
+/// the App flips `our_side` to score the other team's turn.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Teams<'a> {
+    pub blue: Option<&'a TeamProfile>,
+    pub red: Option<&'a TeamProfile>,
 }
 
-impl OpponentProfile {
+impl<'a> Teams<'a> {
+    /// The team on `side`.
+    pub fn on(&self, side: Side) -> Option<&'a TeamProfile> {
+        match side {
+            Side::Blue => self.blue,
+            Side::Red => self.red,
+        }
+    }
+
+    /// `ours` plays on `side`, `theirs` on the other.
+    pub fn new(side: Side, ours: Option<&'a TeamProfile>, theirs: Option<&'a TeamProfile>) -> Self {
+        match side {
+            Side::Blue => Self {
+                blue: ours,
+                red: theirs,
+            },
+            Side::Red => Self {
+                blue: theirs,
+                red: ours,
+            },
+        }
+    }
+}
+
+impl TeamProfile {
     /// The profile of `team` from `games`, oldest first. `None` without a valid
     /// game of theirs.
     pub fn build(games: &[&GameRecord], team: &TeamId) -> Option<Self> {

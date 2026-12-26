@@ -7,7 +7,7 @@
   import Meter from '../../lib/Meter.svelte'
   import Pips from '../../lib/Pips.svelte'
   import Wins from '../../lib/Wins.svelte'
-  import type { DraftView, Role } from '../../lib/bindings'
+  import type { DraftView, RecentView, Role, SuggestionView } from '../../lib/bindings'
   import { suggestionTitle } from '../../lib/draft'
 
   let {
@@ -15,33 +15,32 @@
     onpick,
     onrole,
     chosen = null,
-    us = null,
   }: {
     view: DraftView
     onpick?: (id: string) => void
     onrole?: (role: Role | null) => void
     chosen?: string | null
-    /** Our team's name, where it's known. */
-    us?: string | null
   } = $props()
 
   /** A role is named without its share when it is where the champion usually goes. */
   const COMMON = 80
 
   const recently = $derived(`In last ${view.suggestions.find((s) => s.recent)?.recent?.of ?? 0} games`)
-  const paired = $derived(view.suggestions.some((s) => s.matchups.length))
-  const feared = $derived(view.suggestions.some((s) => s.bans_against))
-  // The known team's own habits: what they ban when it's their ban, else what they play.
-  const theyBan = $derived(view.turn?.kind === 'Ban' && view.suggestions_for !== view.our_side)
-  const known = $derived.by(() => {
-    if (theyBan) return view.suggestions.some((s) => s.their_bans) ? 'Their bans' : null
-    return view.suggestions.some((s) => s.players.length) ? 'Their player, ● won' : null
+  const banning = $derived(view.turn?.kind === 'Ban')
+  const ours = $derived(view.suggestions_for === view.our_side)
+  // A pick is for the players of the team that moves, a ban against those of the other.
+  const player = $derived(banning === ours ? 'Their player, ● won' : 'Our player, ● won')
+  const some = (has: (s: SuggestionView) => unknown) => view.suggestions.some(has)
+  /** The columns, with their widths. One without anything in it isn't shown. */
+  const shown = $derived({
+    // Whether it wins says little about what they will ban.
+    wins: (!banning || ours) && '80px',
+    matchups: some((s) => s.matchups.length) && 'minmax(90px, 1.1fr)',
+    theirBans: banning && !ours && some((s) => s.their_bans) && 'minmax(68px, 1fr)',
+    bansAgainst: some((s) => s.bans_against) && 'minmax(68px, 1fr)',
+    players: some((s) => s.players.length) && 'minmax(108px, 1.4fr)',
   })
-  const columns = $derived(
-    ['minmax(150px, 2.2fr)', 'minmax(48px, 1fr)', 'minmax(68px, 1fr)', '80px', paired && 'minmax(90px, 1.1fr)', feared && 'minmax(68px, 1fr)', known && 'minmax(108px, 1.4fr)']
-      .filter(Boolean)
-      .join(' '),
-  )
+  const columns = $derived(['minmax(150px, 2.2fr)', 'minmax(48px, 1fr)', 'minmax(68px, 1fr)', ...Object.values(shown)].filter(Boolean).join(' '))
 </script>
 
 <!-- One figure: its number and bar to look at, its sentence on hover and for screen readers. -->
@@ -53,9 +52,15 @@
   </span>
 {/snippet}
 
+<!-- In how many of a number of games. -->
+{#snippet count(label: string, seen: RecentView | null)}
+  {@render cell(label, seen?.text, figure)}
+  {#snippet figure()}{#if seen}<b>{seen.games}</b><Meter percent={(100 * seen.games) / seen.of} />{/if}{/snippet}
+{/snippet}
+
 <div class="panel suggestions" style="--columns: {columns}">
   <h2>
-    {suggestionTitle(view, us)}
+    {suggestionTitle(view)}
     {#if view.stub}<span class="stub-badge" title="No trained draft model loaded: suggestions carry no statistics. See Settings.">no model</span>{/if}
   </h2>
   {#if onrole && view.open_roles.length > 1}
@@ -70,10 +75,11 @@
       <span class="who"></span>
       <span>Likely</span>
       <span>{recently}</span>
-      <span>Won</span>
-      {#if paired}<span>Matchup</span>{/if}
-      {#if feared}<span>Others ban it</span>{/if}
-      {#if known}<span>{known}</span>{/if}
+      {#if shown.wins}<span>Won</span>{/if}
+      {#if shown.matchups}<span>Matchup</span>{/if}
+      {#if shown.theirBans}<span>Their bans</span>{/if}
+      {#if shown.bansAgainst}<span>Others ban it</span>{/if}
+      {#if shown.players}<span>{player}</span>{/if}
     </div>
   {/if}
   <ol>
@@ -106,11 +112,12 @@
           {:else}
             {@render cell('Likely', s.likely.text, likely)}
             {#snippet likely()}<Meter percent={s.likely.percent} strong />{/snippet}
-            {@render cell(recently, s.recent?.text, recent)}
-            {#snippet recent()}{#if s.recent}<b>{s.recent.games}</b><Meter percent={(100 * s.recent.games) / s.recent.of} />{/if}{/snippet}
-            {@render cell('Won', s.wins?.text, wins)}
-            {#snippet wins()}{#if s.wins}<Wins won={s.wins.won} games={s.wins.games} />{/if}{/snippet}
-            {#if paired}
+            {@render count(recently, s.recent)}
+            {#if shown.wins}
+              {@render cell('Won', s.wins?.text, wins)}
+              {#snippet wins()}{#if s.wins}<Wins won={s.wins.won} games={s.wins.games} />{/if}{/snippet}
+            {/if}
+            {#if shown.matchups}
               {@render cell('Matchup', s.matchups.map((m) => m.text).join('. '), matchups)}
               {#snippet matchups()}
                 {#each s.matchups as m (m.champion)}
@@ -118,20 +125,14 @@
                 {/each}
               {/snippet}
             {/if}
-            {#if feared}
-              {@render cell('Others ban it', s.bans_against?.text, against)}
-              {#snippet against()}{#if s.bans_against}<b>{s.bans_against.games}</b><Meter percent={(100 * s.bans_against.games) / s.bans_against.of} />{/if}{/snippet}
-            {/if}
-            {#if known}
-              {@render cell(known, [s.their_bans?.text, ...s.players.map((p) => p.text)].filter(Boolean).join('. '), habits)}
-              {#snippet habits()}
-                {#if theyBan}
-                  {#if s.their_bans}<b>{s.their_bans.games}</b><Meter percent={(100 * s.their_bans.games) / s.their_bans.of} />{/if}
-                {:else}
-                  {#each s.players as p (p.name)}
-                    <span class="player" title={p.text}><b>{p.picks}</b> <Pips wins={p.wins} games={p.picks} /> <small>{p.name}</small></span>
-                  {/each}
-                {/if}
+            {#if shown.theirBans}{@render count('Their bans', s.their_bans)}{/if}
+            {#if shown.bansAgainst}{@render count('Others ban it', s.bans_against)}{/if}
+            {#if shown.players}
+              {@render cell(player, s.players.map((p) => p.text).join('. '), players)}
+              {#snippet players()}
+                {#each s.players as p (p.name)}
+                  <span class="player" title={p.text}><b>{p.picks}</b> <Pips wins={p.wins} games={p.picks} /> <small>{p.name}</small></span>
+                {/each}
               {/snippet}
             {/if}
           {/if}

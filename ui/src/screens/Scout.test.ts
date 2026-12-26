@@ -4,7 +4,7 @@ import { mount, unmount } from 'svelte'
 import type { ScoutView } from '../lib/bindings'
 import Scout from './Scout.svelte'
 
-const m = vi.hoisted(() => ({ draftSetOpponent: vi.fn(async () => ({})), go: vi.fn() }))
+const m = vi.hoisted(() => ({ us: null as string | null, draftSetOpponent: vi.fn(async () => ({})), go: vi.fn() }))
 const view: ScoutView = {
   team: { id: 'x', name: 'Team X', games: 30 }, games: 30, wins: 18, known_results: 30, blue_games: 12, first_games: 9, events: [],
   most_picked: [
@@ -35,7 +35,7 @@ const view: ScoutView = {
 }
 vi.mock('../lib/bindings', () => ({
   commands: {
-    scoutIndex: async () => ({ status: { state: 'Ready', games: 30, message: null }, teams: [view.team], events: [], open_on: view.team.id }),
+    scoutIndex: async () => ({ status: { state: 'Ready', games: 30, message: null }, teams: [view.team], events: [], open_on: view.team.id, us: m.us }),
     scoutTeam: async () => view,
     draftSetOpponent: m.draftSetOpponent,
   },
@@ -53,6 +53,19 @@ it('"Prepare against" sets the scouted team as the opponent and opens Draft', as
     await vi.waitFor(() => expect(m.go).toHaveBeenCalledWith('draft'))
     expect(m.draftSetOpponent).toHaveBeenCalledWith({ id: 'x', name: 'Team X' })
   } finally {
+    await unmount(app)
+  }
+})
+
+it("doesn't prepare against our own team", async () => {
+  m.us = 'x'
+  const target = document.createElement('div')
+  const app = mount(Scout, { target })
+  try {
+    await vi.waitFor(() => expect(target.querySelector('.summary')).toBeTruthy())
+    expect(target.querySelector('button.action')).toBeNull()
+  } finally {
+    m.us = null
     await unmount(app)
   }
 })

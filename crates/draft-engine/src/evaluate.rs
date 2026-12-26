@@ -3,8 +3,8 @@
 
 use crate::history::{bans_before, by_series, fearless_locks, role_played, History};
 use crate::model::{DraftModel, Weights};
-use crate::opponent::{Opponent, OpponentProfile};
 use crate::state::{is_skipped_ban, DraftState};
+use crate::team::{TeamProfile, Teams};
 use champions::Champions;
 use core_model::split::is_test;
 use core_model::{day, ActionKind, ChampionId, DraftAction, GameRecord, Role, SeriesId, Side};
@@ -35,7 +35,7 @@ impl HitRate {
 /// How often the real choice was in the top of each list, for the same decisions.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 pub struct Compared {
-    /// Ours, knowing the players it is about.
+    /// Ours, knowing both teams.
     pub model: HitRate,
     /// Ours, for a team it doesn't know.
     pub unknown_team: HitRate,
@@ -72,8 +72,9 @@ pub(crate) struct Decision<'a> {
     pub taken: &'a DraftAction,
     /// The role of a pick, from the game that followed.
     pub role: Option<Role>,
+    pub teams: Teams<'a>,
     /// The team the decision is about: the deciding one for a pick, the other for a ban.
-    pub team: Option<Opponent<'a>>,
+    pub about: Option<&'a TeamProfile>,
 }
 
 /// Which decisions to replay, and how.
@@ -133,12 +134,10 @@ fn replay_game(
 ) {
     let profiles = [Side::Blue, Side::Red].map(|side| {
         let (team, _, _) = game.teams.iter().find(|(_, _, s)| *s == side)?;
-        OpponentProfile::build(known, team)
+        TeamProfile::build(known, team)
     });
-    let known = |side: Side| {
-        let profile = profiles[usize::from(side == Side::Red)].as_ref()?;
-        Some(Opponent { side, profile })
-    };
+    let [blue, red] = profiles.each_ref().map(Option::as_ref);
+    let teams = Teams { blue, red };
     let mut draft = DraftState::new(Side::Blue);
     draft.locked = fearless_locks(series, game);
     draft.earlier_bans = bans_before(series, game);
@@ -155,7 +154,8 @@ fn replay_game(
                 draft: &draft,
                 taken,
                 role: role_played(game, taken.side, &taken.champion),
-                team: known(about),
+                teams,
+                about: teams.on(about),
             });
         }
         // Real drafts are already legal; keep going even if a feed has a duplicate.
@@ -173,15 +173,16 @@ impl Decision<'_> {
         };
         if self.taken.kind == ActionKind::Ban {
             let c = &mut scores.bans;
-            c.model.add(hit(model.ban_odds(s, self.team)));
-            c.unknown_team.add(hit(model.ban_odds(s, None)));
+            c.model.add(hit(model.ban_odds(s, self.teams)));
+            c.unknown_team.add(hit(model.ban_odds(s, Teams::default())));
             let open = model.open_roles(s, s.our_side.opponent());
             self.score_simple(k, &open, |how| how.is_none(), c);
             return;
         }
         let picks = |role: Option<Role>, c: &mut Compared| {
-            c.model.add(hit(model.pick_odds(s, self.team, role)));
-            c.unknown_team.add(hit(model.pick_odds(s, None, role)));
+            c.model.add(hit(model.pick_odds(s, self.teams, role)));
+            c.unknown_team
+                .add(hit(model.pick_odds(s, Teams::default(), role)));
             let open = role.map_or_else(|| model.open_roles(s, s.our_side), |r| vec![r]);
             let counts = |how: Option<Role>| how.is_some_and(|r| open.contains(&r));
             self.score_simple(k, &open, counts, c);
@@ -204,7 +205,7 @@ impl Decision<'_> {
         let history = self.model.history();
         let popular = history.recent(counts);
         let picks = |id: &ChampionId| -> u32 {
-            let players = self.team.map(|t| t.profile.players_of(id, roles));
+            let players = self.about.map(|t| t.players_of(id, roles));
             players.iter().flatten().map(|(_, e)| e.picks).sum()
         };
         let mut open = self.model.available(self.draft);

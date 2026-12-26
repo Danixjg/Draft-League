@@ -18,7 +18,7 @@ const view: DraftView = {
   suggestions: [suggestion('Ahri')],
   suggestion_role: 'Mid',
   open_roles: ['Top', 'Mid'],
-  can_undo: true, complete: false, stub: false, series: null, opponent: null,
+  can_undo: true, complete: false, stub: false, series: null, us: null, opponent: null,
 }
 
 let app: ReturnType<typeof mount> | null = null
@@ -91,7 +91,8 @@ describe('Suggestions', () => {
   })
   it('has a column for the known players, and on their ban turn for their bans', () => {
     const players = [{ name: 'Dhokla', picks: 6, wins: 5, text: 'Dhokla picked it in 6 of 40 games, won 5' }]
-    const picked = render({ suggestions: [suggestion('Rumble', { players })] }).target
+    const ban = { ...view.turn!, kind: 'Ban' as const }
+    const picked = render({ turn: ban, suggestions: [suggestion('Rumble', { players })] }).target
     expect(head(picked).at(-1)).toBe('Their player, ● won')
     expect(figures(picked).at(-1)).toBe('6 Dhokla')
     expect(picked.querySelectorAll('.pips .won')).toHaveLength(5)
@@ -100,14 +101,25 @@ describe('Suggestions', () => {
     const their_bans = { games: 16, of: 40, text: 'They banned it in 16 of their latest 40 games' }
     const turn = { seq: 1, side: 'Red' as const, kind: 'Ban' as const, ours: false, text: 'Red ban 1 of 5' }
     const bans = render({ turn, suggestions_for: 'Red', suggestions: [suggestion('Rumble', { their_bans })] }).target
-    expect(head(bans).at(-1)).toBe('Their bans')
+    // Whether it wins says little about their ban.
+    expect(head(bans)).toEqual(['Likely', 'In last 100 games', 'Their bans'])
     expect(figures(bans).at(-1)).toBe('16')
+  })
+  it('says whose players they are: a pick is for them, a ban against them', () => {
+    const suggestions = [suggestion('Rumble', { players: [{ name: 'Dhokla', picks: 6, wins: 5, text: '' }] })]
+    const whose = (side: 'Blue' | 'Red', kind: 'Ban' | 'Pick') => {
+      const turn = { seq: 0, side, kind, ours: side === 'Blue', text: '' }
+      return head(render({ turn, suggestions_for: side, suggestions }).target).at(-1)
+    }
+    expect([whose('Blue', 'Pick'), whose('Red', 'Ban')]).toEqual(['Our player, ● won', 'Our player, ● won'])
+    expect([whose('Blue', 'Ban'), whose('Red', 'Pick')]).toEqual(['Their player, ● won', 'Their player, ● won'])
   })
   it('has a column for what others ban against them, and says what this team banned before', () => {
     const bans_against = { games: 13, of: 40, text: 'Banned against them in 13 of their latest 40 games' }
     const banned_before = { game: 1, text: 'This team banned it in game 1' }
     const players = [{ name: 'Dhokla', picks: 6, wins: 5, text: '' }]
-    const { target } = render({ suggestions: [suggestion('Rumble', { bans_against, banned_before, players }), suggestion('Gnar')] })
+    const turn = { ...view.turn!, kind: 'Ban' as const }
+    const { target } = render({ turn, suggestions: [suggestion('Rumble', { bans_against, banned_before, players }), suggestion('Gnar')] })
     expect(head(target).slice(-2)).toEqual(['Others ban it', 'Their player, ● won'])
     expect(figures(target)[3]).toBe('13')
     const chips = [...target.querySelectorAll('.again')]

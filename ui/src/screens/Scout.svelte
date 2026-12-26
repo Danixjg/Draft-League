@@ -138,7 +138,9 @@
       <Score label="Won" score={{ hits: view.wins, total: view.known_results }} />
       <Score label="On blue side" score={{ hits: view.blue_games, total: view.games }} />
       <Score label="Drafted first" score={{ hits: view.first_games, total: view.games }} />
-      <button class="action" onclick={() => view && prepare(view.team)}>Prepare against {view.team.name}</button>
+      {#if view.team.id !== index?.us}
+        <button class="action" onclick={() => view && prepare(view.team)}>Prepare against {view.team.name}</button>
+      {/if}
     </div>
     <div class="columns">
       {@render column('Most picked', view.most_picked, true)}

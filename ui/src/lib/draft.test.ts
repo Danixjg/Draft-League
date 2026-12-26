@@ -5,7 +5,7 @@ import { firstSelection, lockedByGame, seriesLabel, suggestionTitle, takenChampi
 describe('suggestionTitle', () => {
   const view = (over: Partial<DraftView>): DraftView =>
     ({
-      our_side: 'Blue', suggestions_for: 'Red', suggestion_role: null, opponent: null,
+      our_side: 'Blue', suggestions_for: 'Red', suggestion_role: null, us: null, opponent: null,
       turn: { seq: 1, side: 'Red', kind: 'Ban', ours: false, text: '' }, ...over,
     }) as DraftView
   const opponent = { team: { id: 't', name: 'Team X' }, games: 4, latest: null, players: [], note: null }
@@ -16,6 +16,12 @@ describe('suggestionTitle', () => {
   })
   it("says what a known opponent is likely to do on their turn", () => {
     expect(suggestionTitle(view({ opponent }))).toBe('Likely bans for Team X')
+  })
+  it('names our own team once it is known', () => {
+    const turn = { seq: 6, side: 'Blue' as const, kind: 'Pick' as const, ours: true, text: '' }
+    const us = { ...opponent, team: { id: 'c9', name: 'Cloud9' } }
+    expect(suggestionTitle(view({ turn, suggestions_for: 'Blue', us, opponent }))).toBe('Suggested picks for Cloud9')
+    expect(suggestionTitle(view({ us }))).toBe('Suggested bans for Red')
   })
   it('keeps the plain title when the opponent has no data', () => {
     expect(suggestionTitle(view({ opponent: { ...opponent, note: 'No games for this team.' } }))).toBe('Suggested bans for Red')

@@ -1,6 +1,8 @@
-# 10 — Opponent-aware draft
+# 10 — A draft that knows both teams
 
-**Status:** built. The scoring and the test described here were replaced in December 2026 by the ones in specs/03-draft.md. What it taught still holds: a known opponent adds 1 to 2 points to how often the real pick or ban is in the top 5, because most of what a team picks is what everybody picks at the time.
+**Status:** built. The scoring and the test described here were replaced in December 2026 by the ones in specs/03-draft.md. What it taught still holds for picks: a known team adds about a point to how often the real one is in the top 5, because most of what a team picks is what everybody picks at the time. For bans it is 4 points.
+
+**Our own team** came later that month. The first version knew only the opponent, so our picks ignored our players, and so did the forecast of the bans against them. "We are" now lists every team in the data and starts on Cloud9. On the 441 games of 2026, replayed as the app shows them, bans in the top 5 went from 55% to 57% with it, and picks for a known role from 79.9% to 80.4%.
 
 ## Why
 Scout knows an opponent's habits and Draft plans a Fearless series, but they don't
@@ -16,7 +18,7 @@ the next opponent once and have the whole series planned around that team.
 - Measure suggestions on games 2–5, not only game 1.
 
 ## Not in this version
-- Editing the opponent's lineup, comparing several opponents, a profile of our own team.
+- Editing a line-up, comparing several opponents.
 - A demo mode without match data. Without data there are no teams to choose.
 
 ## What would make it a failure
@@ -35,12 +37,13 @@ the next opponent once and have the whole series planned around that team.
 Numbers are invented.
 
 ```
+We are [Team Y ▾] on [Blue side ▾] and draft [First ▾]
 Series    Game 2 of 3 · 1–0
-Opponent  [Team X ▾]  48 games, latest 2026-10-03
+Opponent  [Team X ▾]  (Team X) Team Y  48 games, latest 2026-10-03
   Top  Player A  K'Sante 9 (6W)  Gnar 5 (3W)  Jax 4 (1W) …      8 of 11 left
   Mid  Player B  Ahri 12 (8W)  [Azir 7: locked, game 1] …       5 of 9 left
 
-Suggested bans for Blue
+Suggested bans for Team Y
   1 Ahri   Player B picked it in 12 of 40 games, won 8
            Picked or banned in 68% of games, n = 412
 ```
@@ -51,12 +54,15 @@ Suggested bans for Blue
 - Wins show only next to the number of picks, never alone.
 - On the opponent's turn, the list (already scored from their side) shows what they
   will probably do, headed "Likely bans" or "Likely picks" for that team.
-- Messages: "Match data is still loading", "Opponents need the match data (Settings)",
+- The panel shows our own players instead when asked to, with what is left of theirs.
+- A team can't play against itself: each list leaves out the other one's team, and Scout
+  doesn't offer to prepare against us.
+- Messages: "Match data is still loading", "Teams need the match data (Settings)",
   "No games for this team".
 - The opponent is kept through Reset, the next game and End series, and saved with the
-  draft. "None" removes it and gives today's behaviour exactly.
+  draft. "None" removes it. So is our own team, once it was chosen.
 
-## The profile (`crates/draft-engine/src/opponent.rs`)
+## The profile (`crates/draft-engine/src/team.rs`)
 A pure function from games, oldest first, and a team id. It is computed when needed and
 never stored in the model file.
 
@@ -70,16 +76,16 @@ never stored in the model file.
 - `None` when the team has no valid game.
 
 ## Scoring
-See specs/03-draft.md. The players' picks move our bans and their likely picks. What others ban against the team moves our bans. What the team usually bans is shown and moves nothing: it didn't help to predict its bans. What it banned earlier in the series does.
+See specs/03-draft.md. A team's own players move its picks. The other team's players move its bans, and so does what others ban against that team. What a team usually bans is shown and moves nothing: it didn't help to predict its bans. What it banned earlier in the series does.
 
-The profile belongs to a **side** of the draft, not to "the enemy of `our_side`": `draft_view` flips `our_side` to score the opponent's turn. Our own picks don't use it.
+The profiles belong to the **sides** of the draft (`Teams { blue, red }`), not to "us" and "them": `draft_view` flips `our_side` to score the opponent's turn.
 
 ## App
-- The draft holds the opponent's team id and name, saved in `draft.json`. If the match data no longer has the team, the name stays with a message.
-- `DraftView` gains the opponent panel (team, games, latest date, players and pools with
-  their availability). A command sets or clears the opponent.
+- The draft holds both teams' ids and names, saved in `draft.json`. If the match data no longer has a team, the name stays with a message. Until our team is chosen it is Cloud9's, under the name of its latest sponsor, unless that is the opponent.
+- `DraftView` has a panel for each team (games, latest date, players and pools with
+  their availability). A command sets our team, another sets or clears the opponent.
 - The team list is Scout's. The Draft screen reloads when the games finish loading.
-- Their habits have their own column: a player's picks, or on their ban turn how often they ban it.
+- The players have their own column, "Their player" or "Our player". On the opponent's ban turn another says how often they ban it.
 
 ## Constraints
 - Match data and anything derived from it stay out of git. Test on invented games; the
@@ -89,7 +95,7 @@ The profile belongs to a **side** of the draft, not to "the enemy of `our_side`"
 - The app offers options with reasons. It never picks for the coach.
 
 ## Tests
-- **Profile** (`tests/opponent.rs`): line-up from the latest game; a player's games for a former team count; only the latest 40 count; invalid games don't; an unknown team gives `None`.
-- **Ranking** (`tests/against.rs`): a champion a player often picks rises in our bans, not once that player's role is filled; few or old games move it less; the opponent on Red mirrors the opponent on Blue.
+- **Profile** (`tests/team.rs`): line-up from the latest game; a player's games for a former team count; only the latest 40 count; invalid games don't; an unknown team gives `None`.
+- **Ranking** (`tests/knowing.rs`): a champion a player often picks rises in our bans, not once that player's role is filled; few or old games move it less; the opponent on Red mirrors the opponent on Blue.
 - **App:** availability reasons; "left" counts; the opponent survives reset, next game, end series and restart.
 - **Interface:** picker, panel, "Prepare against", and the three messages.

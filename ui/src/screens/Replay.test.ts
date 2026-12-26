@@ -14,6 +14,7 @@ const view = (text: string | null): DraftView => ({
   suggestions_for: text ? 'Blue' : null,
   suggestions: text ? ['Ahri', 'Azir'].map((c) => suggestion(c)) : [],
   suggestion_role: null, open_roles: ['Top', 'Mid'], can_undo: true, complete: !text, stub: false, series: null, opponent: null,
+  us: { team: { id: 'c9', name: 'Cloud9' }, games: 9, latest: null, players: [], note: null },
 })
 const choice = (name: string, place: number): ReplayChoice => ({ ours: true, champion: name, name, place, role: 'Mid', place_in_role: place })
 const turns: ReplayTurn[] = [
