@@ -88,7 +88,7 @@ These say how well it predicts what pros do, not that following it wins games. T
 | `ui/` | The Svelte interface |
 | `e2e/` | The smoke test that opens every screen of the real app |
 
-`specs/` holds the design: start with `specs/00-overview.md`. `docs/demo.md` is a demo script.
+`specs/` holds the design: start with `specs/00-overview.md`. `docs/demo.md` is the script of the demo video.
 
 ## Development
 

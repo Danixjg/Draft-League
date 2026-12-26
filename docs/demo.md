@@ -1,42 +1,42 @@
-# Demo script
+# Demo video
 
-About 4½ minutes, on the Windows machine.
+The rules allow three minutes. The film below is 2:35, which leaves up to 20 seconds for how we used JetBrains tools.
 
-## Before
-1. Run `cargo setup` once. The first start reads every match, so do it before the demo; later starts are immediate.
-2. **Settings:** the draft model is *Loaded* with its results, and no banner shows.
-3. **Draft:** press **End series**, then start a best of 5, so nothing is left from the last run.
+One story: Cloud9 prepares for LYON, plays game 1, sees champions lock in game 2, and checks the app against a series that really happened. Every figure that is said is on the screen at that moment.
 
-## 1. Who are we playing? (1 min)
-1. **Scout**, choose the opponent. Show the record, most picked, most banned, and what others ban against them.
-2. Show **First objectives**: how often they take the first dragon, and when.
-3. Filter to the latest event. Then click **Prepare against**.
+## Script
 
-## 2. Game 1 (1 min)
-1. Draft opens with that team. Point at each player's champions and "N of M left".
-2. Go along the top ban: how likely, taken in how many of the last 100 games, how often it wins, and a dot for each game their player had on it. Hover for the sentence.
-3. Ban and pick a few turns by clicking suggestions. On their turn the list says "Likely bans for …".
-4. On a pick, choose a **role**: the list narrows to it.
+At a calm 150 words a minute, each line fits its picture.
 
-## 3. Game 2, where Fearless bites (1.5 min)
-1. Finish the draft and click **We won**. All ten picks lock for both teams.
-2. They lost, so the bar says they choose a side or the draft order. Set both at the top; nothing else changes.
-3. Their locked champions grey out with the reason, and the counts drop.
-4. The top bans change, because a ban on a locked champion would be wasted.
-5. Close the app and open it again: the series is still there.
+| At | On the screen | Say |
+|---|---|---|
+| 0:00 | **Replay**, games 2, 3 and 4 of a real series: 10, 20, then 30 locked champions | In Fearless Draft, every champion you play is gone for the rest of the series, for both teams. By game four, 30 champions are off the table. |
+| 0:11 | The whole screen | So a coach isn't preparing one draft. They're preparing a whole series. |
+| 0:16 | **Scout**, choose LYON | This is Breaking League. Say Cloud9 meets LYON again. |
+| 0:20 | The three lists, then Varus | Scout shows what they pick, what they ban, and what other teams ban against them. Varus, in 31 of 94 games. |
+| 0:30 | First objectives | Below that, which objectives they take first, and when. |
+| 0:34 | Click **Prepare against LYON** | One click, and we draft against them. |
+| 0:37 | Their players, then Dhokla's Rumble | Here are their five players. Each dot is a game on that champion, filled if they won it. Dhokla has played Rumble seven times, and won all seven. |
+| 0:49 | The suggested bans, column by column | For every ban and pick, the app gives five suggestions, each with its reasons. How likely it is. How often teams picked or banned it lately. How often it wins. And who on their team plays it. |
+| 1:04 | Take the first ban, then the third of the next five | Five choices, never an order. The coach decides. |
+| 1:09 | LYON's third pick: Rumble is first in the list | On LYON's turn, it shows what they are likely to do. And there is Rumble. |
+| 1:17 | Finish the draft, click **We won** | We win game one, and all ten picks lock, for both teams. |
+| 1:23 | Rumble greyed out, then the bars on the right | Rumble is gone. Each player's bar shows how much of what they play is left. |
+| 1:29 | Change the side, then the draft order | The loser chooses a side, or who drafts first. Those are separate choices now, so the app keeps them separate. |
+| 1:37 | The new suggestions | And it never suggests a champion that is already gone. |
+| 1:42 | **Replay**, Cloud9 against LYON | Can you trust it? Replay takes a real series, Cloud9 against LYON on October third, and shows what the app would have suggested that day, knowing only the games before it. |
+| 1:55 | Step through game 1 | A tick means the real choice was in our five. |
+| 1:59 | "9 of 10" | In game one, nine of the ten picks were. |
+| 2:03 | Game 3 with its misses, then "22 of 40" | Later games are harder, and it shows the misses too. Over the whole series, 22 of 40. |
+| 2:11 | The results table | On 350 games it never learned from, the real pick was in our five 60 percent of the time. A list of the most popular champions gets 45. Name the role, and it's 83 against 77. |
+| 2:28 | **Yours, up to 20 seconds:** a JetBrains tool at work | One thing you built with it, and what it saved you. Only what really happened. |
+| End | Name, link and credits | Breaking League. Prepare the series, not just the draft. |
 
-## 4. Can you trust it? (1 min)
-1. **Replay** opens on Cloud9's latest series. Press **Play**: each turn shows the five suggestions of that day and marks what the team really took. In game 1 against LYON, nine of the ten picks were in the five.
-2. Go to game 3 and show the misses too. The line says how far off they were.
+## Filming it again
 
-**Settings** shows how often the real ban or pick was in the top 5, on series the model never learned from, next to two lists anyone could make: what is popular, and what the players play most.
+The figures belong to the match data of 24 December 2026 and to one path through the draft: always the first suggestion, except our second ban, where it is the third. After new data or a new model, walk the path once and correct the words first.
 
-What the screens show is derived from GRID data: a video of the app is fine, files and extracts are not.
-
-## If something goes wrong
-
-| Symptom | Fix |
-|---|---|
-| Banner: the draft model can't be used | Run `cargo setup`. Check the cache path in Settings. |
-| Scout: "No GRID data folder" | Set the data path in Settings to the `stl-hackathon-2026-grid-starter` clone. |
-| Initials instead of icons | Wait for the download, or use Settings → Champion data. |
+- Use a window of 1920 × 1080, so that the suggestions fit under the players.
+- End any series left over from the last time.
+- The results table is in **Settings** in the desktop app and in **About** in the web version.
+- Keep the video out of the repository. A film of the app is fine; files and extracts of the match data are not.
