@@ -56,7 +56,7 @@ pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
         .cloned()
         .collect();
     let mut picks: [Vec<Choice<4>>; 2] = Default::default();
-    let mut bans: [Vec<Choice<3>>; 2] = Default::default();
+    let mut bans: [Vec<Choice<6>>; 2] = Default::default();
     let replay = Replay {
         champions,
         weights: Weights::default(),
@@ -83,11 +83,10 @@ pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
                 }
                 (ActionKind::Pick, None) => {}
                 (ActionKind::Ban, _) => {
-                    let last = is_last_bans(s);
                     let roles = model.open_roles(s, s.our_side.opponent());
-                    let reasons = model.ban_reasons(last, profile, &roles);
+                    let reasons = model.ban_reasons(s, profile, &roles);
                     let options = open.iter().map(|&i| reasons[i]).collect();
-                    bans[usize::from(last)].push(Choice { options, taken });
+                    bans[usize::from(is_last_bans(s))].push(Choice { options, taken });
                 }
             }
         },

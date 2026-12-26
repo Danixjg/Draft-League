@@ -133,10 +133,11 @@ impl Sandbox {
         Ok(())
     }
 
-    /// Leave the series: the current draft stays, without Fearless locks.
+    /// Leave the series: the current draft stays, without what earlier games left behind.
     pub fn end_series(&mut self) {
         self.series = None;
         self.state.locked.clear();
+        self.state.earlier_bans.clear();
     }
 
     /// The series as the Draft screen shows it.
@@ -460,7 +461,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn ending_the_series_clears_the_locks() {
+    fn ending_the_series_clears_what_it_left_behind() {
         let c = champs();
         let mut s = Sandbox::new(Side::Blue);
         s.start_series(3).unwrap();
@@ -468,7 +469,7 @@ pub(crate) mod tests {
         s.next_game(None).unwrap();
         s.end_series();
         assert!(s.series.is_none());
-        assert!(s.state.locked.is_empty());
+        assert!(s.state.locked.is_empty() && s.state.earlier_bans.is_empty());
     }
 
     #[test]

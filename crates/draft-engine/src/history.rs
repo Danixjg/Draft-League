@@ -3,6 +3,7 @@
 
 use crate::model::{role_index, ROLES};
 use crate::state::is_skipped_ban;
+use crate::state::{earlier_bans, EarlierBan};
 use champions::Champions;
 use core_model::{day, ActionKind, ChampionId, GameRecord, Role, Side};
 use serde::{Deserialize, Serialize};
@@ -136,15 +137,35 @@ pub struct History {
     recent: VecDeque<Vec<Taken>>,
 }
 
+/// The games of its series that were played before `game`.
+fn earlier_games<'a>(
+    series: &'a [&GameRecord],
+    game: &'a GameRecord,
+) -> impl Iterator<Item = &'a GameRecord> {
+    series.iter().copied().filter(|e| {
+        e.game.valid
+            && e.game.session == game.game.session
+            && e.game.game_number < game.game.game_number
+    })
+}
+
+/// What both teams of `game` banned earlier in the series.
+pub(crate) fn bans_before(series: &[&GameRecord], game: &GameRecord) -> Vec<EarlierBan> {
+    earlier_games(series, game)
+        .flat_map(|e| {
+            let now = |side: Side| {
+                let team = e.teams.iter().find(|(_, _, s)| *s == side);
+                let now = game.teams.iter().find(|t| team.is_some_and(|x| x.0 == t.0));
+                now.map_or(side, |(_, _, s)| *s)
+            };
+            earlier_bans(e.game.game_number, &e.draft.actions, now)
+        })
+        .collect()
+}
+
 /// The champions both teams picked earlier in `game`'s series, which hard Fearless locks.
 pub(crate) fn fearless_locks(series: &[&GameRecord], game: &GameRecord) -> HashSet<ChampionId> {
-    series
-        .iter()
-        .filter(|e| {
-            e.game.valid
-                && e.game.session == game.game.session
-                && e.game.game_number < game.game.game_number
-        })
+    earlier_games(series, game)
         .flat_map(|e| &e.draft.actions)
         .filter(|a| a.kind == ActionKind::Pick)
         .map(|a| a.champion.clone())

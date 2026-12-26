@@ -174,3 +174,42 @@ fn fitted_suggestions_beat_the_simple_lists_where_teams_have_habits() {
     assert!(picks.model.rate() > picks.popular.rate(), "{picks:?}");
     assert!(picks.model.rate() > picks.unknown_team.rate(), "{picks:?}");
 }
+
+/// Best-of-threes in which each team keeps banning its own five, whatever others ban.
+#[test]
+fn it_learns_that_teams_repeat_their_bans_in_a_series() {
+    let pool = [
+        "Zed", "Zyra", "Zoe", "Zac", "Yasuo", "Yone", "Yorick", "Yuumi", "Zeri", "Ziggs",
+    ];
+    let more = [
+        "Lux", "Lulu", "Leona", "Lucian", "Kled", "Kayn", "Kayle", "Katarina", "Karma", "Janna",
+    ];
+    let mut rng = Rng::new(3);
+    let mut games = Vec::new();
+    for n in 0..150 {
+        let id = series(n, n % 5 == 0);
+        let mut names: Vec<&str> = pool.iter().chain(&more).copied().collect();
+        for i in (1..names.len()).rev() {
+            names.swap(i, (rng.next() % (i as u64 + 1)) as usize);
+        }
+        let mut five = names.chunks(5).map(|x| <[&str; 5]>::try_from(x).unwrap());
+        let (one, two) = (five.next().unwrap(), five.next().unwrap());
+        for (number, picks) in [
+            (1, [A, B]),
+            (2, [C, ["KSante", "Taliyah", "Orianna", "Kaisa", "Alistar"]]),
+        ] {
+            // They change sides for the second game.
+            let (teams, bans) = if number == 1 {
+                (["X", "Y"], [one, two])
+            } else {
+                (["Y", "X"], [two, one])
+            };
+            let mut g = exact_game(&id, number, teams, picks, bans, None);
+            g.date = "2026-01-05".into();
+            games.push(g);
+        }
+    }
+    let r = fit(&games, &base()).1.results;
+    assert!(r.later.bans.model.rate() > 0.95, "{:?}", r.later.bans);
+    assert!(r.game1.bans.model.rate() < 0.5, "{:?}", r.game1.bans);
+}

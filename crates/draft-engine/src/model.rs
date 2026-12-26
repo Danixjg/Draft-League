@@ -5,7 +5,7 @@
 use crate::history::{Beside, ChampStats, History};
 use crate::logit::{odds, value};
 use crate::opponent::{Opponent, OpponentProfile};
-use crate::state::DraftState;
+use crate::state::{DraftState, EarlierBan};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, Role, Side};
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,11 @@ pub enum EvidenceKind {
     },
     /// The opponent bans it. Value = bans, sample = their games.
     BannedByTeam,
+    /// Others ban it against the opponent. Value = bans, sample = their games.
+    BannedAgainst,
+    /// The banning team banned it earlier in the series, last in `game`. Value = in how
+    /// many games, sample = the games played.
+    BannedThisSeries { game: u8 },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -83,11 +88,14 @@ pub struct Suggestion {
 /// Reasons for a pick in a role: how often it's picked there lately, how often the player
 /// picks it, the lane opponent's champion, the lane partner's champion.
 pub(crate) type PickReasons = [f32; 4];
-/// Reasons for a ban: how often it's banned lately, and how often the other team's open
-/// roles, and its players in them, pick it.
-pub(crate) type BanReasons = [f32; 3];
+/// Reasons for a ban: how often it's banned lately, how often the other team's open roles
+/// pick it, and its players in them, how often others ban it against that team, and
+/// whether the banning team banned it earlier in the series, with its first three bans or
+/// with its last two (0 or 1).
+pub(crate) type BanReasons = [f32; 6];
 
-/// How much each reason counts. All reasons are logarithms, so weights are exponents.
+/// How much each reason counts. All reasons but the last two are logarithms, so weights
+/// are exponents.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Weights {
     /// For a team's first three picks, and its last two.
@@ -101,7 +109,10 @@ impl Default for Weights {
     fn default() -> Self {
         Weights {
             pick: [[1.0, 0.5, 0.5, 0.5]; 2],
-            ban: [[1.0, 0.0, 0.5], [0.5, 0.5, 0.5]],
+            ban: [
+                [0.5, 0.0, 0.5, 0.5, 1.0, 0.5],
+                [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+            ],
         }
     }
 }
@@ -260,15 +271,22 @@ impl DraftModel {
         }
     }
 
-    /// What speaks for banning each champion against the team `target`, which still has
-    /// to fill `open`.
+    /// What speaks for each champion as our side's ban, against a team that still has to
+    /// fill `open`.
     pub(crate) fn ban_reasons(
         &self,
-        last: bool,
+        s: &DraftState,
         profile: Option<&OpponentProfile>,
         open: &[Role],
     ) -> Vec<BanReasons> {
-        let banned = self.history.ban_shares(last);
+        let banned = self.history.ban_shares(is_last_bans(s));
+        let against = self.banned_against_shares(profile);
+        let mut again = vec![[0.0; 2]; banned.len()];
+        for ban in s.earlier_bans.iter().filter(|b| b.side == s.our_side) {
+            if let Some(i) = self.history.place(&ban.champion) {
+                again[i][usize::from(ban.late)] = 1.0;
+            }
+        }
         let mut picked = vec![0.0; banned.len()];
         let mut theirs = vec![0.0; banned.len()];
         for role in open {
@@ -280,8 +298,24 @@ impl DraftModel {
             }
         }
         (0..banned.len())
-            .map(|i| [banned[i], picked[i], theirs[i]].map(|x| (x + FLOOR).ln()))
+            .map(|i| {
+                let shares = [banned[i], picked[i], theirs[i], against[i]];
+                let [banned, picked, theirs, against] = shares.map(|x| (x + FLOOR).ln());
+                let [early, late] = again[i];
+                [banned, picked, theirs, against, early, late]
+            })
             .collect()
+    }
+
+    /// How often others ban each champion against a team, starting from how often it is
+    /// banned at all, which is all we have for an unknown team.
+    fn banned_against_shares(&self, profile: Option<&OpponentProfile>) -> Vec<f32> {
+        let [first, last] = [false, true].map(|last| self.history.ban_shares(last));
+        let usual: Vec<f32> = first.iter().zip(&last).map(|(a, b)| a + b).collect();
+        match profile {
+            Some(p) => p.banned_against_shares(self.history.roster(), &usual),
+            None => usual,
+        }
     }
 
     /// Places in the roster that can still be taken.
@@ -312,10 +346,9 @@ impl DraftModel {
     ) -> Vec<(&ChampionId, f32)> {
         let target = s.our_side.opponent();
         let profile = opponent.filter(|o| o.side == target).map(|o| o.profile);
-        let last = is_last_bans(s);
         let from = self.available(s);
-        let weights = &self.weights.ban[usize::from(last)];
-        let reasons = self.ban_reasons(last, profile, &self.open_roles(s, target));
+        let weights = &self.weights.ban[usize::from(is_last_bans(s))];
+        let reasons = self.ban_reasons(s, profile, &self.open_roles(s, target));
         let odds = self.odds_of(&from, weights, &reasons);
         self.best_first(&from, &odds)
     }
@@ -381,6 +414,11 @@ impl DraftModel {
                 let kind = EvidenceKind::BannedByTeam;
                 evidence.insert(0, Evidence::new(kind, bans, p.games()));
             }
+            if let Some(p) = profile.filter(|p| p.banned_against(c) > 0) {
+                let bans = p.banned_against(c) as f32;
+                evidence.push(Evidence::new(EvidenceKind::BannedAgainst, bans, p.games()));
+            }
+            evidence.extend(banned_this_series(c, s));
             evidence
         })
     }
@@ -501,6 +539,16 @@ impl DraftModel {
         }
         out
     }
+}
+
+/// Whether our side banned `c` earlier in the series.
+fn banned_this_series(c: &ChampionId, s: &DraftState) -> Option<Evidence> {
+    let ours = |b: &&EarlierBan| b.side == s.our_side && b.champion == *c;
+    let times = s.earlier_bans.iter().filter(ours).count();
+    let game = s.earlier_bans.iter().filter(ours).map(|b| b.game).max()?;
+    let played = s.earlier_bans.iter().map(|b| b.game).max()?;
+    let kind = EvidenceKind::BannedThisSeries { game };
+    Some(Evidence::new(kind, times as f32, played.into()))
 }
 
 /// Whether the next pick is one of the last two of a team, after the second bans.

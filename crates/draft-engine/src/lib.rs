@@ -8,7 +8,7 @@
 
 mod state;
 
-pub use state::{is_skipped_ban, DraftError, DraftState, Turn, NO_BAN};
+pub use state::{is_skipped_ban, DraftError, DraftState, EarlierBan, Turn, NO_BAN};
 mod history;
 
 pub use history::{ChampStats, RECENT_GAMES};

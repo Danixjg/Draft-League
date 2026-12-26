@@ -61,6 +61,19 @@ pub enum DraftError {
     NoChampion,
 }
 
+/// A champion a team banned in an earlier game of the series. Bans don't carry over, but
+/// teams repeat them.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct EarlierBan {
+    pub champion: ChampionId,
+    /// The side the team is on now.
+    pub side: Side,
+    /// 1-based number of the game it was banned in.
+    pub game: u8,
+    /// One of the team's last two bans of that game, after the first picks.
+    pub late: bool,
+}
+
 /// The whole draft as plain data.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DraftState {
@@ -71,6 +84,8 @@ pub struct DraftState {
     pub actions: Vec<DraftAction>,
     /// Champions nobody can pick: played earlier in the series (Fearless).
     pub locked: HashSet<ChampionId>,
+    /// What both teams banned earlier in the series, in game and draft order.
+    pub earlier_bans: Vec<EarlierBan>,
 }
 
 impl DraftState {
@@ -81,6 +96,7 @@ impl DraftState {
             first: Side::Blue,
             actions: Vec::new(),
             locked: HashSet::new(),
+            earlier_bans: Vec::new(),
         }
     }
 
@@ -91,6 +107,11 @@ impl DraftState {
     /// Sets our side and whether we draft first. What was entered so far stays, in the
     /// same order: each action goes to the team whose turn it was.
     pub fn arrange(&mut self, our_side: Side, we_draft_first: bool) {
+        if our_side != self.our_side {
+            for ban in &mut self.earlier_bans {
+                ban.side = ban.side.opponent();
+            }
+        }
         self.our_side = our_side;
         self.first = if we_draft_first {
             our_side
@@ -186,4 +207,27 @@ impl DraftState {
     pub fn undo(&mut self) -> Option<DraftAction> {
         self.actions.pop()
     }
+}
+
+/// The bans of `game`, a finished draft, as a later game of the series sees them. `now`
+/// says where the team on a side has gone.
+pub(crate) fn earlier_bans(
+    game: u8,
+    actions: &[DraftAction],
+    now: impl Fn(Side) -> Side,
+) -> Vec<EarlierBan> {
+    let mut late = false;
+    let mut out = Vec::new();
+    for a in actions {
+        late |= a.kind == Pick;
+        if a.kind == Ban && !is_skipped_ban(a) {
+            out.push(EarlierBan {
+                champion: a.champion.clone(),
+                side: now(a.side),
+                game,
+                late,
+            });
+        }
+    }
+    out
 }

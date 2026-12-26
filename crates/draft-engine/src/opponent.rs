@@ -6,17 +6,17 @@ use crate::history::fade;
 use crate::model::{role_index, ROLES};
 use crate::state::is_skipped_ban;
 use core_model::{
-    day, ActionKind, ChampionId, GameRecord, Participant, PlayerId, Role, Side, TeamId,
+    day, ActionKind, ChampionId, DraftAction, GameRecord, Participant, PlayerId, Role, Side, TeamId,
 };
 use std::collections::BTreeMap;
 
 /// How many of the latest games count, for a player's pool and for a team's bans.
 pub const POOL_GAMES: usize = 40;
 
-/// A player's pick counts half as much after this many days: players change more slowly
-/// than what is popular.
+/// A player's pick, or a ban against the team, counts half as much after this many days:
+/// both change more slowly than what is popular.
 const HALF_LIFE: f32 = 28.0;
-/// Added to a player's picks, at the usual rates, so that few games say little.
+/// Added to these, at the usual rates, so that few games say little.
 const PRIOR: f32 = 4.0;
 
 /// One champion in a player's pool.
@@ -67,6 +67,17 @@ pub struct OpponentProfile {
     games: u32,
     lineup: Vec<PlayerPool>,
     bans: BTreeMap<ChampionId, u32>,
+    bans_against: BTreeMap<ChampionId, BannedAgainst>,
+    /// [`Self::games`], older ones for less.
+    weight: f32,
+}
+
+/// What other teams do about a champion of theirs.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct BannedAgainst {
+    games: u32,
+    /// The same, older games for less.
+    habit: f32,
 }
 
 /// A known team on one side of the draft. The side is explicit because the App
@@ -93,10 +104,20 @@ impl OpponentProfile {
 
         let today = games.iter().filter_map(|g| day(&g.date)).max();
         let mut bans: BTreeMap<ChampionId, u32> = BTreeMap::new();
+        let mut bans_against: BTreeMap<ChampionId, BannedAgainst> = BTreeMap::new();
+        let mut weight = 0.0;
         for (g, _, side) in &theirs {
-            for a in &g.draft.actions {
-                if a.side == *side && a.kind == ActionKind::Ban && !is_skipped_ban(a) {
+            let age = today.zip(day(&g.date)).map_or(0, |(now, then)| now - then);
+            let fresh = fade(age, HALF_LIFE);
+            weight += fresh;
+            let banned = |a: &&DraftAction| a.kind == ActionKind::Ban && !is_skipped_ban(a);
+            for a in g.draft.actions.iter().filter(banned) {
+                if a.side == *side {
                     *bans.entry(a.champion.clone()).or_default() += 1;
+                } else {
+                    let e = bans_against.entry(a.champion.clone()).or_default();
+                    e.games += 1;
+                    e.habit += fresh;
                 }
             }
         }
@@ -113,6 +134,8 @@ impl OpponentProfile {
             games: count(theirs.len()),
             lineup,
             bans,
+            bans_against,
+            weight,
         })
     }
 
@@ -134,6 +157,19 @@ impl OpponentProfile {
     /// How often the team banned `c` in [`Self::games`].
     pub fn bans(&self, c: &ChampionId) -> u32 {
         self.bans.get(c).copied().unwrap_or(0)
+    }
+
+    /// How often other teams banned `c` against them in [`Self::games`].
+    pub fn banned_against(&self, c: &ChampionId) -> u32 {
+        self.bans_against.get(c).map_or(0, |b| b.games)
+    }
+
+    /// How often other teams ban each champion of `roster` against them, starting from
+    /// the `usual` rates.
+    pub(crate) fn banned_against_shares(&self, roster: &[ChampionId], usual: &[f32]) -> Vec<f32> {
+        let habit = |c: &ChampionId| self.bans_against.get(c).map_or(0.0, |b| b.habit);
+        let share = |(c, u): (&ChampionId, &f32)| (PRIOR * u + habit(c)) / (PRIOR + self.weight);
+        roster.iter().zip(usual).map(share).collect()
     }
 
     /// Players who still need a champion (their role is in `roles`) and picked `c`,

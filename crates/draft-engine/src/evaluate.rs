@@ -1,7 +1,7 @@
 //! How good the suggestions are: replays past drafts, each with a model that knows only
 //! the games of earlier series, as the app would have on that day.
 
-use crate::history::{by_series, fearless_locks, role_played, History};
+use crate::history::{bans_before, by_series, fearless_locks, role_played, History};
 use crate::model::{DraftModel, Weights};
 use crate::opponent::{Opponent, OpponentProfile};
 use crate::state::{is_skipped_ban, DraftState};
@@ -141,6 +141,7 @@ fn replay_game(
     };
     let mut draft = DraftState::new(Side::Blue);
     draft.locked = fearless_locks(series, game);
+    draft.earlier_bans = bans_before(series, game);
     for taken in &game.draft.actions {
         if !is_skipped_ban(taken) {
             draft.our_side = taken.side;

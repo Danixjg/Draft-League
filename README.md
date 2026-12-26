@@ -62,14 +62,14 @@ In **RustRover**, open the folder and run **Set up and run**.
 |---|---|---|---|
 | Picks, once the coach chooses a role | **83%** | 77% | 72% |
 | Picks, any open role | **60%** | 45% | 40% |
-| Bans | **55%** | 43% | 32% |
+| Bans | **60%** | 43% | 32% |
 
 The other two columns are lists anyone could make: the champions picked or banned most in the latest 100 games, and the ones the players involved picked most.
 
-- **2026 alone** (98 games): 79%, 59% and 50%. It also beats both lists there.
-- **Fresh data matters most.** With match data a week old it is 80%, 57% and 51%; a month old, 66%, 42% and 37%. Update the data before a match.
-- **Cloud9's latest 14 series** are harder: 72%, 52% and 45%. The data has few games from those months. **Replay** shows each of them turn by turn.
-- **Knowing the opponent** adds 1 to 2 points. Most of what a team picks is what everybody picks at the time. Their players' records still show next to every suggestion.
+- **2026 alone** (98 games): 79%, 59% and 57%. It also beats both lists there.
+- **Fresh data matters most.** With match data a week old it is 80%, 57% and 56%; a month old, 66%, 42% and 43%. Update the data before a match.
+- **Cloud9's latest 14 series** are harder: 72%, 52% and 50%. The data has few games from those months. **Replay** shows each of them turn by turn.
+- **Knowing the team** adds about a point for picks and 4 for bans. Most of what a team picks is what everybody picks at the time. Their players' records still show next to every suggestion.
 
 These say how well it predicts what pros do, not that following it wins games. Training writes the numbers to `.cache/metrics/draft.json`, and **Settings** shows them.
 

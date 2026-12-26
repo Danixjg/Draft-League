@@ -30,6 +30,7 @@
 
   const recently = $derived(`In last ${view.suggestions.find((s) => s.recent)?.recent?.of ?? 0} games`)
   const paired = $derived(view.suggestions.some((s) => s.matchups.length))
+  const feared = $derived(view.suggestions.some((s) => s.bans_against))
   // The known team's own habits: what they ban when it's their ban, else what they play.
   const theyBan = $derived(view.turn?.kind === 'Ban' && view.suggestions_for !== view.our_side)
   const known = $derived.by(() => {
@@ -37,7 +38,7 @@
     return view.suggestions.some((s) => s.players.length) ? 'Their player, ● won' : null
   })
   const columns = $derived(
-    ['minmax(140px, 2.2fr)', 'minmax(48px, 1fr)', 'minmax(68px, 1fr)', '80px', paired && 'minmax(90px, 1.1fr)', known && 'minmax(108px, 1.4fr)']
+    ['minmax(140px, 2.2fr)', 'minmax(48px, 1fr)', 'minmax(68px, 1fr)', '80px', paired && 'minmax(90px, 1.1fr)', feared && 'minmax(68px, 1fr)', known && 'minmax(108px, 1.4fr)']
       .filter(Boolean)
       .join(' '),
   )
@@ -71,6 +72,7 @@
       <span>{recently}</span>
       <span>Won</span>
       {#if paired}<span>Matchup</span>{/if}
+      {#if feared}<span>Others ban it</span>{/if}
       {#if known}<span>{known}</span>{/if}
     </div>
   {/if}
@@ -94,6 +96,7 @@
                 {#each s.roles as r, j (r.role)}
                   <span class="role" class:other={j > 0} title={r.text}>{r.percent < COMMON ? `${r.role} ${r.percent}%` : r.role}</span>
                 {/each}
+                {#if s.banned_before}<span class="role again" title={s.banned_before.text}>Banned in game {s.banned_before.game}</span>{/if}
                 {#if s.champion === chosen}<span class="role tag">Taken</span>{/if}
               </span>
             </span>
@@ -114,6 +117,10 @@
                   <span class="matchup" title={m.text}><small>{m.partner ? 'with' : 'into'}</small> <Icon name={m.champion} size={22} /><b>{m.times}×</b></span>
                 {/each}
               {/snippet}
+            {/if}
+            {#if feared}
+              {@render cell('Others ban it', s.bans_against?.text, against)}
+              {#snippet against()}{#if s.bans_against}<b>{s.bans_against.games}</b><Meter percent={(100 * s.bans_against.games) / s.bans_against.of} />{/if}{/snippet}
             {/if}
             {#if known}
               {@render cell(known, [s.their_bans?.text, ...s.players.map((p) => p.text)].filter(Boolean).join('. '), habits)}
@@ -154,6 +161,7 @@
   .roles-of { display: flex; flex-wrap: wrap; gap: 4px; }
   .role { padding: 0 7px; border-radius: 9px; background: #1e2a44; font-size: 11px; line-height: 17px; white-space: nowrap; }
   .role.tag { background: var(--gold); color: var(--bg); font-weight: 600; }
+  .role.again { background: none; box-shadow: inset 0 0 0 1px var(--frame-strong); color: var(--gold); }
   .role.other { background: none; box-shadow: inset 0 0 0 1px #1e2a44; color: var(--muted); }
   .cell { position: relative; min-width: 0; }
   .label { display: none; font-size: 11px; color: var(--muted); }

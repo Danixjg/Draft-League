@@ -3,7 +3,7 @@
 //! team; bans don't carry over. Every pro event of 2025–26 plays this way. Plain data
 //! like [`DraftState`]: the App keeps one and asks it for each next game's start.
 
-use crate::state::DraftState;
+use crate::state::{earlier_bans, DraftState};
 use core_model::{ActionKind, ChampionId, DraftAction, Side};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -141,10 +141,21 @@ impl Series {
         self.used().into_iter().map(|u| u.champion).collect()
     }
 
-    /// The empty draft of the next game, with `locked` filled in and blue drafting first.
+    /// The empty draft of the next game, with what earlier games left behind and blue
+    /// drafting first.
     pub fn next_game(&self, our_side: Side) -> DraftState {
         let mut s = DraftState::new(our_side);
         s.locked = self.locked();
+        for (g, number) in self.games.iter().zip(1u8..) {
+            let now = |side| {
+                if side == g.our_side {
+                    our_side
+                } else {
+                    our_side.opponent()
+                }
+            };
+            s.earlier_bans.extend(earlier_bans(number, &g.actions, now));
+        }
         s
     }
 

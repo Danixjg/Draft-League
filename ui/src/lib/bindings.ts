@@ -88,6 +88,12 @@ export type AppInfo = {
 	champions: number,
 };
 
+export type BannedBeforeView = {
+	/**  The last game they did. */
+	game: number,
+	text: string,
+};
+
 export type ChampionCount = {
 	champion: string,
 	name: string,
@@ -513,6 +519,10 @@ export type SuggestionView = {
 	/**  Players of the known opponent who pick it, the most first. */
 	players: PlayerPicksView[],
 	their_bans: RecentView | null,
+	/**  Bans of other teams against the known opponent. */
+	bans_against: RecentView | null,
+	/**  The banning team banned it earlier in the series. */
+	banned_before: BannedBeforeView | null,
 };
 
 export type TeamOption = {

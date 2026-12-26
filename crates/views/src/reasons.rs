@@ -21,6 +21,17 @@ pub struct SuggestionView {
     /// Players of the known opponent who pick it, the most first.
     pub players: Vec<PlayerPicksView>,
     pub their_bans: Option<RecentView>,
+    /// Bans of other teams against the known opponent.
+    pub bans_against: Option<RecentView>,
+    /// The banning team banned it earlier in the series.
+    pub banned_before: Option<BannedBeforeView>,
+}
+
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct BannedBeforeView {
+    /// The last game they did.
+    pub game: u8,
+    pub text: String,
 }
 
 /// How likely it is, compared with the first suggestion.
@@ -101,6 +112,8 @@ pub(crate) fn suggestion_view(s: &Suggestion, first: f32, champions: &Champions)
         matchups: Vec::new(),
         players: Vec::new(),
         their_bans: None,
+        bans_against: None,
+        banned_before: None,
     };
     for e in &s.evidence {
         out.add(e, champions);
@@ -129,6 +142,21 @@ impl SuggestionView {
                     of,
                     text: format!("They banned it in {count} of their latest {of} games"),
                 });
+            }
+            EvidenceKind::BannedAgainst => {
+                self.bans_against = Some(RecentView {
+                    games: count,
+                    of,
+                    text: format!("Banned against them in {count} of their latest {of} games"),
+                });
+            }
+            EvidenceKind::BannedThisSeries { game } => {
+                let text = if of == 1 {
+                    "This team banned it in game 1".into()
+                } else {
+                    format!("This team banned it in {count} of the {of} games so far")
+                };
+                self.banned_before = Some(BannedBeforeView { game: *game, text });
             }
             EvidenceKind::Wins => {
                 self.wins = Some(WinsView {
@@ -258,6 +286,36 @@ mod tests {
         assert!(with.partner && with.text.starts_with("Picked with Jinx in 12 of 30 games"));
         let bans = v.their_bans.unwrap();
         assert_eq!(bans.text, "They banned it in 14 of their latest 40 games");
+        assert!(v.bans_against.is_none() && v.banned_before.is_none());
+    }
+
+    #[test]
+    fn a_ban_says_who_else_does_it_and_whether_this_team_did_before() {
+        let before =
+            |game, times, played| e(EvidenceKind::BannedThisSeries { game }, times, played);
+        let v = view(
+            0.1,
+            0.1,
+            vec![e(EvidenceKind::BannedAgainst, 13.0, 40), before(1, 1.0, 1)],
+        );
+        let against = v.bans_against.unwrap();
+        assert_eq!((against.games, against.of), (13, 40));
+        assert_eq!(
+            against.text,
+            "Banned against them in 13 of their latest 40 games"
+        );
+        let first = v.banned_before.unwrap();
+        assert_eq!(
+            (first.game, first.text.as_str()),
+            (1, "This team banned it in game 1")
+        );
+        let later = view(0.1, 0.1, vec![before(2, 1.0, 3)])
+            .banned_before
+            .unwrap();
+        assert_eq!(
+            (later.game, later.text.as_str()),
+            (2, "This team banned it in 1 of the 3 games so far")
+        );
     }
 
     #[test]

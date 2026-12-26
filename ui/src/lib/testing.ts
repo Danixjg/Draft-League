@@ -11,5 +11,7 @@ export const suggestion = (champion: string, over: Partial<SuggestionView> = {})
   matchups: [],
   players: [],
   their_bans: null,
+  bans_against: null,
+  banned_before: null,
   ...over,
 })

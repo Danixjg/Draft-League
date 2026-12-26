@@ -13,7 +13,7 @@ Bans 1 2 1 2 1 2, picks 1 2 2 1 1 2, bans 2 1 2 1, picks 2 1 1 2, where team 1 d
 `Series { best_of, games }` asks for each game's starting state. Its fields are private and deserialising checks them like `Series::new`, so every series obeys these rules:
 
 - `best_of` is 1, 3 or 5. The series is over when a team has won the majority (results are optional) or every game was played.
-- Every champion **picked** in an earlier game is locked for both teams. Bans don't carry over.
+- Every champion **picked** in an earlier game is locked for both teams. Bans don't carry over, but the draft remembers who made them, because teams repeat them.
 - `finish_game` records a complete draft, `next_game` gives the next one with its locks, `reopen_last_game` takes the last one back.
 
 ## Scoring
@@ -32,11 +32,16 @@ A suggestion's score is how likely a pro team is to take that champion now.
 
 **Picks in any role** add up the open roles, each weighted by how often pros fill it at that point of the draft.
 
-**Bans** weigh how often the champion is banned when it is open, how often it is picked in the other team's open roles, and how often their players pick it. A team's first three bans and its last two have their own weights.
+**Bans** weigh how often the champion is banned when it is open, how often it is picked in the other team's open roles, and how often their players pick it. Two more reasons know the teams:
+
+- **What others ban against them.** A ban counts half after 28 days. An unknown team starts from the usual rate.
+- **What this team banned earlier in the series.** Of a team's first three bans in one game, 6 in 10 come back in the next when they are still open. Of its last two, 2 in 10 do. So the two have their own weights.
+
+A team's first three bans and its last two have their own weights, as for picks.
 
 **The score is honest up to about 40%.** Over all held-out turns, what it calls 12% happens 10 to 14% of the time, and 35% happens 30 to 33%. Above 40% it is too sure when any role is open (it says 47%, it happens 27%), so the interface never shows a higher figure than "more than 25%" there.
 
-**Reasons shown** are plain counts a coach can check: the player's games, the lane and the partner, the latest 100 games, games won, roles. Win rate and what a team usually bans don't move the ranking: on the validation series they didn't help.
+**Reasons shown** are plain counts a coach can check: the player's games, the lane and the partner, the latest 100 games, games won, roles, bans of others against the team, and the game in which this team banned it before. Win rate and what a team usually bans don't move the ranking: on the validation series they didn't help.
 
 ## Training
 `cargo setup` trains it (`--retrain` to do it again) and writes `.cache/models/draft.bin` and `.cache/metrics/draft.json`. Settings shows the results.
@@ -52,3 +57,5 @@ cargo test --release -p draft-engine --test metrics -- --ignored --nocapture
 ```
 
 **What this replaced** (December 2026). The first model counted all games alike, however old, and only first games of the training series. On the 690 held-out picks since March 2026, with the role known, it had the real one in the top 5 62% of the time, behind a list of the players' most-played champions. It is 77% now. Over all held-out games, picks in any role went from 39% to 60%, and bans from 35% to 55%.
+
+**The two ban reasons that know the teams** came later that month. Bans went from 55% to 60%, and in later games of a series from 56% to 64%.

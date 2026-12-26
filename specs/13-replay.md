@@ -18,7 +18,7 @@ A series that was played, turn by turn: what the app would have shown that day, 
 - The team we look from is the one chosen. Its own players' habits don't count for its picks, as in Draft.
 
 ## Measured
-On 24 December 2026, Cloud9's latest 14 series (43 games): 52% of picks in the five, 72% for their role, 45% of bans. That is below the 60%, 83% and 55% over all held-out games. Likely reason: the match data has 55 games from July to October 2026, after about 95 in each of April and May, and the suggestions live on recent games.
+On 24 December 2026, Cloud9's latest 14 series (43 games): 52% of picks in the five, 72% for their role, 50% of bans. That is below the 60%, 83% and 60% over all held-out games. Likely reason: the match data has 55 games from July to October 2026, after about 95 in each of April and May, and the suggestions live on recent games.
 
 A replay takes about 50 ms on the desktop and 0.1 s in the browser.
 

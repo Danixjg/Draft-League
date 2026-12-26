@@ -134,3 +134,11 @@ fn counts_the_teams_own_bans() {
     assert_eq!(p.bans(&c("Syndra")), 10);
     assert_eq!(p.bans(&c("Orianna")), 0, "Y banned it, not X");
 }
+
+#[test]
+fn counts_what_other_teams_ban_against_them() {
+    let games: Vec<_> = (0..10).map(|n| x_vs_y(n, A, None)).collect();
+    let p = profile(&games, "X").unwrap();
+    assert_eq!(p.banned_against(&c("Orianna")), 10);
+    assert_eq!(p.banned_against(&c("Syndra")), 0, "their own ban");
+}

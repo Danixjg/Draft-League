@@ -70,7 +70,7 @@ never stored in the model file.
 - `None` when the team has no valid game.
 
 ## Scoring
-See specs/03-draft.md. The players' picks move our bans and their likely picks. What the team usually bans is shown and moves nothing: it didn't help to predict its bans.
+See specs/03-draft.md. The players' picks move our bans and their likely picks. What others ban against the team moves our bans. What the team usually bans is shown and moves nothing: it didn't help to predict its bans. What it banned earlier in the series does.
 
 The profile belongs to a **side** of the draft, not to "the enemy of `our_side`": `draft_view` flips `our_side` to score the opponent's turn. Our own picks don't use it.
 

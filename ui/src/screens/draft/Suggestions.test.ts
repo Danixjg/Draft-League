@@ -103,6 +103,17 @@ describe('Suggestions', () => {
     expect(head(bans).at(-1)).toBe('Their bans')
     expect(figures(bans).at(-1)).toBe('16')
   })
+  it('has a column for what others ban against them, and says what this team banned before', () => {
+    const bans_against = { games: 13, of: 40, text: 'Banned against them in 13 of their latest 40 games' }
+    const banned_before = { game: 1, text: 'This team banned it in game 1' }
+    const players = [{ name: 'Dhokla', picks: 6, wins: 5, text: '' }]
+    const { target } = render({ suggestions: [suggestion('Rumble', { bans_against, banned_before, players }), suggestion('Gnar')] })
+    expect(head(target).slice(-2)).toEqual(['Others ban it', 'Their player, ● won'])
+    expect(figures(target)[3]).toBe('13')
+    const chips = [...target.querySelectorAll('.again')]
+    expect(chips.map((c) => c.textContent)).toEqual(['Banned in game 1'])
+    expect(chips[0].getAttribute('title')).toBe('This team banned it in game 1')
+  })
   it('says so once per champion when there is no model', () => {
     const { target } = render({ stub: true })
     expect(target.querySelector('.head')).toBeNull()

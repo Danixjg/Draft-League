@@ -6,7 +6,9 @@ mod synth;
 
 use champions::Champions;
 use core_model::{ActionKind, GameRecord, Side, TeamId};
-use draft_engine::{DraftModel, DraftState, EvidenceKind, Opponent, OpponentProfile, Suggestion};
+use draft_engine::{
+    DraftModel, DraftState, EarlierBan, EvidenceKind, Opponent, OpponentProfile, Suggestion,
+};
 use synth::*;
 
 const ALL: usize = 200;
@@ -65,6 +67,92 @@ fn our_bans_rise_for_what_their_players_pick() {
     let after = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
     assert!(rank(&after, "Taliyah") < rank(&before, "Taliyah"));
     assert!(score(&after, "Taliyah") > 1.2 * score(&before, "Taliyah"));
+}
+
+#[test]
+fn our_bans_rise_for_what_others_ban_against_them() {
+    // Nobody at X plays Ezreal, and Y never bans him in the meta: only the bans differ.
+    let (m, s) = (model(), DraftState::new(Side::Blue));
+    let known = |bans: [&str; 5]| {
+        let game = |n| {
+            exact_game(
+                &format!("x{n}"),
+                1,
+                ["X", "Y"],
+                [X, Y],
+                [X_BANS, bans],
+                None,
+            )
+        };
+        let p = profile_of(&(0..20).map(game).collect::<Vec<_>>());
+        let list = m.suggest_bans_against(&s, on(Side::Red, &p), ALL);
+        list[rank(&list, "Ezreal")].clone()
+    };
+    let (feared, usual) = (
+        known(["Ezreal", "XinZhao", "Orianna", "Kaisa", "Alistar"]),
+        known(Y_BANS),
+    );
+    assert!(feared.score > 1.2 * usual.score);
+    let shown = |s: &Suggestion| {
+        let of = |e: &&draft_engine::Evidence| e.kind == EvidenceKind::BannedAgainst;
+        s.evidence.iter().find(of).map(|e| (e.value, e.sample))
+    };
+    assert_eq!((shown(&feared), shown(&usual)), (Some((20.0, 20)), None));
+}
+
+/// A second game, after one in which these were banned: blue's three first bans and two
+/// last ones, then red's.
+fn after_bans(ours: Side) -> DraftState {
+    let mut s = DraftState::new(ours);
+    for (side, bans) in [(Side::Blue, X_BANS), (Side::Red, Y_BANS)] {
+        s.earlier_bans
+            .extend(bans.iter().enumerate().map(|(i, b)| EarlierBan {
+                champion: c(b),
+                side,
+                game: 1,
+                late: i >= 3,
+            }));
+    }
+    s
+}
+
+#[test]
+fn a_team_is_likely_to_repeat_its_bans_in_a_series() {
+    let m = model();
+    let (first, second) = (DraftState::new(Side::Blue), after_bans(Side::Blue));
+    let before = m.suggest_bans(&first, ALL);
+    let after = m.suggest_bans(&second, ALL);
+    for ban in X_BANS {
+        assert!(score(&after, ban) > score(&before, ban), "{ban}");
+    }
+    for ban in Y_BANS {
+        assert!(score(&after, ban) < score(&before, ban), "{ban} was red's");
+    }
+    // For red it is the other way round.
+    let red = m.suggest_bans(&after_bans(Side::Red), ALL);
+    assert!(score(&red, "Orianna") > score(&red, "Syndra"));
+}
+
+#[test]
+fn a_repeated_ban_says_when_it_was_banned() {
+    let mut s = after_bans(Side::Blue);
+    s.earlier_bans.push(EarlierBan {
+        champion: c("Syndra"),
+        side: Side::Blue,
+        game: 2,
+        late: false,
+    });
+    let bans = model().suggest_bans(&s, ALL);
+    let shown = |champ: &str| {
+        let s = &bans[rank(&bans, champ)];
+        s.evidence.iter().find_map(|e| match e.kind {
+            EvidenceKind::BannedThisSeries { game } => Some((game, e.value, e.sample)),
+            _ => None,
+        })
+    };
+    assert_eq!(shown("Syndra"), Some((2, 2.0, 2)));
+    assert_eq!(shown("Jax"), Some((1, 1.0, 2)));
+    assert_eq!(shown("Orianna"), None, "the other team's ban");
 }
 
 #[test]

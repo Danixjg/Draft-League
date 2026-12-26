@@ -2,7 +2,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use core_model::{ActionKind, ChampionId, Side};
-use draft_engine::{DraftError, DraftState, Series, SeriesError};
+use draft_engine::{DraftError, DraftState, EarlierBan, Series, SeriesError};
 
 fn c(id: &str) -> ChampionId {
     ChampionId(id.into())
@@ -262,4 +262,66 @@ fn a_saved_series_decided_by_wins_refuses_a_later_game() {
     v["games"].as_array_mut().unwrap().push(extra);
     // Three games fit a best of 3, but the series was already over.
     assert!(serde_json::from_value::<Series>(v).is_err());
+}
+
+/// What each team banned in earlier games, by the side it is on now.
+fn banned_before(s: &DraftState, side: Side) -> Vec<(ChampionId, bool)> {
+    let of = |b: &EarlierBan| (b.side == side && b.game == 1).then(|| (b.champion.clone(), b.late));
+    s.earlier_bans.iter().filter_map(of).collect()
+}
+
+#[test]
+fn a_draft_knows_what_each_team_banned_earlier_in_the_series() {
+    let mut s = Series::new(5).unwrap();
+    assert!(s.next_game(Side::Blue).earlier_bans.is_empty());
+    let g1 = complete(s.next_game(Side::Blue), "A");
+    s.finish_game(&g1, Some(true)).unwrap();
+
+    // We were blue and are red now: our bans came along.
+    let g2 = s.next_game(Side::Red);
+    let late = |names: [&str; 5]| -> Vec<(ChampionId, bool)> {
+        let all = names.iter().enumerate();
+        all.map(|(i, n)| (c(n), i >= 3)).collect()
+    };
+    assert_eq!(
+        banned_before(&g2, Side::Red),
+        late(["A0", "A2", "A4", "A13", "A15"])
+    );
+    assert_eq!(
+        banned_before(&g2, Side::Blue),
+        late(["A1", "A3", "A5", "A12", "A14"])
+    );
+
+    let g2 = complete(g2, "B");
+    s.finish_game(&g2, None).unwrap();
+    let g3 = s.next_game(Side::Red);
+    let in_game = |n| g3.earlier_bans.iter().filter(|b| b.game == n).count();
+    assert_eq!((in_game(1), in_game(2)), (10, 10));
+}
+
+#[test]
+fn a_lost_ban_is_not_an_earlier_ban() {
+    let mut s = Series::new(3).unwrap();
+    let mut g1 = s.next_game(Side::Blue);
+    g1.skip_ban(Side::Blue).unwrap();
+    s.finish_game(&complete(g1, "A"), None).unwrap();
+    assert_eq!(s.next_game(Side::Blue).earlier_bans.len(), 9);
+}
+
+#[test]
+fn earlier_bans_stay_with_their_team_when_the_sides_are_changed() {
+    let mut s = Series::new(3).unwrap();
+    let g1 = complete(s.next_game(Side::Blue), "A");
+    s.finish_game(&g1, Some(true)).unwrap();
+    let mut g2 = s.next_game(Side::Blue);
+    let (ours, theirs) = (
+        banned_before(&g2, Side::Blue),
+        banned_before(&g2, Side::Red),
+    );
+    g2.arrange(Side::Red, true);
+    assert_eq!(banned_before(&g2, Side::Red), ours);
+    assert_eq!(banned_before(&g2, Side::Blue), theirs);
+    // Only the draft order changes: nobody moves.
+    g2.arrange(Side::Red, false);
+    assert_eq!(banned_before(&g2, Side::Red), ours);
 }
