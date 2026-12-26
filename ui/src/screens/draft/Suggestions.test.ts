@@ -111,7 +111,7 @@ describe('Suggestions', () => {
     expect(head(target).slice(-2)).toEqual(['Others ban it', 'Their player, ● won'])
     expect(figures(target)[3]).toBe('13')
     const chips = [...target.querySelectorAll('.again')]
-    expect(chips.map((c) => c.textContent)).toEqual(['Banned in game 1'])
+    expect(chips.map((c) => c.textContent)).toEqual(['Game 1 ban'])
     expect(chips[0].getAttribute('title')).toBe('This team banned it in game 1')
   })
   it('says so once per champion when there is no model', () => {

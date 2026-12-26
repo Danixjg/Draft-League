@@ -3,6 +3,7 @@
 
 use crate::draft_view::name_of;
 use crate::opponent_view::{record, TeamRef};
+use crate::stages::{stages, StageView};
 use champions::Champions;
 use core_model::{ActionKind, ChampionId, GameRecord, ObjectiveKind, Side, TeamId};
 use serde::{Deserialize, Serialize};
@@ -97,6 +98,8 @@ pub struct ScoutView {
     pub most_banned: Vec<ChampionCount>,
     /// Champions the opponents banned against this team.
     pub banned_against: Vec<ChampionCount>,
+    /// How its drafts change from game 1 to the last games of a series.
+    pub stages: Vec<StageView>,
     pub objectives: Vec<ObjectiveRow>,
 }
 
@@ -206,14 +209,14 @@ pub fn events(games: &[GameRecord]) -> Vec<String> {
 }
 
 #[derive(Default)]
-struct Tally {
-    count: u32,
-    wins: u32,
-    known_results: u32,
+pub(crate) struct Tally {
+    pub count: u32,
+    pub wins: u32,
+    pub known_results: u32,
 }
 
 /// `what` was done with each champion: "picked", "banned", ….
-fn counts(
+pub(crate) fn counts(
     map: BTreeMap<ChampionId, Tally>,
     what: &str,
     games: u32,
@@ -344,6 +347,7 @@ pub fn scout_view(
         most_picked: counts(picks, "picked", n, champions),
         most_banned: counts(bans, "banned", n, champions),
         banned_against: counts(against, "banned against them", n, champions),
+        stages: stages(games, &team_id, |g| filter.keeps(g), champions),
         objectives,
     })
 }
@@ -438,6 +442,11 @@ mod tests {
         );
         assert_eq!(v.banned_against.len(), 2);
         assert!(v.objectives.is_empty());
+        assert_eq!(
+            (v.stages.len(), v.stages[0].games),
+            (1, 2),
+            "both are game 1"
+        );
     }
 
     #[test]

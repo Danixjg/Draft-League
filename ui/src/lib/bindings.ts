@@ -417,6 +417,8 @@ export type ScoutView = {
 	most_banned: ChampionCount[],
 	/**  Champions the opponents banned against this team. */
 	banned_against: ChampionCount[],
+	/**  How its drafts change from game 1 to the last games of a series. */
+	stages: StageView[],
 	objectives: ObjectiveRow[],
 };
 
@@ -455,6 +457,15 @@ export type SettingsView = {
 	cache_dir: PathView,
 	model: ModelStatus,
 	champion_data: ChampionData,
+};
+
+export type ShareView = {
+	count: number,
+	of: number,
+	percent: number,
+	/**  The same share for all teams, in percent. */
+	average: number,
+	text: string,
 };
 
 /**
@@ -505,6 +516,21 @@ export type Sprite = {
 	y: number,
 	w: number,
 	h: number,
+};
+
+export type StageView = {
+	name: string,
+	games: number,
+	wins: number,
+	known_results: number,
+	/**  Picks among the player's five favourites. */
+	favourites: ShareView | null,
+	/**  Picks the player hadn't made in their latest games. */
+	new: ShareView | null,
+	/**  Bans of the game before that were still open, and were made again. */
+	repeated_bans: ShareView | null,
+	most_picked: ChampionCount[],
+	most_banned: ChampionCount[],
 };
 
 export type SuggestionView = {

@@ -38,7 +38,7 @@
     return view.suggestions.some((s) => s.players.length) ? 'Their player, ● won' : null
   })
   const columns = $derived(
-    ['minmax(140px, 2.2fr)', 'minmax(48px, 1fr)', 'minmax(68px, 1fr)', '80px', paired && 'minmax(90px, 1.1fr)', feared && 'minmax(68px, 1fr)', known && 'minmax(108px, 1.4fr)']
+    ['minmax(150px, 2.2fr)', 'minmax(48px, 1fr)', 'minmax(68px, 1fr)', '80px', paired && 'minmax(90px, 1.1fr)', feared && 'minmax(68px, 1fr)', known && 'minmax(108px, 1.4fr)']
       .filter(Boolean)
       .join(' '),
   )
@@ -96,7 +96,7 @@
                 {#each s.roles as r, j (r.role)}
                   <span class="role" class:other={j > 0} title={r.text}>{r.percent < COMMON ? `${r.role} ${r.percent}%` : r.role}</span>
                 {/each}
-                {#if s.banned_before}<span class="role again" title={s.banned_before.text}>Banned in game {s.banned_before.game}</span>{/if}
+                {#if s.banned_before}<span class="role again" title={s.banned_before.text}>Game {s.banned_before.game} ban</span>{/if}
                 {#if s.champion === chosen}<span class="role tag">Taken</span>{/if}
               </span>
             </span>

@@ -14,6 +14,7 @@ pub mod replay;
 pub mod sandbox;
 pub mod saved_draft;
 pub mod scout;
+pub mod stages;
 #[cfg(any(test, feature = "test-games"))]
 pub mod testing;
 

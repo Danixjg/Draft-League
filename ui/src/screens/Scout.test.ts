@@ -12,6 +12,22 @@ const view: ScoutView = {
   ],
   most_banned: [{ champion: 'Vi', name: 'Vi', count: 20, share: 67, wins: 0, known_results: 0, text: 'Vi: banned in 20 of 30 games' }],
   banned_against: [],
+  stages: [
+    {
+      name: 'Game 1', games: 20, wins: 12, known_results: 20, repeated_bans: null,
+      favourites: { count: 48, of: 100, percent: 48, average: 52, text: 'half of them were favourites' },
+      new: { count: 11, of: 100, percent: 11, average: 13, text: 'few were new' },
+      most_picked: [{ champion: 'Azir', name: 'Azir', count: 6, share: 30, wins: 4, known_results: 6, text: 'Azir: picked in 6 of 20 games, won 4' }],
+      most_banned: [],
+    },
+    {
+      name: 'Games 3–5', games: 21, wins: 14, known_results: 21,
+      favourites: { count: 27, of: 100, percent: 27, average: 35, text: '' },
+      new: { count: 4, of: 15, percent: 27, average: 24, text: '' },
+      repeated_bans: { count: 36, of: 105, percent: 34, average: 35, text: 'a third came again' },
+      most_picked: [], most_banned: [],
+    },
+  ],
   objectives: [
     { objective: 'Dragon', taken_first: 60, median: '7:30', median_seconds: 450, sample: 30, text: 'Dragon: they took the first one in 18 of 30 games' },
     { objective: 'Baron', taken_first: 40, median: '24:00', median_seconds: 1440, sample: 25, text: 'Baron: they took the first one in 10 of 25 games' },
@@ -58,6 +74,28 @@ it('draws the numbers, with the sentence behind each on hover', async () => {
     // The timeline ends at 25 minutes.
     expect(target.querySelector('.scale')?.textContent).toContain('25 min')
     expect(times.map((t) => Number(t.style.getPropertyValue('--at')))).toEqual([0.3, 0.96])
+  } finally {
+    await unmount(app)
+  }
+})
+
+it('shows how the drafts change through a series, next to the average of all teams', async () => {
+  const target = document.createElement('div')
+  const app = mount(Scout, { target })
+  try {
+    await vi.waitFor(() => expect(target.querySelector('.stages')).toBeTruthy())
+    const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim()
+    const table = target.querySelector('.stages')!
+    expect([...table.querySelectorAll('thead th')].map(text)).toEqual(['Game 1 20 games', 'Games 3–5 21 games'])
+    const rows = Object.fromEntries([...table.querySelectorAll('tbody tr')].map((r) => [text(r.querySelector('th')!), [...r.querySelectorAll('td')]]))
+    expect(rows['Won'].map(text)).toEqual(['60% of 20', '67% of 21'])
+    expect(rows['Favourites'].map((c) => text(c.querySelector('.wins')!))).toEqual(['48% of 100', '27% of 100'])
+    // A share of fifteen picks would say too much.
+    expect(rows['First-time picks'].map((c) => text(c.querySelector('.wins')!))).toEqual(['11% of 100', '4 of 15'])
+    expect(text(rows['Repeated bans'][0]), 'nothing to repeat in game 1').toBe('–')
+    expect(rows['Favourites'][0].querySelector('[title]')?.getAttribute('title')).toBe('half of them were favourites')
+    expect(rows['Favourites'][1].querySelector<HTMLElement>('.average')!.style.left).toBe('35%')
+    expect(rows['Most picked'][0].querySelector('[title]')?.getAttribute('title')).toBe('Azir: picked in 6 of 20 games, won 4')
   } finally {
     await unmount(app)
   }

@@ -3,7 +3,7 @@
 ## Product
 Breaking League prepares a team for a Fearless series against a known opponent. It never touches the running game and never talks to the League client.
 
-- **Scout:** what a team picks, bans and gets banned, and which objectives it takes first.
+- **Scout:** what a team picks, bans and gets banned, how that changes through a series, and which objectives it takes first.
 - **Replay:** a real series turn by turn, with what the app would have shown that day.
 - **Draft:** a best-of series in which picks lock game by game, with ban and pick suggestions that know the opponent's players.
 
