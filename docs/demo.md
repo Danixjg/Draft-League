@@ -1,6 +1,6 @@
 # Demo video
 
-The rules allow three minutes. The film below is 2:56.
+The rules allow three minutes. The film below is 2:35.
 
 One story: Cloud9 prepares for LYON, plays game 1, sees champions lock in game 2, and checks the app against a series that really happened. Every figure about the app is on the screen when it is said.
 
@@ -29,15 +29,13 @@ At a calm 150 words a minute, each line fits its picture.
 | 1:59 | "9 of 10" | In game one, nine of the ten picks were. |
 | 2:03 | Game 3 with its misses, then "22 of 40" | Later games are harder, and it shows the misses too. Over the whole series, 22 of 40. |
 | 2:11 | The results table | On 350 games it never learned from, the real pick was in our five, 60 percent of the time. A list of the most popular champions gets 45. Name the role, and it's 83 against 77. |
-| 2:28 | **RustRover:** the seven Air sessions of 3 December 2026, a prompt, then what two of the agents reported | The first version was built in JetBrains Air, inside RustRover: one prompt for each part of the app. Seven agents worked side by side, each on its own branch. Half an hour later we had five branches with 315 tests, and all five passed their checks. |
-| 2:49 | Name, link and credits | Breaking League. Prepare the series, not just the draft. |
+| 2:29 | Name, link and credits | Breaking League. Prepare the series, not just the draft. |
 
 ## Filming it again
 
 The figures belong to the match data of 24 December 2026 and to one path through the draft: always the first suggestion, except our second ban, where it is the third. After new data or a new model, walk the path once and correct the words first.
 
 - Use a window of 1920 × 1080, so that the suggestions fit under the players.
-- The RustRover part is cut from a recording of the real sessions. Show only sessions that have no match data in them.
 - End any series left over from the last time.
 - The results table is in **Settings** in the desktop app and in **About** in the web version.
 - Keep the video out of the repository. A film of the app is fine; files and extracts of the match data are not.
