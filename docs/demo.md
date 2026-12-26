@@ -28,7 +28,7 @@ At a calm 150 words a minute, each line fits its picture.
 | 1:55 | Step through game 1 | A tick means the real choice was in our five. |
 | 1:59 | "9 of 10" | In game one, nine of the ten picks were. |
 | 2:03 | Game 3 with its misses, then "22 of 40" | Later games are harder, and it shows the misses too. Over the whole series, 22 of 40. |
-| 2:11 | The results table | On 350 games it never learned from, the real pick was in our five 60 percent of the time. A list of the most popular champions gets 45. Name the role, and it's 83 against 77. |
+| 2:11 | The results table | On 350 games it never learned from, the real pick was in our five, 60 percent of the time. A list of the most popular champions gets 45. Name the role, and it's 83 against 77. |
 | 2:28 | **RustRover:** the seven Air sessions of 3 December 2026, a prompt, then what two of the agents reported | The first version was built in JetBrains Air, inside RustRover: one prompt for each part of the app. Seven agents worked side by side, each on its own branch. Half an hour later we had five branches with 315 tests, and all five passed their checks. |
 | 2:49 | Name, link and credits | Breaking League. Prepare the series, not just the draft. |
 
