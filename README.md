@@ -53,6 +53,7 @@ In **RustRover**, open the folder and run **Set up and run**.
 - **To retrain**, which learns again how much each reason counts, run `cargo setup --retrain`. The model goes to `.cache/models/` and its results to `.cache/metrics/`.
 - **For development**, `npx --prefix ui tauri dev` runs the app with live reload after a first setup.
 - **For the Windows installer**, run `npx --prefix ui tauri build`. It writes `target/release/bundle/nsis/Breaking League_0.1.0_x64-setup.exe`. The installed app needs the data and cache paths set in **Settings**.
+- **If PowerShell says "running scripts is disabled on this system"** for `npx` or `scripts/check.ps1`, run `Set-ExecutionPolicy -Scope Process Bypass` and try again. That allows scripts in that window only, until you close it. `cargo setup` doesn't need it.
 
 ## How good the suggestions are
 
