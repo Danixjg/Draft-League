@@ -18,7 +18,7 @@ const view: DraftView = {
   suggestions: [suggestion('Ahri')],
   suggestion_role: 'Mid',
   open_roles: ['Top', 'Mid'],
-  can_undo: true, complete: false, stub: false, series: null, us: null, opponent: null,
+  can_undo: true, complete: false, stub: false, latest_game: null, series: null, us: null, opponent: null,
 }
 
 let app: ReturnType<typeof mount> | null = null

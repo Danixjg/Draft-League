@@ -19,7 +19,7 @@ use core_model::{
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::BufRead;
 
 /// Everything read from one series feed.
@@ -27,8 +27,9 @@ use std::io::BufRead;
 pub struct SeriesData {
     pub series_id: SeriesId,
     pub sessions: Vec<SessionData>,
-    /// GRID champion names `champions::resolve_name` didn't know -> occurrences.
-    pub unresolved_champions: BTreeMap<String, u64>,
+    /// GRID champion names `champions::resolve_name` didn't know -> how many of the games
+    /// have them. The games are without their picks, their bans and who played them.
+    pub unresolved_champions: BTreeMap<String, u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -271,20 +272,18 @@ fn str_of(v: &Value) -> String {
 struct Builder<'a> {
     series_id: SeriesId,
     champions: &'a Champions,
-    unresolved_champions: BTreeMap<String, u64>,
+    unresolved_champions: BTreeMap<String, u32>,
 }
 
 impl Builder<'_> {
-    fn champion(&mut self, name: &str) -> Option<ChampionId> {
+    /// The champion GRID calls `name`; one the list doesn't have goes into `unknown`.
+    fn champion(&self, name: &str, unknown: &mut BTreeSet<String>) -> Option<ChampionId> {
         if name.is_empty() {
             return None;
         }
         let found = self.champions.resolve_name(name).map(|c| c.id.clone());
         if found.is_none() {
-            *self
-                .unresolved_champions
-                .entry(name.to_string())
-                .or_default() += 1;
+            unknown.insert(name.to_string());
         }
         found
     }
@@ -347,9 +346,10 @@ impl Builder<'_> {
         let teams: [(TeamId, String, Side); 2] = teams.try_into().ok()?;
         let side_of = |team: &str| teams.iter().find(|t| t.0 .0 == team).map(|t| t.2);
 
+        let mut unknown = BTreeSet::new();
         let mut actions = Vec::new();
         for (seq, a) in ga.draft.iter().enumerate() {
-            let Some(champion) = self.champion(&a.champion_name) else {
+            let Some(champion) = self.champion(&a.champion_name, &mut unknown) else {
                 continue;
             };
             let Some(side) = side_of(&a.team) else {
@@ -371,8 +371,7 @@ impl Builder<'_> {
             };
             for p in t["players"].as_array().into_iter().flatten() {
                 let player = PlayerId(str_of(&p["id"]));
-                let Some(champion) = self.champion(p["character"]["name"].as_str().unwrap_or(""))
-                else {
+                let Some(champion) = self.champion(champion_name(p), &mut unknown) else {
                     continue;
                 };
                 participants.push(Participant {
@@ -384,6 +383,10 @@ impl Builder<'_> {
                     role: None,
                 });
             }
+        }
+
+        for name in unknown {
+            *self.unresolved_champions.entry(name).or_default() += 1;
         }
 
         let winner = teams_json
@@ -412,6 +415,11 @@ impl Builder<'_> {
     }
 }
 
+/// What a final-state player played, as GRID spells it; empty for one who didn't.
+fn champion_name(p: &Value) -> &str {
+    p["character"]["name"].as_str().unwrap_or_default()
+}
+
 /// `unitKills` count of `unit` for a final-state player.
 fn unit_kills(p: &Value, unit: &str) -> f64 {
     p["unitKills"]
@@ -423,45 +431,34 @@ fn unit_kills(p: &Value, unit: &str) -> f64 {
         .sum()
 }
 
-/// Fills `role` for `side`'s participants; `None` when it doesn't have exactly five.
+/// Fills `role` for `side`'s participants; `None` when it didn't have exactly five players.
+/// Whoever played an unknown champion isn't a participant, but still takes a role: what
+/// tells the roles apart doesn't depend on the champion.
 fn infer_roles(record: &mut GameRecord, want: Side, fg: &Value, ga: &GameAcc) -> Option<()> {
     let team = fg["teams"]
         .as_array()?
         .iter()
         .find(|t| side(&t["side"]) == Some(want))?;
-    let finals: HashMap<&str, &Value> = team["players"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|p| Some((p["id"].as_str()?, p)))
-        .collect();
-    let total = |unit: &str| -> f64 { finals.values().map(|p| unit_kills(p, unit)).sum() };
+    let everyone: Vec<&Value> = team["players"].as_array().into_iter().flatten().collect();
+    let total = |unit: &str| -> f64 { everyone.iter().map(|p| unit_kills(p, unit)).sum() };
     let (neutral, minion) = (total("neutralMinion"), total("minion"));
     let share = |v: f64, t: f64| if t > 0.0 { v / t } else { 0.0 };
-    let idx: Vec<usize> = (0..record.participants.len())
-        .filter(|&i| record.participants[i].side == want)
-        .collect();
-    let evidence: Vec<RoleEvidence> = idx
+    let (ids, evidence): (Vec<&str>, Vec<RoleEvidence>) = everyone
         .iter()
-        .map(|&i| {
-            let id = record.participants[i].player.0.as_str();
+        .filter(|p| !champion_name(p).is_empty())
+        .map(|p| {
+            let id = p["id"].as_str().unwrap_or_default();
             let mut ev = ga.roles.get(id).cloned().unwrap_or_default();
-            if let Some(p) = finals.get(id) {
-                for item in p["inventory"]["items"].as_array().into_iter().flatten() {
-                    if let Some(name) = item["name"].as_str() {
-                        ev.add_item(name);
-                    }
+            for item in p["inventory"]["items"].as_array().into_iter().flatten() {
+                if let Some(name) = item["name"].as_str() {
+                    ev.add_item(name);
                 }
-                ev.neutral_share = share(unit_kills(p, "neutralMinion"), neutral);
-                ev.minion_share = share(unit_kills(p, "minion"), minion);
             }
-            ev
+            ev.neutral_share = share(unit_kills(p, "neutralMinion"), neutral);
+            ev.minion_share = share(unit_kills(p, "minion"), minion);
+            (id, ev)
         })
-        .collect();
-    let ids: Vec<&str> = idx
-        .iter()
-        .map(|&i| record.participants[i].player.0.as_str())
-        .collect();
+        .unzip();
     let snapshots: Vec<[Option<(f64, f64)>; 5]> = if ids.len() == 5 {
         ga.laning
             .iter()
@@ -471,8 +468,9 @@ fn infer_roles(record: &mut GameRecord, want: Side, fg: &Value, ga: &GameAcc) ->
         Vec::new()
     };
     let roles = assign(&evidence, &apart(&snapshots))?;
-    for (&i, role) in idx.iter().zip(roles) {
-        record.participants[i].role = Some(role);
+    for p in record.participants.iter_mut().filter(|p| p.side == want) {
+        let place = ids.iter().position(|id| *id == p.player.0);
+        p.role = place.map(|i| roles[i]);
     }
     Some(())
 }

@@ -8,12 +8,15 @@
 ## Start-up
 - A missing or outdated model doesn't stop the app: suggestions come without statistics, a banner says so, and Settings says why.
 - Missing icons download in the background.
-- The first start reads every match on several threads. The result is kept in `.cache/games/scout.bin` until a match file or the app itself changes (`games_cache.rs`).
+- The first start reads every match on several threads. The result is kept in `.cache/games/scout.bin` until a match file or the app itself changes (`games_cache.rs`). The names of unknown champions are kept with it, so every start can tell about them.
 
 ## Screens
 1. **Draft:**
    - Two columns with 5 bans and 5 picks each, the current turn highlighted.
    - Top 5 bans or picks for the side to move, each with its reasons. Picks are for any open role, or one the coach chooses.
+   - Above them, what the match data lacks (`DataNotice.svelte`):
+     - **Its age:** the date of the latest match the suggestions know. From 14 days on this is a warning with the number of days (specs/03-draft.md says why 14). The age goes by the coach's own calendar.
+     - **Its gaps:** champions this app doesn't know, with the number of games each was in, and that the app needs a newer champion list (`match_data.rs`). Series that could not be read are told in the same place. Scout says this too, beside the number of games.
    - **Reasons are figures, not sentences**, in columns so the five can be compared: a bar for how likely (against the first), a count and bar for the latest 100 games, wins "of n", the matchup as an icon and "1.4×", the player's picks with a dot per game, how often others ban it against them, and the game in which this team banned it before. A column without anything in it isn't shown. A share under 20 games is shown as wins, not as a percentage. Every figure has its full sentence on hover and for screen readers (`reasons.rs`).
    - Series bar: start a best of 1, 3 or 5, record each result, see what is locked and who played it. With both teams known, how likely each is to win the series from here, as one split bar.
    - Opponent bar: each of their players' champions, or of ours, with a dot per game, filled when won; a tag for what is gone ("Game 1", "Banned"); a bar for what is left of the pool (specs/10-opponent-draft.md). More than ten games are shown as wins "of n". In a series, **Game 2**, **Game 3** and so on show the five champions each player is likely to pick then, and how often that was right in tests (specs/03-draft.md).

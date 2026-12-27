@@ -169,3 +169,21 @@ fn participants_get_inferred_roles() {
         assert_eq!(p.role, Some(expected[i]), "{}", p.player.0);
     }
 }
+
+#[test]
+fn an_unknown_champion_does_not_cost_the_team_its_roles() {
+    let champs = Champions::load_bundled().unwrap();
+    let read = |text: String| {
+        let series = read_series(SERIES, FeedReader::new(Cursor::new(text)), &champs).unwrap();
+        series.sessions[0].games[0].participants.clone()
+    };
+    let known = read(feed(role_feed()));
+    // Blue's mid laner plays a champion that isn't in the list yet.
+    let new = read(feed(role_feed()).replace("\"Lux\"", "\"Newchamp\""));
+    let others: Vec<_> = known
+        .into_iter()
+        .filter(|p| p.player.0 != "p-blue-2")
+        .collect();
+    assert_eq!(others.len(), 9);
+    assert_eq!(new, others, "the others play what they play with it known");
+}

@@ -5,6 +5,7 @@
 use core_model::GameRecord;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
+use views::match_data::MatchData;
 use views::scout::{GamesState, GamesStatus};
 
 /// Sent when a load of the games finishes (or fails); screens reload.
@@ -70,26 +71,16 @@ impl GameStore {
     pub fn finish(
         &self,
         generation: u64,
-        result: Result<(Vec<GameRecord>, Vec<String>), String>,
+        result: Result<(MatchData, Vec<String>), String>,
     ) -> Option<GamesStatus> {
         let mut i = self.inner.lock().ok()?;
         if i.generation != generation {
             return None;
         }
         let status = match result {
-            Ok((games, errors)) => {
-                let status = GamesStatus {
-                    state: GamesState::Ready,
-                    games: u32::try_from(games.len()).unwrap_or(u32::MAX),
-                    message: (!errors.is_empty()).then(|| {
-                        format!(
-                            "{} series could not be read (first: {})",
-                            errors.len(),
-                            errors[0]
-                        )
-                    }),
-                };
-                i.games = Arc::new(games);
+            Ok((data, errors)) => {
+                let status = data.status(&errors);
+                i.games = Arc::new(data.games);
                 status
             }
             Err(e) => GamesStatus {
@@ -118,12 +109,13 @@ mod tests {
         let old = store.begin(true);
         let new = store.begin(true);
         assert_eq!(store.status().state, GamesState::Loading);
-        let g = game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue);
-        assert!(store
-            .finish(old, Ok((vec![g.clone(), g.clone()], vec![])))
-            .is_none());
+        let of = |games: usize| MatchData {
+            games: vec![game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue); games],
+            ..MatchData::default()
+        };
+        assert!(store.finish(old, Ok((of(2), vec![]))).is_none());
         let s = store
-            .finish(new, Ok((vec![g], vec!["s9: broken".into()])))
+            .finish(new, Ok((of(1), vec!["s9: broken".into()])))
             .unwrap();
         assert_eq!((s.state, s.games), (GamesState::Ready, 1));
         assert!(s.message.unwrap().contains("s9: broken"));
@@ -147,18 +139,20 @@ mod tests {
     fn loads_the_grid_games() {
         let dir = grid_adapter::data_dir_from_env();
         let start = std::time::Instant::now();
-        let (games, errors) = views::load::load_games(&dir).unwrap();
+        let (data, errors) = views::load::load_games(&dir).unwrap();
         eprintln!("from the feeds: {:?}", start.elapsed());
         assert!(errors.is_empty(), "{errors:?}");
-        assert!(games.len() > 50);
-        assert!(games
+        assert!(data.unknown_champions.is_empty(), "{:?}", data.status(&[]));
+        assert!(data.games.len() > 50);
+        assert!(data
+            .games
             .iter()
             .all(|g| g.date.len() == 10 && !g.event.is_empty()));
         // What later starts read instead.
         let cache = GamesCache::new(&crate::test_support::temp_dir("grid-games"), &dir, "test");
-        cache.save(&games).unwrap();
+        cache.save(&data).unwrap();
         let start = std::time::Instant::now();
-        assert!(cache.load().unwrap() == games);
+        assert!(cache.load().unwrap() == data);
         eprintln!("from the cache: {:?}", start.elapsed());
     }
 }
