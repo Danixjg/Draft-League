@@ -577,7 +577,7 @@ mod tests {
 
     fn ready() -> GamesStatus {
         GamesStatus {
-            state: crate::scout::GamesState::Ready,
+            state: GamesState::Ready,
             games: 13,
             message: None,
         }
