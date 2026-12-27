@@ -4,6 +4,9 @@ target/
 node_modules/
 ui/dist/
 
+# RustRover's own files for this computer (.run/ is shared)
+.idea/
+
 # Sky's The Limit 2026 hackathon data: licensed, must not be committed
 stl-hackathon-2026-grid-starter/
 *.zst
