@@ -1,6 +1,6 @@
 # Demo video
 
-The rules allow three minutes. The film below is 2:55.
+The rules allow three minutes. The film below is 2:54.
 
 One story: Cloud9 prepares for LYON, plays game 1, sees champions lock in game 2, and checks the app against a series that really happened. Every figure about the app is on the screen when it is said.
 
@@ -13,24 +13,24 @@ At a calm 150 words a minute, each line fits its picture.
 | 0:00 | **Replay**, games 2, 3 and 4 of a real series: 10, 20, then 30 locked champions | In Fearless Draft, every champion you play is gone for the rest of the series, for both teams. By game four, 30 champions are off the table. |
 | 0:11 | The whole screen | So a coach isn't preparing one draft. They're preparing a whole series. |
 | 0:16 | **Scout**, choose LYON | This is Breaking League. Say Cloud9 meets LYON again. |
-| 0:20 | The three lists, then First objectives | Scout shows what they pick, what they ban, what others ban against them, and which objectives they take first. |
-| 0:28 | **Through a series**: 51%, then 28%, then the last row | And how does that change when Fearless bites? In game one, their players pick a favourite half the time. By games three to five, just over one time in four. And late in a series, they ban Pantheon and Seraphine. |
-| 0:45 | Click **Prepare against LYON** | One click, and we draft against them. |
-| 0:48 | Their players, then Dhokla's Rumble | Here are their five players. Each dot is a game on that champion, filled if they won it. Dhokla has played Rumble seven times, and won all seven. |
-| 0:59 | The suggested bans, column by column | For every ban and pick, the app gives five suggestions, each with its reasons. How likely it is. How often teams picked or banned it lately. How often it wins. How often others ban it against them. And who on their team plays it. |
-| 1:18 | Take the first ban, then the third of the next five | Five choices, never an order. The coach decides. |
-| 1:21 | Our first pick: the column **Our player** | For our own picks, it looks at what Cloud9's players play. |
-| 1:27 | LYON's third pick: Rumble is first in the list | On LYON's turn, it shows what they are likely to do. And there is Rumble. |
-| 1:35 | Finish the draft, click **We won** | We win game one, and all ten picks lock, for both teams. |
-| 1:41 | Rumble greyed out, then the bars on the right | Rumble is gone. Each player's bar shows how much of what they play is left. |
+| 0:20 | The three lists | Scout shows what they pick, what they ban, and what others ban against them. |
+| 0:26 | **Through a series**: 51%, then 28%, then the last row | And when Fearless bites? In game one, their players pick a favourite half the time. By games three to five, just over one time in four. And late in a series, they ban Pantheon and Seraphine. |
+| 0:41 | Click **Prepare against LYON**, then the chance: 31% against 69% | One click, and we draft against them. LYON start as the favourites. |
+| 0:46 | Their players, then Dhokla's Rumble | Here are their five players. Each dot is a game on that champion, filled if they won. Dhokla won all seven games on Rumble. |
+| 0:56 | The suggested bans, column by column | For every ban and pick, the app gives five suggestions, each with its reasons: how likely it is, how often it was taken lately, how often it wins, how often others ban it against them, and who plays it. |
+| 1:12 | Take the first ban, then the third of the next five | Five choices, never an order. The coach decides. |
+| 1:16 | Our first pick: the column **Our player** | For our own picks, it looks at what Cloud9's players play. |
+| 1:22 | LYON's third pick: Rumble is first in the list | On LYON's turn, it shows what they are likely to do. And there is Rumble. |
+| 1:30 | Finish the draft, click **We won**: 60%, then the locked champions | We win game one. Our chance to win the series goes from 31 to 60 percent, and all ten picks lock. |
+| 1:40 | Rumble greyed out, then click **Game 3** over their players | Rumble is gone. So who comes next? For game three, the app names five likely champions per player. |
 | 1:47 | Change the side, then the draft order | The loser chooses a side, or who drafts first, so the app keeps the two apart. |
 | 1:54 | Take our first ban, then LYON's list: three with **Game 1 ban** | Teams repeat their bans, too. So on LYON's turn, what they banned in game one comes first. |
 | 2:01 | **Replay**, Cloud9 against LYON | Can you trust it? Replay takes a real series, Cloud9 against LYON on October third, and shows what the app would have suggested that day, knowing only the games before it. |
 | 2:14 | Step through game 1 | A tick means the real choice was in our five. |
 | 2:19 | "9 of 10" | In game one, nine of the ten picks were. |
 | 2:23 | Game 3 with its misses, then "20 of 40" | Later games are harder, and it shows the misses too. Over the whole series, 20 of 40. |
-| 2:30 | The results table | On 350 games it never learned from, the real pick or ban was in our five, 60 percent of the time. A list of popular champions gets 45 at best. Name the role, and it's 83 against 77. |
-| 2:49 | Name, link and credits | Breaking League. Prepare the series, not just the draft. |
+| 2:30 | The results table | On 350 games it never learned from, the real pick or ban was in our five, 60 percent of the time. A popularity list gets 45 at best. Name the role, and it's 83 against 77. |
+| 2:48 | Name, link and credits | Breaking League. Prepare the series, not just the draft. |
 
 ## Filming it again
 
