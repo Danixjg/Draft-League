@@ -121,6 +121,13 @@ export type ChampionData = {
 	sheets_missing: number,
 };
 
+export type ChanceView = {
+	/**  From 1 to 99. */
+	percent: number,
+	/**  The same as a sentence, and what it goes by. */
+	text: string,
+};
+
 export type DraftView = {
 	our_side: Side,
 	we_draft_first: boolean,
@@ -219,6 +226,23 @@ export type ModelStatus = {
 	results: ResultsView | null,
 };
 
+export type NextGameView = {
+	game: number,
+	/**  How many games are still to be played before it. */
+	before: number,
+	/**  The most likely first. */
+	champions: NextPickView[],
+};
+
+export type NextPickView = {
+	champion: string,
+	name: string,
+	/**  How likely it is, in percent of the first one. */
+	likely: number,
+	/**  How often they picked it. */
+	text: string,
+};
+
 export type ObjectiveRow = {
 	objective: string,
 	/**  Share of games where this team took it first, in percent. */
@@ -261,6 +285,8 @@ export type PlayerView = {
 	/**  Champions of the whole pool still available, out of `total`. */
 	left: number,
 	total: number,
+	/**  What they are likely to pick in each game of the series after this one. */
+	next: NextGameView[],
 };
 
 export type PoolChampionView = {
@@ -357,10 +383,10 @@ export type ResultRow = {
 	popular: number,
 	/**  The champions the players picked most. */
 	most_played: number,
-	/**  Ours in the latest year only. */
-	this_year: number,
-	/**  Ours when the match data is a month old. */
-	month_old: number,
+	/**  Ours in the latest year only, when that was measured. */
+	this_year: number | null,
+	/**  Ours when the match data is a month old, when that was measured. */
+	month_old: number | null,
 };
 
 /**  How often the real choice was among the first `top` of a list, in percent. */
@@ -369,6 +395,12 @@ export type ResultsView = {
 	/**  Games it was measured on. */
 	games: number,
 	rows: ResultRow[],
+	/**
+	 *  Each player's champion among those named before its draft, one game earlier, two,
+	 *  and three or more.
+	 */
+	next_games: number[],
+	series: SeriesResult | null,
 };
 
 /**  Lane role. GRID never fills it; the Data agent infers it. */
@@ -418,6 +450,17 @@ export type ScoutView = {
 	objectives: ObjectiveRow[],
 };
 
+/**  How good the chances to win a best of 3 or 5 are, in percent. */
+export type SeriesResult = {
+	/**  Series it was measured on. */
+	series: number,
+	/**  How often the favourite won, and how often it was expected to. */
+	favourite: number,
+	expected: number,
+	/**  How often the team with the better record won. */
+	better_record: number,
+};
+
 /**  A best-of series, with its Fearless locks. */
 export type SeriesView = {
 	/**
@@ -439,6 +482,8 @@ export type SeriesView = {
 	 *  (we lost the last game) or they do. `None` otherwise.
 	 */
 	we_choose: boolean | null,
+	/**  How likely we are to win it from here, when both teams are known. */
+	chance: ChanceView | null,
 };
 
 /**  What the user set on the Settings screen. Empty means "not set". */

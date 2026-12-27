@@ -65,7 +65,7 @@ describe('Fearless series', () => {
     ],
     can_next: false,
     over: false,
-    we_choose: null,
+    we_choose: null, chance: null,
     ...over,
   })
 

@@ -323,7 +323,11 @@ impl Then<'_> {
         };
         let us = draft.us.as_ref();
         let known = self.known();
-        let view = draft.view_knowing(&self.models, us, known, &status, self.champions, None);
+        let mut view = draft.view_knowing(&self.models, us, known, &status, self.champions, None);
+        // Not shown here, and half the size of a replay.
+        for team in [&mut view.us, &mut view.opponent].into_iter().flatten() {
+            team.players.iter_mut().for_each(|p| p.next.clear());
+        }
         let choice = draft.state.next_turn().and_then(|turn| match event {
             Event::Chose(a) => Some(self.choice(draft, g, turn, a)),
             Event::LostBan => Some(ReplayChoice {

@@ -2,7 +2,7 @@
 //! plays it, it goes well with the lane partner, and it answers the lane opponent. How
 //! much each reason counts is learned from past drafts ([`crate::fit`]).
 
-use crate::history::{Beside, ChampStats, History};
+use crate::history::{Beside, ChampStats, History, FLOOR};
 use crate::logit::{odds, value};
 use crate::state::{DraftState, EarlierBan};
 use crate::team::{TeamProfile, Teams};
@@ -14,8 +14,6 @@ pub const ROLES: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Rol
 
 /// A champion is played in a role from this share of its games.
 const FLEX_SHARE: f32 = 0.2;
-/// Added to a share before its logarithm, so that "never" isn't infinitely unlikely.
-const FLOOR: f32 = 1e-3;
 /// A matchup is shown as a reason from this many games, and this many times the usual rate.
 const MIN_PAIR_GAMES: u32 = 5;
 const MIN_PAIR_LIFT: f32 = 1.25;
@@ -103,6 +101,10 @@ pub struct Weights {
     pub pick: [PickReasons; 2],
     /// For a team's first three bans, and its last two.
     pub ban: [BanReasons; 2],
+    /// For a pick in a later game: see [`crate::later::Habits`].
+    pub next: [f32; 2],
+    /// For winning a game: better results, and from game 2 a deeper champion pool.
+    pub win: [f32; 2],
 }
 
 /// Everything counts, the latest games most. For a model that wasn't fitted.
@@ -114,6 +116,8 @@ impl Default for Weights {
                 [0.5, 0.0, 0.5, 0.5, 1.0, 0.5],
                 [0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
             ],
+            next: [0.5, 0.5],
+            win: [1.0, 0.0],
         }
     }
 }
@@ -231,11 +235,10 @@ impl DraftModel {
         profile: Option<&TeamProfile>,
         role: Role,
     ) -> Vec<PickReasons> {
-        let shares = self.history.pick_shares(role);
-        let player = self.player_shares(profile, role, &shares);
+        let habits = self.habits(profile, role);
         // Half a game each, so that none is impossible.
         let usual = self.history.career_shares(role, 0.5);
-        let none = || vec![0.0; shares.len()];
+        let none = || vec![0.0; habits.len()];
         let into = self
             .holder(s, side.opponent(), role)
             .map_or_else(none, |x| self.history.against(role).lifts(x, &usual));
@@ -244,21 +247,21 @@ impl DraftModel {
             .partner(role)
             .and_then(|(partner, pairs)| Some(pairs.lifts(self.holder(s, side, partner)?, &usual)))
             .unwrap_or_else(none);
-        (0..shares.len())
-            .map(|i| {
-                [
-                    (shares[i] + FLOOR).ln(),
-                    (player[i] + FLOOR).ln(),
-                    into[i],
-                    with[i],
-                ]
-            })
+        habits
+            .iter()
+            .enumerate()
+            .map(|(i, [everybody, player])| [*everybody, *player, into[i], with[i]])
             .collect()
     }
 
     /// How often the player in `role` picks each champion, starting from how often
     /// everybody does (`shares`), which is all we have for an unknown player.
-    fn player_shares(&self, profile: Option<&TeamProfile>, role: Role, shares: &[f32]) -> Vec<f32> {
+    pub(crate) fn player_shares(
+        &self,
+        profile: Option<&TeamProfile>,
+        role: Role,
+        shares: &[f32],
+    ) -> Vec<f32> {
         let all: f32 = shares.iter().sum();
         let usual: Vec<f32> = shares.iter().map(|x| x / all).collect();
         match profile.and_then(|p| p.player(role)) {

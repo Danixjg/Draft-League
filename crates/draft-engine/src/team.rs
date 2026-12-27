@@ -178,6 +178,16 @@ impl TeamProfile {
         self.games
     }
 
+    /// How many champions its players really play: for each player, how often they picked
+    /// each of their five favourites, where every further game of one counts for less.
+    pub(crate) fn depth(&self) -> f32 {
+        let of = |p: &PlayerPool| -> f32 {
+            let five = p.champions.iter().take(5);
+            five.map(|e| (e.picks as f32).ln_1p()).sum::<f32>() / 5.0
+        };
+        self.lineup.iter().map(of).sum()
+    }
+
     /// How often the team banned `c` in [`Self::games`].
     pub fn bans(&self, c: &ChampionId) -> u32 {
         self.bans.get(c).copied().unwrap_or(0)

@@ -4,12 +4,14 @@
 use crate::draft_view::name_of;
 use crate::scout::{GamesState, GamesStatus};
 use champions::Champions;
-use core_model::{ActionKind, ChampionId, GameRecord, Role, TeamId};
-use draft_engine::{DraftState, PlayerPool, Series, TeamProfile};
+use core_model::{ActionKind, ChampionId, GameRecord, Role, Side, TeamId};
+use draft_engine::{DraftState, NextGames, PlayerPool, Series, TeamProfile, METRIC_K};
 use serde::{Deserialize, Serialize};
 
 /// Champions shown per player.
 pub const SHOWN: usize = 6;
+/// Likely champions shown per player and game, as many as the tests count.
+const LIKELY: usize = METRIC_K;
 
 /// The chosen team. The name is kept so it still shows without the match data.
 #[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
@@ -42,6 +44,27 @@ pub struct PlayerView {
     /// Champions of the whole pool still available, out of `total`.
     pub left: u32,
     pub total: u32,
+    /// What they are likely to pick in each game of the series after this one.
+    pub next: Vec<NextGameView>,
+}
+
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct NextGameView {
+    pub game: u8,
+    /// How many games are still to be played before it.
+    pub before: u8,
+    /// The most likely first.
+    pub champions: Vec<NextPickView>,
+}
+
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
+pub struct NextPickView {
+    pub champion: String,
+    pub name: String,
+    /// How likely it is, in percent of the first one.
+    pub likely: u8,
+    /// How often they picked it.
+    pub text: String,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -79,6 +102,17 @@ pub fn find_team(games: &[GameRecord], team: &str) -> Option<KnownTeam> {
     })
 }
 
+/// The forecast for the games after the one on screen, for the team on `side`.
+#[derive(Clone, Copy)]
+pub struct Later<'a> {
+    pub forecast: &'a NextGames<'a>,
+    pub side: Side,
+    /// The game on screen, and whether its draft is complete.
+    pub game: u8,
+    pub done: bool,
+    pub best_of: u8,
+}
+
 /// The panel for `team`, against the draft on screen.
 pub fn team_view(
     team: &TeamRef,
@@ -86,6 +120,7 @@ pub fn team_view(
     status: &GamesStatus,
     state: &DraftState,
     series: Option<&Series>,
+    later: Option<Later<'_>>,
     champions: &Champions,
 ) -> TeamView {
     let note = match (known, status.state) {
@@ -99,7 +134,10 @@ pub fn team_view(
         k.profile
             .lineup()
             .iter()
-            .map(|p| player_view(p, state, series, champions))
+            .map(|p| PlayerView {
+                next: later.map_or_else(Vec::new, |l| next_games(p, l, champions)),
+                ..player_view(p, state, series, champions)
+            })
             .collect()
     });
     TeamView {
@@ -109,6 +147,40 @@ pub fn team_view(
         players,
         note: note.map(str::to_string),
     }
+}
+
+fn next_games(p: &PlayerPool, later: Later<'_>, champions: &Champions) -> Vec<NextGameView> {
+    let Some(role) = p.role else {
+        return Vec::new();
+    };
+    (later.game + 1..=later.best_of)
+        .map(|game| {
+            let ahead = game - later.game;
+            let odds = later.forecast.odds(later.side, role, ahead);
+            let top = odds.first().map_or(1.0, |(_, x)| *x);
+            let likely = |(c, x): &(&ChampionId, f32)| {
+                let name = name_of(champions, c);
+                let text = match p.champions.iter().find(|e| e.champion == **c) {
+                    Some(e) => {
+                        let record = record(e.picks, p.games, e.wins, e.known_results);
+                        format!("{name}: picked in {record}")
+                    }
+                    None => format!("{name}: not in the player's latest {} games", p.games),
+                };
+                NextPickView {
+                    champion: c.0.clone(),
+                    name,
+                    likely: (100.0 * x / top).round() as u8,
+                    text,
+                }
+            };
+            NextGameView {
+                game,
+                before: ahead - u8::from(later.done),
+                champions: odds.iter().take(LIKELY).map(likely).collect(),
+            }
+        })
+        .collect()
 }
 
 fn player_view(
@@ -150,6 +222,7 @@ fn player_view(
             .collect(),
         left: count(left),
         total: count(p.champions.len()),
+        next: Vec::new(),
     }
 }
 
@@ -223,7 +296,7 @@ mod tests {
             message: None,
         };
         let c = Champions::load_bundled().unwrap();
-        team_view(&team, Some(known), &status, state, series, &c)
+        team_view(&team, Some(known), &status, state, series, None, &c)
     }
 
     #[test]

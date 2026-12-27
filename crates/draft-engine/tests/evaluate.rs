@@ -213,3 +213,56 @@ fn it_learns_that_teams_repeat_their_bans_in_a_series() {
     assert!(r.later.bans.model.rate() > 0.95, "{:?}", r.later.bans);
     assert!(r.game1.bans.model.rate() < 0.5, "{:?}", r.game1.bans);
 }
+
+/// Held-out series between X and Y, a day apart, with these picks in each of their games.
+fn series_of(games: &[[[&str; 5]; 2]], winners: &[Side], n: usize) -> Vec<GameRecord> {
+    let id = series(n, true);
+    let game = |((picks, winner), number): ((&[[&str; 5]; 2], &Side), u8)| {
+        let mut g = exact_game(&id, number, ["X", "Y"], *picks, BANS, Some(*winner));
+        g.date = "2026-01-10".into();
+        g
+    };
+    games.iter().zip(winners).zip(1u8..).map(game).collect()
+}
+
+#[test]
+fn later_games_are_forecast_from_every_earlier_one() {
+    let d = ["KSante", "XinZhao", "Orianna", "Kaisa", "Alistar"];
+    let habit = |n: usize| {
+        let picks = if n.is_multiple_of(2) { [A, B] } else { [C, d] };
+        play(&series(n, false), "2026-01-05", ["X", "Y"], picks)
+    };
+    let mut games: Vec<GameRecord> = (0..20).map(habit).collect();
+    games.extend(series_of(&[[A, B], [C, d], [B, A]], &[Side::Blue; 3], 50));
+    let r = evaluate(&games, &base(), Weights::default(), 1);
+    // Three games before they start, two from one game earlier, one from two.
+    let totals: Vec<u32> = r.next_games.iter().map(|c| c.model.total).collect();
+    assert_eq!(totals, [30, 20, 10, 0]);
+    // Right before game 2, with A and B locked, only their other champions are left.
+    assert!(r.next_games[0].model.hits >= 10, "{:?}", r.next_games[0]);
+    for c in &r.next_games {
+        for list in [c.model, c.unknown_team, c.popular, c.most_played] {
+            assert_eq!(list.total, c.model.total);
+        }
+    }
+}
+
+#[test]
+fn the_favourite_of_each_decided_series_is_checked() {
+    // X always beats Y.
+    let mut games: Vec<GameRecord> = (0..20)
+        .map(|n| play(&series(n, false), "2026-01-05", ["X", "Y"], [A, B]))
+        .collect();
+    games.extend(series_of(&[[A, B]; 2], &[Side::Blue; 2], 50));
+    games.extend(series_of(
+        &[[A, B]; 3],
+        &[Side::Red, Side::Blue, Side::Red],
+        51,
+    ));
+    // One game isn't a series, and one without a result has no winner.
+    games.extend(series_of(&[[A, B]], &[Side::Blue], 52));
+    let s = evaluate(&games, &base(), Weights::default(), 5).series;
+    assert_eq!((s.favourite.hits, s.favourite.total), (1, 2));
+    assert_eq!((s.better_record.hits, s.better_record.total), (1, 2));
+    assert!(s.expected > 0.6 && s.expected < 1.0, "{}", s.expected);
+}

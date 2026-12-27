@@ -1,5 +1,6 @@
 <!-- Each player of a team with their most-played champions: a dot for each game, or since
-     when it's gone. Then how much of the player's pool is left. -->
+     when it's gone. Or with what they are likely to pick in a later `game`: a bar for how
+     likely, against the first. Then how much of the player's pool is left. -->
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte'
   import Meter from '../../lib/Meter.svelte'
@@ -7,7 +8,7 @@
   import Wins from '../../lib/Wins.svelte'
   import type { TeamView } from '../../lib/bindings'
 
-  let { team }: { team: TeamView } = $props()
+  let { team, game = null }: { team: TeamView; game?: number | null } = $props()
 </script>
 
 {#if team.players.length}
@@ -16,7 +17,16 @@
       <li class="player">
         <span class="who"><span class="role">{p.role ?? 'Role unknown'}</span> <span class="name">{p.name}</span></span>
         <span class="picks">
-          {#each p.champions as c (c.champion)}
+          {#each p.next.find((n) => n.game === game)?.champions ?? [] as c (c.champion)}
+            <span class="pick" title={c.text}>
+              <span class="sr">{c.text}.</span>
+              <span class="figure" aria-hidden="true">
+                <Icon name={c.champion} size={24} />
+                <span class="next"><span class="champion">{c.name}</span><Meter percent={c.likely} strong /></span>
+              </span>
+            </span>
+          {/each}
+          {#each game === null ? p.champions : [] as c (c.champion)}
             <span class="pick" class:gone={c.gone} title={c.text}>
               <span class="sr">{c.text}.</span>
               <span class="figure" aria-hidden="true">
@@ -45,6 +55,8 @@
   .pick { position: relative; min-width: 0; }
   .figure { display: flex; align-items: center; gap: 6px; }
   .champion { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .next { flex: 1; min-width: 0; max-width: 104px; display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+  .next :global(.meter) { height: 4px; }
   .gone .champion { color: var(--muted); }
   .tag { padding: 0 6px; border-radius: 8px; background: #1e2a44; color: var(--muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
   .left { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-variant-numeric: tabular-nums; }

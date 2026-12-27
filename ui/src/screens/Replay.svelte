@@ -8,6 +8,7 @@
   import { nav } from '../lib/nav.svelte'
   import { choiceLine, mark, optionLabel, seriesOf, step, type Position } from '../lib/replay'
   import { statusText } from '../lib/scout'
+  import Chance from './draft/Chance.svelte'
   import Locked from './draft/Locked.svelte'
   import Players from './draft/Players.svelte'
   import Suggestions from './draft/Suggestions.svelte'
@@ -166,6 +167,10 @@
         <p class="legend muted small"><span>✓ {MARKS.five.text}</span> <span>○ {MARKS.role.text}</span> <span>– {MARKS.neither.text}</span></p>
       </div>
     </div>
+
+    {#if now.view.series?.chance}
+      <Chance chance={now.view.series.chance} us={names.us} them={names.them} />
+    {/if}
 
     <p class="choice {now.view.turn?.side.toLowerCase() ?? ''}" aria-live="polite">
       {#if now.choice && now.view.turn}

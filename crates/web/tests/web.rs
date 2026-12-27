@@ -93,6 +93,10 @@ fn a_draft_is_played_with_the_names_the_interface_sends() {
     let view = ask(&mut page, "draft_set_opponent", team).unwrap();
     assert_eq!(view["opponent"]["team"]["name"], "TL");
     assert_eq!(view["us"]["team"]["id"], "C9", "the home team");
+    ask(&mut page, "draft_series_start", json!({ "bestOf": 3 })).unwrap();
+    let view = ask(&mut page, "draft_suggest", json!({ "role": null })).unwrap();
+    assert!(view["series"]["chance"]["percent"].is_u64());
+    ask(&mut page, "draft_series_end", json!({})).unwrap();
     let team = json!({ "team": { "id": "LYON", "name": "LYON" } });
     let view = ask(&mut page, "draft_set_us", team).unwrap();
     assert_eq!(view["us"]["team"]["name"], "LYON");

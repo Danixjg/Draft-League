@@ -1,13 +1,15 @@
 //! The draft being prepared: click to add picks and bans, undo, reset, play a best-of
 //! series against a chosen team. Plain data around `DraftState`; no engine state.
 
-use crate::draft_view::{draft_view, name_of, Advice, DraftView, LockedView, SeriesView};
+use crate::draft_view::{
+    draft_view, name_of, Advice, ChanceView, DraftView, LockedView, SeriesView,
+};
 use crate::models::Models;
 use crate::scout::{club, GamesStatus, HOME_TEAM};
-use crate::team_view::{find_team, team_view, KnownTeam, TeamRef};
+use crate::team_view::{find_team, team_view, KnownTeam, Later, TeamRef};
 use champions::Champions;
 use core_model::{ChampionId, GameRecord, Role, Side};
-use draft_engine::{DraftState, Series, Teams};
+use draft_engine::{DraftState, NextGames, Series, Teams};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sandbox {
@@ -110,13 +112,26 @@ impl Sandbox {
             teams: known.teams(self.state.our_side),
         };
         let mut view = draft_view(&self.state, advice, champions, role);
-        view.series = self.series_view(champions);
-        let team = |team: &TeamRef, known| {
+        view.series = self.series_view(champions).map(|s| SeriesView {
+            chance: our_team.and_then(|t| self.chance(models, t, known)),
+            ..s
+        });
+        let forecast = self.next_games(models, known);
+        let team = |team: &TeamRef, known, side| {
             let series = self.series.as_ref();
-            team_view(team, known, status, &self.state, series, champions)
+            let later = forecast.as_ref().zip(series).map(|(forecast, s)| Later {
+                forecast,
+                side,
+                game: s.game_number(),
+                done: self.state.next_turn().is_none(),
+                best_of: s.best_of(),
+            });
+            team_view(team, known, status, &self.state, series, later, champions)
         };
-        view.us = our_team.map(|t| team(t, known.us));
-        view.opponent = self.opponent.as_ref().map(|t| team(t, known.them));
+        let ours = self.state.our_side;
+        view.us = our_team.map(|t| team(t, known.us, ours));
+        let opponent = self.opponent.as_ref();
+        view.opponent = opponent.map(|t| team(t, known.them, ours.opponent()));
         view.can_undo = self.can_undo();
         view
     }
@@ -217,7 +232,37 @@ impl Sandbox {
                 .we_choose()
                 .filter(|_| !over && self.state.actions.is_empty()),
             over,
+            chance: None,
         })
+    }
+
+    /// Our chance in the series on screen, while it is undecided.
+    fn chance(&self, models: &Models, our_team: &TeamRef, known: Known<'_>) -> Option<ChanceView> {
+        let series = self.series.as_ref().filter(|s| !s.is_over())?;
+        let (us, them) = known.us.zip(known.them)?;
+        if !models.draft_trained {
+            return None;
+        }
+        let chance = models
+            .draft
+            .series_chance(&us.profile, &them.profile, series);
+        let percent = (chance * 100.0).round().clamp(1.0, 99.0) as u8;
+        let name = &our_team.name;
+        Some(ChanceView {
+            percent,
+            text: format!(
+                "{name} win this series about {percent} times in 100, going by both teams' results \
+                 and how many champions their players really play. The draft itself doesn't move it."
+            ),
+        })
+    }
+
+    /// The forecast for the games of the series that are left after this one.
+    fn next_games<'a>(&self, models: &'a Models, known: Known<'_>) -> Option<NextGames<'a>> {
+        let series = self.series.as_ref().filter(|s| !s.is_over())?;
+        let more = series.game_number() < series.best_of() && models.draft_trained;
+        let teams = known.teams(self.state.our_side);
+        more.then(|| models.draft.next_games(&self.state, teams))
     }
 
     /// Ban or pick `champion` for the side to move.
@@ -560,6 +605,95 @@ pub(crate) mod tests {
         assert_eq!(of(&s, "KSante"), ["Bo"], "our pick");
         s.apply(&c, "Garen").unwrap();
         assert_eq!(of(&s, "Jinx"), ["Ada"], "their pick");
+    }
+
+    /// RED's bot laner, seen from a best of 5 against them.
+    fn prepared(best_of: u8) -> (Sandbox, Models, Vec<GameRecord>) {
+        let games = games();
+        let trained = Models::trained(DraftModel::train(&games, &champs()));
+        let mut s = Sandbox::new(Side::Blue);
+        s.set_us(team("BLUE")).unwrap();
+        s.set_opponent(Some(team("RED"))).unwrap();
+        s.start_series(best_of).unwrap();
+        (s, trained, games)
+    }
+
+    #[test]
+    fn the_players_likely_champions_show_for_every_game_left() {
+        let c = champs();
+        let (mut s, m, games) = prepared(3);
+        let ada = |s: &Sandbox| {
+            let v = s.view(&m, &games, &ready(), &c, None);
+            let ada = v.opponent.unwrap().players.remove(0);
+            assert_eq!(ada.name, "Ada");
+            ada.next
+        };
+        let next = ada(&s);
+        let when: Vec<_> = next.iter().map(|g| (g.game, g.before)).collect();
+        assert_eq!(when, [(2, 1), (3, 2)], "game 1 comes first");
+        assert_eq!(next[0].champions.len(), 5);
+        let jinx = &next[0].champions[0];
+        assert_eq!((jinx.champion.as_str(), jinx.likely), ("Jinx", 100));
+        assert_eq!(jinx.text, "Jinx: picked in 2 of 2 games, won 2");
+        let other = &next[0].champions[1];
+        assert!(other.likely < 100 && other.text.ends_with(": not in the player's latest 2 games"));
+
+        // The draft is done: game 2 is next, and what was picked is gone.
+        finish_draft(&mut s, &c);
+        let next = ada(&s);
+        assert_eq!(
+            next.iter().map(|g| (g.game, g.before)).collect::<Vec<_>>(),
+            [(2, 0), (3, 1)]
+        );
+        let picks: Vec<ChampionId> = [Side::Blue, Side::Red]
+            .into_iter()
+            .flat_map(|side| s.state.picks(side))
+            .cloned()
+            .collect();
+        let picked = |x: &str| picks.iter().any(|p| p.0 == x);
+        assert!(next
+            .iter()
+            .flat_map(|g| &g.champions)
+            .all(|x| !picked(&x.champion)));
+        // Nothing comes after the last game, a single draft, or without a model.
+        s.next_game(Some(true)).unwrap();
+        s.next_game(None).unwrap_err();
+        s.end_series();
+        assert!(ada(&s).is_empty());
+        s.start_series(3).unwrap();
+        let untrained = s.view(&models(&c), &games, &ready(), &c, None);
+        assert!(untrained.opponent.unwrap().players[0].next.is_empty());
+    }
+
+    #[test]
+    fn a_series_between_known_teams_shows_our_chance() {
+        let c = champs();
+        let (mut s, m, games) = prepared(3);
+        let chance = |s: &Sandbox| {
+            let v = s.view(&m, &games, &ready(), &c, None);
+            v.series.unwrap().chance
+        };
+        let start = chance(&s).unwrap();
+        assert!(start.percent < 50, "RED won both games: {}", start.percent);
+        assert!(
+            start.text.starts_with("Team BLUE win this series"),
+            "{}",
+            start.text
+        );
+        finish_draft(&mut s, &c);
+        assert_eq!(chance(&s).unwrap(), start, "a draft doesn't move it");
+        s.next_game(Some(true)).unwrap();
+        assert!(chance(&s).unwrap().percent > start.percent, "a win does");
+        finish_draft(&mut s, &c);
+        s.next_game(Some(true)).unwrap();
+        assert_eq!(chance(&s), None, "decided");
+
+        let (mut s, m, games) = prepared(3);
+        let v = s.view(&models(&c), &games, &ready(), &c, None);
+        assert_eq!(v.series.unwrap().chance, None, "no model");
+        s.set_opponent(None).unwrap();
+        let v = s.view(&m, &games, &ready(), &c, None);
+        assert_eq!(v.series.unwrap().chance, None, "nobody to play");
     }
 
     #[test]

@@ -11,6 +11,22 @@ pub struct ResultsView {
     /// Games it was measured on.
     pub games: u32,
     pub rows: Vec<ResultRow>,
+    /// Each player's champion among those named before its draft, one game earlier, two,
+    /// and three or more.
+    pub next_games: Vec<i32>,
+    pub series: Option<SeriesResult>,
+}
+
+/// How good the chances to win a best of 3 or 5 are, in percent.
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct SeriesResult {
+    /// Series it was measured on.
+    pub series: u32,
+    /// How often the favourite won, and how often it was expected to.
+    pub favourite: i32,
+    pub expected: i32,
+    /// How often the team with the better record won.
+    pub better_record: i32,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
@@ -21,10 +37,10 @@ pub struct ResultRow {
     pub popular: i32,
     /// The champions the players picked most.
     pub most_played: i32,
-    /// Ours in the latest year only.
-    pub this_year: i32,
-    /// Ours when the match data is a month old.
-    pub month_old: i32,
+    /// Ours in the latest year only, when that was measured.
+    pub this_year: Option<i32>,
+    /// Ours when the match data is a month old, when that was measured.
+    pub month_old: Option<i32>,
 }
 
 /// The results in the text of a report; `None` when this build can't read it, or nothing
@@ -40,18 +56,42 @@ pub fn results(json: &[u8]) -> Option<ResultsView> {
             ours: percent(all.model),
             popular: percent(all.popular),
             most_played: percent(all.most_played),
-            this_year: percent(of(&r.this_year).model),
-            month_old: percent(of(&r.month_old).model),
+            this_year: Some(percent(of(&r.this_year).model)),
+            month_old: Some(percent(of(&r.month_old).model)),
         }
     };
+    let later = |(name, c): (&str, &Compared)| ResultRow {
+        name: name.into(),
+        ours: percent(c.model),
+        popular: percent(c.popular),
+        most_played: percent(c.most_played),
+        this_year: None,
+        month_old: None,
+    };
+    let when = [
+        "A player's pick, before the draft",
+        "One game earlier",
+        "Two games earlier",
+        "Three or more games earlier",
+    ];
     (r.all.games > 0).then(|| ResultsView {
         top: u32::try_from(report.k).unwrap_or(u32::MAX),
         games: r.all.games,
-        rows: vec![
+        rows: [
             row("Picks, role chosen", |s| s.picks_in_role),
             row("Picks, any role", |s| s.picks),
             row("Bans", |s| s.bans),
-        ],
+        ]
+        .into_iter()
+        .chain(when.into_iter().zip(&r.next_games).map(later))
+        .collect(),
+        next_games: r.next_games.iter().map(|c| percent(c.model)).collect(),
+        series: (r.series.favourite.total > 0).then(|| SeriesResult {
+            series: r.series.favourite.total,
+            favourite: percent(r.series.favourite),
+            expected: (r.series.expected * 100.0).round() as i32,
+            better_record: percent(r.series.better_record),
+        }),
     })
 }
 
@@ -59,7 +99,7 @@ pub fn results(json: &[u8]) -> Option<ResultsView> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use draft_engine::{Results, Weights};
+    use draft_engine::{Results, SeriesScores, Weights};
 
     fn report(games: u32) -> Vec<u8> {
         let hits = |hits| HitRate { hits, total: 100 };
@@ -84,6 +124,18 @@ mod tests {
                 all: scores(0),
                 this_year: scores(5),
                 month_old: scores(20),
+                next_games: [65, 52, 38, 32].map(compared),
+                series: SeriesScores {
+                    favourite: HitRate {
+                        hits: 80,
+                        total: 111,
+                    },
+                    better_record: HitRate {
+                        hits: 81,
+                        total: 111,
+                    },
+                    expected: 0.688,
+                },
                 ..Results::default()
             },
         };
@@ -102,12 +154,22 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("Picks, role chosen", 80, 75, 60),
-                ("Picks, any role", 60, 55, 40),
-                ("Bans", 55, 50, 35),
+                ("Picks, role chosen", 80, Some(75), Some(60)),
+                ("Picks, any role", 60, Some(55), Some(40)),
+                ("Bans", 55, Some(50), Some(35)),
+                ("A player's pick, before the draft", 65, None, None),
+                ("One game earlier", 52, None, None),
+                ("Two games earlier", 38, None, None),
+                ("Three or more games earlier", 32, None, None),
             ]
         );
         assert_eq!((v.rows[0].popular, v.rows[0].most_played), (40, 30));
+        assert_eq!(v.next_games, [65, 52, 38, 32]);
+        let s = v.series.unwrap();
+        assert_eq!(
+            (s.favourite, s.expected, s.better_record, s.series),
+            (72, 69, 73, 111)
+        );
     }
 
     #[test]

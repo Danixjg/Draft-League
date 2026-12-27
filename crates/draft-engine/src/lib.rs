@@ -22,9 +22,13 @@ pub use team::{PlayerPool, PoolEntry, TeamProfile, Teams, POOL_GAMES};
 mod series;
 
 pub use series::{Series, SeriesError, SeriesGame, UsedChampion};
+mod chance;
 mod evaluate;
 
-pub use evaluate::{evaluate, Compared, HitRate, Results, Scores};
+pub use evaluate::{evaluate, Compared, HitRate, Results, Scores, SeriesScores};
+mod later;
+
+pub use later::NextGames;
 mod store;
 
 pub use store::{ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC};

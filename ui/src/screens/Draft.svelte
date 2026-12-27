@@ -44,6 +44,13 @@
   })
   onDestroy(() => void unlisten.then((f) => f()))
 
+  // How often forecasts for later games were right, shown beside them.
+  let hits = $state<number[]>([])
+  commands
+    .modelStatus()
+    .then((m) => (hits = m.results?.next_games ?? []))
+    .catch((e) => (error = String(e)))
+
   const taken = $derived(view ? takenChampions(view.blue, view.red, view.series) : new Set<string>())
   const add = (champion: string) => run(commands.draftApply(champion))
   const arrange = (side: Side, first: boolean) => run(commands.draftArrange(side, first))
@@ -89,6 +96,8 @@
   {#if view}
     <SeriesBar
       series={view.series}
+      us={view.us?.team.name}
+      them={view.opponent?.team.name}
       onstart={(bestOf) => run(commands.draftSeriesStart(bestOf))}
       onnext={(weWon) => run(commands.draftSeriesNext(weWon))}
       onend={() => run(commands.draftSeriesEnd())}
@@ -97,6 +106,7 @@
       us={view.us}
       opponent={view.opponent}
       teams={scout?.teams ?? []}
+      {hits}
       status={scout ? statusText(scout.status) : ''}
       onchoose={(team) => run(commands.draftSetOpponent(team))}
     />

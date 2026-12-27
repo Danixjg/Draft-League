@@ -20,13 +20,20 @@ const known: TeamView = {
   players: [
     {
       name: 'Player B', role: 'Mid', games: 40, left: 5, total: 9,
+      next: [
+        { game: 2, before: 1, champions: [
+          { champion: 'Ahri', name: 'Ahri', likely: 100, text: 'Ahri: picked in 12 of 40 games, won 8' },
+          { champion: 'Syndra', name: 'Syndra', likely: 60, text: "Syndra: not in the player's latest 40 games" },
+        ] },
+        { game: 3, before: 2, champions: [{ champion: 'Azir', name: 'Azir', likely: 100, text: 'Azir: picked in 7 of 40 games, won 4' }] },
+      ],
       champions: [
         { champion: 'Ahri', name: 'Ahri', picks: 12, wins: 8, gone: null, text: 'Ahri: picked in 12 of 40 games, won 8' },
         { champion: 'Azir', name: 'Azir', picks: 7, wins: 4, gone: 'Game 1', text: 'Azir: picked in 7 of 40 games, won 4. Locked since game 1' },
         { champion: 'Jinx', name: 'Jinx', picks: 3, wins: 1, gone: null, text: 'Jinx: picked in 3 of 40 games, won 1' },
       ],
     },
-    { name: 'Sub', role: null, games: 1, left: 1, total: 1, champions: [] },
+    { name: 'Sub', role: null, games: 1, left: 1, total: 1, champions: [], next: [] },
   ],
 }
 
@@ -37,10 +44,10 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function render(opponent: TeamView | null, onchoose: (t: TeamRef | null) => void = () => {}, list = teams, us: TeamView | null = null) {
+function render(opponent: TeamView | null, onchoose: (t: TeamRef | null) => void = () => {}, list = teams, us: TeamView | null = null, hits: number[] = [65, 52, 38, 32]) {
   const target = document.createElement('div')
   document.body.appendChild(target)
-  mounted.push(mount(TeamBar, { target, props: { us, opponent, teams: list, status: 'Loading the pro games…', onchoose } }))
+  mounted.push(mount(TeamBar, { target, props: { us, opponent, teams: list, hits, status: 'Loading the pro games…', onchoose } }))
   flushSync()
   return target
 }
@@ -84,6 +91,40 @@ describe('TeamBar', () => {
     expect(text(el.querySelector('li.player .name'))).toBe('Player B')
     const alone = render(null, () => {}, teams, us)
     expect(text(alone.querySelector('li.player .name'))).toBe('Our mid')
+  })
+
+  it('shows what they are likely to pick in a later game, and how often that is right', () => {
+    const el = render(known)
+    const chip = (name: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === name)!
+    expect([...el.querySelectorAll('.when button')].map((b) => b.textContent)).toEqual(['Played', 'Game 2', 'Game 3'])
+    chip('Game 2').click()
+    flushSync()
+    const picks = [...el.querySelectorAll('li.player')[0].querySelectorAll('.pick')]
+    expect(picks.map((p) => text(p.querySelector('.champion')))).toEqual(['Ahri', 'Syndra'])
+    expect(picks.map((p) => p.querySelector<HTMLElement>('.meter > span')!.style.width)).toEqual(['100%', '60%'])
+    expect(picks[1].getAttribute('title')).toBe("Syndra: not in the player's latest 40 games")
+    expect(text(el)).toContain('Right for 52% of picks in tests')
+    chip('Game 3').click()
+    flushSync()
+    expect(text(el.querySelector('.pick .champion'))).toBe('Azir')
+    expect(text(el)).toContain('Right for 38% of picks in tests')
+    chip('Played').click()
+    flushSync()
+    expect(el.querySelectorAll('.pick')).toHaveLength(3)
+  })
+
+  it('goes back to what they played when that game is no longer ahead', () => {
+    const props = $state({ us: null, opponent: known, teams, hits: [], status: '', onchoose: () => {} })
+    const target = document.createElement('div')
+    mounted.push(mount(TeamBar, { target, props }))
+    flushSync()
+    const chips = () => [...target.querySelectorAll<HTMLButtonElement>('.when button')]
+    chips()[1].click()
+    flushSync()
+    props.opponent = { ...known, players: known.players.map((p) => ({ ...p, next: [] })) }
+    flushSync()
+    expect(chips()).toHaveLength(0)
+    expect(target.querySelectorAll('.pick')).toHaveLength(3)
   })
 
   it('does not offer our own team as the opponent', () => {

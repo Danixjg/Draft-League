@@ -85,6 +85,16 @@ pub struct SeriesView {
     /// Before the first ban of a later game: whether we choose a side or the draft order
     /// (we lost the last game) or they do. `None` otherwise.
     pub we_choose: Option<bool>,
+    /// How likely we are to win it from here, when both teams are known.
+    pub chance: Option<ChanceView>,
+}
+
+#[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct ChanceView {
+    /// From 1 to 99.
+    pub percent: u8,
+    /// The same as a sentence, and what it goes by.
+    pub text: String,
 }
 
 /// A champion locked by Fearless.

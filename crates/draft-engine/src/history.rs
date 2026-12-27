@@ -5,7 +5,7 @@ use crate::model::{role_index, ROLES};
 use crate::state::is_skipped_ban;
 use crate::state::{earlier_bans, EarlierBan};
 use champions::Champions;
-use core_model::{day, ActionKind, ChampionId, GameRecord, Role, Side};
+use core_model::{day, ActionKind, ChampionId, GameRecord, Role, Side, TeamId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -17,6 +17,10 @@ const PRIOR: f32 = 3.0;
 const RARE: f32 = 0.002;
 /// Added to a champion's games into or next to another, at its usual rate.
 const PAIR_PRIOR: f32 = 16.0;
+/// Added to a share before its logarithm, so that "never" isn't infinitely unlikely.
+pub(crate) const FLOOR: f32 = 1e-3;
+/// How far one game moves a team's rating, before the surprise is taken into account.
+const RATING_STEP: f32 = 0.2;
 /// Games behind the plain counts shown as reasons.
 pub const RECENT_GAMES: usize = 100;
 
@@ -134,6 +138,8 @@ pub struct History {
     /// For the first, second, … pick of a draft: how often it was each role.
     order: [[u32; 5]; 10],
     stats: Vec<ChampStats>,
+    /// How good each team's results are, given whom it played (an Elo rating in log odds).
+    ratings: BTreeMap<TeamId, f32>,
     recent: VecDeque<Vec<Taken>>,
 }
 
@@ -215,6 +221,7 @@ impl History {
             partners: std::array::from_fn(|_| Pairs::new(n)),
             order: [[1; 5]; 10],
             stats: vec![ChampStats::default(); n],
+            ratings: BTreeMap::new(),
             recent: VecDeque::new(),
         }
     }
@@ -280,6 +287,25 @@ impl History {
             self.recent.pop_front();
         }
         self.add_pairs(g);
+        self.rate(g);
+    }
+
+    /// The winner takes rating from the loser, more for a win nobody expected.
+    fn rate(&mut self, g: &GameRecord) {
+        let team = |won: bool| g.teams.iter().find(|t| (Some(t.2) == g.winner) == won);
+        let (Some(_), Some((winner, ..)), Some((loser, ..))) = (g.winner, team(true), team(false))
+        else {
+            return;
+        };
+        let lead = self.rating(winner) - self.rating(loser);
+        let step = RATING_STEP / (1.0 + lead.exp());
+        *self.ratings.entry(winner.clone()).or_default() += step;
+        *self.ratings.entry(loser.clone()).or_default() -= step;
+    }
+
+    /// 0 for a team without results.
+    pub(crate) fn rating(&self, team: &TeamId) -> f32 {
+        self.ratings.get(team).copied().unwrap_or(0.0)
     }
 
     fn add_pairs(&mut self, g: &GameRecord) {

@@ -25,16 +25,22 @@
         <tr>
           <th scope="row">{r.name}</th>
           {#each COLUMNS as c (c.key)}
-            <td class:ours={c.key === 'ours'}>{r[c.key]}%<Meter percent={r[c.key]} strong={c.key === 'ours'} /></td>
+            {@const percent = r[c.key]}
+            <td class:ours={c.key === 'ours'}>{#if percent !== null}{percent}%<Meter {percent} strong={c.key === 'ours'} />{/if}</td>
           {/each}
         </tr>
       {/each}
     </tbody>
   </table>
 </div>
+{#if results.series}
+  {@const s = results.series}
+  <p class="muted">Our favourite won {s.favourite}% of {s.series} series, and was expected to win {s.expected}%. The team with the better record won {s.better_record}%.</p>
+{/if}
 
 <style>
   .scroll { overflow-x: auto; }
+  p { margin: 10px 0 0; font-size: 12px; }
   table { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
   caption { caption-side: bottom; padding-top: 10px; text-align: left; font-size: 12px; }
   th { padding: 0 20px 8px 0; font-weight: 400; color: var(--muted); text-align: left; vertical-align: bottom; }

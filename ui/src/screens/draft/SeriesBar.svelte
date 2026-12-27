@@ -3,15 +3,21 @@
 <script lang="ts">
   import type { SeriesView } from '../../lib/bindings'
   import { firstSelection, seriesLabel } from '../../lib/draft'
+  import Chance from './Chance.svelte'
   import Locked from './Locked.svelte'
 
   let {
     series,
+    us = 'We',
+    them = 'They',
     onstart,
     onnext,
     onend,
   }: {
     series: SeriesView | null
+    /** The names of the teams, where they're known. */
+    us?: string
+    them?: string
     onstart: (bestOf: number) => void
     onnext: (weWon: boolean | null) => void
     onend: () => void
@@ -24,6 +30,7 @@
   {#if series}
     <div class="row">
       <strong>{seriesLabel(series)}</strong>
+      {#if series.chance}<Chance chance={series.chance} {us} {them} />{/if}
       <span class="spacer"></span>
       {#if !series.over}
         <span class="muted">Game finished:</span>

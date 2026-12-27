@@ -43,6 +43,28 @@ A team's first three bans and its last two have their own weights, as for picks.
 
 **Reasons shown** are plain counts a coach can check: the player's games, the lane and the partner, the latest 100 games, games won, roles, bans of others against the team, and the game in which this team banned it before. Win rate and what a team usually bans don't move the ranking: on the validation series they didn't help.
 
+## The next games (`later.rs`)
+What each player is likely to pick in every game that is left, from the draft on screen. For each role, a champion's odds come from two of the reasons above, how often it is picked lately and how often this player picks it, with their own weights (0.60 and 0.49). Then:
+
+- Everything picked in the series is out, the picks of the draft on screen too. Bans aren't: they don't carry over.
+- A champion others want may not last. Its odds are multiplied by the chance that none of the picks still to come takes it: those left in this draft, then ten for each game in between.
+
+**Measured on the held-out series**: a player's real champion was among the five named 65% of the time right before the game, 53% one game earlier, 38% two and 32% three or more. A list of popular champions gets 64%, 52%, 40% and 30%, so most of this is what everybody plays. What the forecast adds is the player's own champions and what Fearless has left. The screen says how often it is right.
+
+Fourteen methods were compared on the 201 series of 2026 (popularity, pools, similar players, what usually follows, popularity by game number, 18 signals together, decision trees, playing out the games between, and mixes). None was clearly better than this one.
+
+## The chance to win the series (`chance.rs`)
+Two things told winners apart in past games:
+
+- **Results**: a rating per team (Elo, in log odds) that every game moves by up to 0.2, more for a win nobody expected.
+- **Pool depth**, from game 2 on: how much each player has played each of their five favourite champions, added up over the team. In game 1 it made no difference. In later games a clearly deeper pool was worth about 7 points.
+
+Their weights are fitted like the others, and the score of the series does the rest. **The draft on screen doesn't move the chance.** With these two known, the champions drafted didn't help to tell who wins.
+
+**Measured on 111 held-out series** of 3 or 5: the favourite won 72%, and was expected to win 69%. The team with the better record won 73%, so the gain isn't more right calls but an honest figure for how sure to be. With weights from 2025 only, on all 133 series of 2026: won 76%, expected 75%, better record 72%.
+
+**What we don't do: advise to hold champions back.** Under hard Fearless a champion we save can be taken or banned by the other team. That happened to 22% of them in the next game, and we picked 16%. Teams that lost with a weaker line-up didn't do better in the next game, and giving up game 1 of 5 would need 10 points more in every later one. Adding the forecast for later games to the suggestions for this one didn't make them better either.
+
 ## Training
 `cargo setup` trains it (`--retrain` to do it again) and writes `.cache/models/draft.bin` and `.cache/metrics/draft.json`. Settings shows the results.
 
