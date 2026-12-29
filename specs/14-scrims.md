@@ -203,7 +203,7 @@ One pull request each, usable on its own. They build on pull request 1, which ch
    - Don't hold the draft while writing. Saving keeps it locked until every file is written.
    - A game whose file can't be read at that moment isn't "no longer there", which opening, changing and deleting now say.
    - Don't start a new log for a game whose file couldn't be read. Saving it again from Draft would lose who entered and changed it.
-   - A first save made while the match data isn't loaded calls us "Our team", and **Change** can't correct that. **Scrims of** settles it.
+   - A first save made while the match data isn't loaded, before a team was ever chosen under "We are", calls us "Our team", and **Change** can't correct that. **Scrims of** settles it.
    - A failed write leaves a `.scrim.json.tmp` file, which `.gitignore` and the check scripts don't catch.
 3. **New champions** without a rebuild.
 4. **Learn:** scrims in our picks, with reasons and the switch.
