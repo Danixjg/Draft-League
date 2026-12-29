@@ -1,6 +1,6 @@
 # 14 — Scrims: a team's own games
 
-**Status:** proposed December 29, 2026. Waiting for approval; nothing is built.
+**Status:** approved December 29, 2026. Nothing is built yet.
 
 ## Why
 When a champion comes out and a new competition starts, the match data says little: no pro has played the champion yet, and a team's own official matches are months old. The team's scrims are the first real evidence. The user's direction: *"rather than using other people's data, we should collect our own games to do proper analysis"*, with a way *"to record, submit and trace their own scrimmages"*. No solo queue. Oracle's Elixir stays as a source of pro matches and gets its own design after this one.
