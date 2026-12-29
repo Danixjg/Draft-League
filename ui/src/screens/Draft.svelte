@@ -99,7 +99,7 @@
       series={view.series}
       us={view.us?.team.name}
       them={view.opponent?.team.name}
-      onstart={(bestOf) => run(commands.draftSeriesStart(bestOf))}
+      onstart={(bestOf, scrim) => run(commands.draftSeriesStart(bestOf, scrim))}
       onnext={(weWon) => run(commands.draftSeriesNext(weWon))}
       onend={() => run(commands.draftSeriesEnd())}
     />

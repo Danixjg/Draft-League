@@ -97,11 +97,21 @@ pub fn draft_reset(state: State<'_, AppState>) -> Result<DraftView, String> {
     sandbox_view(&state, None)
 }
 
-/// Start a best-of series (1, 3 or 5) from an empty game 1.
+/// Start a best-of series (1, 3 or 5) from an empty game 1; a `scrim` plays every game.
 #[tauri::command]
 #[specta::specta]
-pub fn draft_series_start(state: State<'_, AppState>, best_of: u8) -> Result<DraftView, String> {
-    state.edit_sandbox(|s| s.start_series(best_of))??;
+pub fn draft_series_start(
+    state: State<'_, AppState>,
+    best_of: u8,
+    scrim: bool,
+) -> Result<DraftView, String> {
+    state.edit_sandbox(|s| {
+        if scrim {
+            s.start_scrim(best_of)
+        } else {
+            s.start_series(best_of)
+        }
+    })??;
     sandbox_view(&state, None)
 }
 

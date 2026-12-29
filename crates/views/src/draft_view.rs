@@ -83,13 +83,15 @@ pub struct SeriesView {
     pub locked: Vec<LockedView>,
     /// The draft is complete and the series isn't decided: "Next game" works.
     pub can_next: bool,
-    /// A team has won the majority, or every game was played.
+    /// Every game was played, or, outside a scrim, a team has won the majority.
     pub over: bool,
     /// Before the first ban of a later game: whether we choose a side or the draft order
-    /// (we lost the last game) or they do. `None` otherwise.
+    /// (we lost the last game) or they do. `None` otherwise, and in a scrim.
     pub we_choose: Option<bool>,
     /// How likely we are to win it from here, when both teams are known.
     pub chance: Option<ChanceView>,
+    /// Practice games: all `best_of` of them are played.
+    pub scrim: bool,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]

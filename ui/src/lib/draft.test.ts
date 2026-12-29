@@ -65,7 +65,7 @@ describe('Fearless series', () => {
     ],
     can_next: false,
     over: false,
-    we_choose: null, chance: null,
+    we_choose: null, chance: null, scrim: false,
     ...over,
   })
 
@@ -85,6 +85,8 @@ describe('Fearless series', () => {
     expect(seriesLabel(series())).toBe('Game 2 of 3 · 1–0')
     expect(seriesLabel(series({ game: 1, wins: 0 }))).toBe('Game 1 of 3 · 0–0')
     expect(seriesLabel(series({ over: true, wins: 2, losses: 1, game: 4 }))).toBe('Series over · 2–1')
+    expect(seriesLabel(series({ scrim: true }))).toBe('Scrim game 2 of 3 · 1–0')
+    expect(seriesLabel(series({ scrim: true, over: true }))).toBe('Scrim over · 1–0')
   })
 
   it('groups locked champions by game, ours first', () => {

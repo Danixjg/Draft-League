@@ -31,8 +31,8 @@ export const commands = {
 	draftArrange: (ourSide: Side, weDraftFirst: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_arrange", { ourSide, weDraftFirst }, options),
 	/**  Start this game's draft over. */
 	draftReset: (options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_reset", undefined, options),
-	/**  Start a best-of series (1, 3 or 5) from an empty game 1. */
-	draftSeriesStart: (bestOf: number, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf }, options),
+	/**  Start a best-of series (1, 3 or 5) from an empty game 1; a `scrim` plays every game. */
+	draftSeriesStart: (bestOf: number, scrim: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_series_start", { bestOf, scrim }, options),
 	/**
 	 *  Finish the current game (with its result, if known) and start the next one; if that
 	 *  game decided the series, its draft stays on screen.
@@ -483,15 +483,17 @@ export type SeriesView = {
 	locked: LockedView[],
 	/**  The draft is complete and the series isn't decided: "Next game" works. */
 	can_next: boolean,
-	/**  A team has won the majority, or every game was played. */
+	/**  Every game was played, or, outside a scrim, a team has won the majority. */
 	over: boolean,
 	/**
 	 *  Before the first ban of a later game: whether we choose a side or the draft order
-	 *  (we lost the last game) or they do. `None` otherwise.
+	 *  (we lost the last game) or they do. `None` otherwise, and in a scrim.
 	 */
 	we_choose: boolean | null,
 	/**  How likely we are to win it from here, when both teams are known. */
 	chance: ChanceView | null,
+	/**  Practice games: all `best_of` of them are played. */
+	scrim: boolean,
 };
 
 /**  What the user set on the Settings screen. Empty means "not set". */

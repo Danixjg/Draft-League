@@ -7,7 +7,7 @@ import SeriesBar from './SeriesBar.svelte'
 vi.mock('../../lib/iconStore.svelte', () => ({ iconStore: () => ({ lookup: { index: null, sheets: {} }, load() {} }) }))
 
 const series: SeriesView = {
-  game: 2, best_of: 3, wins: 1, losses: 0, locked: [], can_next: false, over: false, we_choose: null,
+  game: 2, best_of: 3, wins: 1, losses: 0, locked: [], can_next: false, over: false, we_choose: null, scrim: false,
   chance: { percent: 64, text: 'Cloud9 win this series about 64 times in 100.' },
 }
 
@@ -15,14 +15,17 @@ let app: ReturnType<typeof mount> | null = null
 afterEach(() => {
   if (app) unmount(app)
   app = null
+  document.body.replaceChildren()
 })
-function render(over: Partial<SeriesView> = {}) {
-  const target = document.createElement('div')
-  const nothing = () => {}
-  app = mount(SeriesBar, { target, props: { series: { ...series, ...over }, us: 'Cloud9', them: 'LYON', onstart: nothing, onnext: nothing, onend: nothing } })
+const nothing = () => {}
+function show(shown: SeriesView | null, onstart: (bestOf: number, scrim: boolean) => void = nothing) {
+  // In the document, so ticking a box fires its change event.
+  const target = document.body.appendChild(document.createElement('div'))
+  app = mount(SeriesBar, { target, props: { series: shown, us: 'Cloud9', them: 'LYON', onstart, onnext: nothing, onend: nothing } })
   flushSync()
   return target
 }
+const render = (over: Partial<SeriesView> = {}) => show({ ...series, ...over })
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim()
 
 it('shows how likely each team is to win the series', () => {
@@ -35,4 +38,27 @@ it('shows how likely each team is to win the series', () => {
 
 it('has no chance to show for an unknown team or a decided series', () => {
   expect(render({ chance: null }).querySelector('.chance')).toBeNull()
+})
+
+function start(tick: boolean) {
+  const onstart = vi.fn()
+  const bar = show(null, onstart)
+  const label = [...bar.querySelectorAll('label')].find((l) => text(l) === 'Scrim: play every game')!
+  if (tick) label.querySelector('input')!.click()
+  flushSync()
+  ;[...bar.querySelectorAll('button')].find((b) => text(b) === 'Start')!.click()
+  return onstart
+}
+
+it('starts a scrim when the box is ticked', () => {
+  expect(start(true)).toHaveBeenCalledWith(3, true)
+})
+
+it('starts an ordinary series otherwise', () => {
+  expect(start(false)).toHaveBeenCalledWith(3, false)
+})
+
+it('ends a scrim by that name', () => {
+  const last = [...render({ scrim: true }).querySelectorAll('button')].at(-1)!
+  expect(text(last)).toBe('End scrim')
 })

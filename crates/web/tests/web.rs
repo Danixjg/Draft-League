@@ -106,7 +106,12 @@ fn a_draft_is_played_with_the_names_the_interface_sends() {
     let view = ask(&mut page, "draft_undo", json!({})).unwrap();
     assert_eq!(view["turn"]["seq"], 1);
     ask(&mut page, "draft_reset", json!({})).unwrap();
-    ask(&mut page, "draft_series_start", json!({ "bestOf": 5 })).unwrap();
+    ask(
+        &mut page,
+        "draft_series_start",
+        json!({ "bestOf": 5, "scrim": false }),
+    )
+    .unwrap();
     let unfinished = ask(&mut page, "draft_series_next", json!({ "weWon": null }));
     assert!(unfinished.is_err());
     let view = ask(&mut page, "draft_series_end", json!({})).unwrap();
@@ -115,7 +120,12 @@ fn a_draft_is_played_with_the_names_the_interface_sends() {
     let view = ask(&mut page, "draft_set_opponent", team).unwrap();
     assert_eq!(view["opponent"]["team"]["name"], "TL");
     assert_eq!(view["us"]["team"]["id"], "C9", "the home team");
-    ask(&mut page, "draft_series_start", json!({ "bestOf": 3 })).unwrap();
+    ask(
+        &mut page,
+        "draft_series_start",
+        json!({ "bestOf": 3, "scrim": false }),
+    )
+    .unwrap();
     let view = ask(&mut page, "draft_suggest", json!({ "role": null })).unwrap();
     assert!(view["series"]["chance"]["percent"].is_u64());
     ask(&mut page, "draft_series_end", json!({})).unwrap();

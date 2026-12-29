@@ -171,6 +171,20 @@ mod tests {
         assert_eq!(round_trip(&s), s);
     }
 
+    #[test]
+    fn a_scrim_comes_back_in_the_game_after_two_nil() {
+        let c = champs();
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_scrim(3).unwrap();
+        for _ in 0..2 {
+            finish_draft(&mut s, &c);
+            s.next_game(Some(true)).unwrap();
+        }
+        s.apply(&c, "Zyra").unwrap();
+        assert_eq!(s.state.actions.len(), 1);
+        assert_eq!(round_trip(&s), s);
+    }
+
     /// Save a draft with two bans, change the text, and load it.
     fn load_edited(edit: impl Fn(&str) -> String) -> Result<Sandbox, String> {
         let c = champs();

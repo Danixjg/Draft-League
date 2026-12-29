@@ -1,8 +1,10 @@
-<!-- The series: start a best of 1, 3 or 5, then record each game and move on. Champions
-     picked in earlier games are shown here; Fearless locks them for both teams. -->
+<!-- The series: start a best of 1, 3 or 5, or a scrim that plays every game, then record
+     each game and move on. Champions picked in earlier games are shown here; Fearless
+     locks them for both teams. -->
 <script lang="ts">
   import type { SeriesView } from '../../lib/bindings'
   import { firstSelection, seriesLabel } from '../../lib/draft'
+  import { WEB } from '../../lib/web'
   import Chance from './Chance.svelte'
   import Locked from './Locked.svelte'
 
@@ -18,12 +20,13 @@
     /** The names of the teams, where they're known. */
     us?: string
     them?: string
-    onstart: (bestOf: number) => void
+    onstart: (bestOf: number, scrim: boolean) => void
     onnext: (weWon: boolean | null) => void
     onend: () => void
   } = $props()
 
   let bestOf = $state(3)
+  let scrim = $state(false)
 </script>
 
 <div class="series panel" aria-label="Series">
@@ -38,7 +41,7 @@
         <button disabled={!series.can_next} onclick={() => onnext(false)}>We lost</button>
         <button disabled={!series.can_next} onclick={() => onnext(null)} title="Next game without a result">Next game</button>
       {/if}
-      <button onclick={onend}>End series</button>
+      <button onclick={onend}>{series.scrim ? 'End scrim' : 'End series'}</button>
     </div>
     {#if firstSelection(series)}<p class="choice">{firstSelection(series)}</p>{/if}
     <Locked {series} />
@@ -53,7 +56,10 @@
           <option value={5}>5</option>
         </select>
       </label>
-      <button onclick={() => onstart(bestOf)}>Start series</button>
+      {#if !WEB}
+        <label><input type="checkbox" bind:checked={scrim} /> Scrim: play every game</label>
+      {/if}
+      <button onclick={() => onstart(bestOf, scrim)}>Start</button>
       <span class="muted">Starts game 1 from an empty draft.</span>
     </div>
   {/if}

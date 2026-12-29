@@ -168,9 +168,20 @@ impl Sandbox {
     /// Start a best-of-`best_of` series from an empty draft.
     pub fn start_series(&mut self, best_of: u8) -> Result<(), String> {
         let series = Series::new(best_of).map_err(|e| e.to_string())?;
+        self.start(series);
+        Ok(())
+    }
+
+    /// Start a scrim of `games` games from an empty draft: all of them are played.
+    pub fn start_scrim(&mut self, games: u8) -> Result<(), String> {
+        let series = Series::scrim(games).map_err(|e| e.to_string())?;
+        self.start(series);
+        Ok(())
+    }
+
+    fn start(&mut self, series: Series) {
         self.state = self.fresh(Some(&series));
         self.series = Some(series);
-        Ok(())
     }
 
     /// Record the finished draft (and its result, if known) and start the next game with
@@ -228,17 +239,21 @@ impl Sandbox {
             losses,
             locked,
             can_next: !over && self.state.next_turn().is_none(),
+            // In a scrim the two teams agree on sides themselves.
             we_choose: series
                 .we_choose()
-                .filter(|_| !over && self.state.actions.is_empty()),
+                .filter(|_| !series.every_game() && !over && self.state.actions.is_empty()),
             over,
             chance: None,
+            scrim: series.every_game(),
         })
     }
 
-    /// Our chance in the series on screen, while it is undecided.
+    /// Our chance in the series on screen, while it is undecided. A scrim has none: all
+    /// its games are played, so there is no series to win.
     fn chance(&self, models: &Models, our_team: &TeamRef, known: Known<'_>) -> Option<ChanceView> {
-        let series = self.series.as_ref().filter(|s| !s.is_over())?;
+        let series = self.series.as_ref();
+        let series = series.filter(|s| !s.is_over() && !s.every_game())?;
         let (us, them) = known.us.zip(known.them)?;
         if !models.draft_trained {
             return None;
@@ -694,6 +709,27 @@ pub(crate) mod tests {
         s.set_opponent(None).unwrap();
         let v = s.view(&m, &games, &ready(), &c, None);
         assert_eq!(v.series.unwrap().chance, None, "nobody to play");
+
+        let (mut s, m, games) = prepared(3);
+        s.start_scrim(3).unwrap();
+        let v = s.view(&m, &games, &ready(), &c, None);
+        assert_eq!(v.series.unwrap().chance, None, "nobody wins a scrim block");
+    }
+
+    #[test]
+    fn a_scrim_goes_on_at_two_nil_with_all_locks() {
+        let c = champs();
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_scrim(3).unwrap();
+        for _ in 0..2 {
+            finish_draft(&mut s, &c);
+            s.next_game(Some(true)).unwrap();
+        }
+        let v = s.series_view(&c).unwrap();
+        assert!(v.scrim && !v.over);
+        assert_eq!((v.game, v.wins), (3, 2));
+        assert_eq!(v.we_choose, None, "the two teams agree on sides themselves");
+        assert_eq!(s.state.locked.len(), 20);
     }
 
     #[test]
