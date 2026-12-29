@@ -1,4 +1,4 @@
-// Pure helpers for saving scrims: what is left to save, and correcting the form.
+// Pure helpers for scrims: what is left to save, correcting the form, and the times of a log.
 import type { PickForm, Role, SeriesView } from './bindings'
 
 /** "2", "2 and 4", "1, 2 and 3". */
@@ -39,4 +39,11 @@ export function swapChampion(rows: PickForm[], role: Role, champion: string): Pi
     const from = r === mine ? other : r === other ? mine : r
     return { ...r, champion: from.champion, name: from.name }
   })
+}
+
+/** A time from a game's log, in the coach's own zone and format. */
+export function when(at: string): string {
+  const time = new Date(at)
+  // A file edited by hand may hold anything there.
+  return Number.isNaN(time.getTime()) ? at : time.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
