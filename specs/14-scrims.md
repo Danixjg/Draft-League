@@ -1,6 +1,6 @@
 # 14 — Scrims: a team's own games
 
-**Status:** approved December 29, 2026. Nothing is built yet.
+**Status:** approved December 29, 2026. Step 1 of the [order of work](#order-of-work) is built: saving, listing, correcting and deleting on one computer. Steps 2 to 6 aren't; what this document says about them is the design.
 
 ## Why
 When a champion comes out and a new competition starts, the match data says little: no pro has played the champion yet, and a team's own official matches are months old. The team's scrims are the first real evidence. The user's direction: *"rather than using other people's data, we should collect our own games to do proper analysis"*, with a way *"to record, submit and trace their own scrimmages"*. No solo queue. Oracle's Elixir stays as a source of pro matches and gets its own design after this one.
@@ -58,12 +58,12 @@ The overview removed "typed-in champion pools" as a chore. This differs: the dra
 Names and numbers here are invented.
 
 ### Draft
-Starting a series has a new option, **Scrim: play every game**. Today a series ends once a team has won most of its games, but a scrim block goes on at 2–0. It has 3 or 5 games; a coach who stops earlier saves what was played. Sides, draft order and Fearless work as in any series.
+Starting a series has the option **Scrim: play every game**. Without it a series ends once a team has won most of its games, but a scrim block goes on at 2–0. It has 1, 3 or 5 games; a coach who stops earlier saves what was played. Sides, draft order and Fearless work as in any series. A scrim shows no chance to win the series and doesn't say who has First Selection.
 
 Once a game is finished, the series bar has **Save as scrim**. It works for any series, for a coach who forgot the option.
 
 ```
-Save as scrim                                            Team Y · 3 games · Fearless
+Save as scrim                                                       Team Y · 3 games
 Against [Team X          ]   Date [2026-12-29]   Patch [16.24]   Entered by [Coach A]
 
   Game 1  Blue  Won           Game 2  Red  Lost           Game 3  Blue  Won
@@ -74,14 +74,14 @@ Against [Team X          ]   Date [2026-12-29]   Patch [16.24]   Entered by [Coa
   Support  Neeko    Player E ▾
   Note [                    ]
 
-  [Save 3 games]  [Cancel]                 Goes to: OneDrive\Team Y scrims
+  [Save 3 games]  [Cancel]                 Goes to: OneDrive\Team Y scrims  (step 2)
 ```
 
-- Everything is filled in: the opponent chosen in Draft, today, the last patch used, the roles the app expects, and the players of our latest game. The coach corrects what is wrong. Swapping two roles is one choice.
+- Everything is filled in: the opponent chosen in Draft, today, the last patch used (else that of the champion list), the roles the app expects, the players of our latest game, and the coach's name. The coach corrects what is wrong. Swapping two roles is one choice.
 - **Against** also takes a name that isn't in the match data, such as an academy team.
-- A result, a patch and a note may be left out. The other team's roles can be corrected; its players aren't asked for.
+- A result, a patch and a note may be left out. The other team's roles can be corrected; its players aren't asked for. Any change to the draft closes the form.
 - After saving, the button counts only new games: **Save game 4**. Saving a game again after undoing and changing it updates that game.
-- **End series**, **Start series** and **Reset** on a scrim with unsaved games ask first.
+- On a scrim with unsaved games, **End scrim** asks first. So does **Reset** once the last game is played, because there it ends the scrim. A new series can only be started after the old one has ended.
 
 ### Scrims (new screen)
 ```
@@ -92,7 +92,9 @@ Opponent [All ▾]  Patch [16.24 ▾]  Player [Player C ▾]  Champion [Locke �
 2026-12-29  Team X  G1  Blue  Won   …
                     Not submitted yet: the team folder can't be reached
 ```
-A row opens the whole game: draft in order, players, note, who entered and changed it and when, and **Change** and **Delete**. Wins always show next to the number of games.
+A row opens the whole game: each team's bans and picks, players, note, who entered and changed it and when, and **Change** and **Delete**. **Change** corrects what was entered, not the draft: a wrong draft is undone on the Draft screen and saved again, or the game is deleted. **Entered by** starts with the name from Settings, and the log gets that name. Wins always show next to the number of games; games without a result don't count for wins.
+
+**Add a game** and **Kind** come with step 5, "Not submitted yet" with step 2.
 
 ### Add a game
 For five-man ranked, whose draft has another order, and for a scrim nobody drafted in the app: date, patch, side, result, and five rows of role, our player, our champion and their champion. Our five champions are needed; theirs and the bans may be left out. Five-man ranked games ask for no opponent, and never for the names of the other players. They count as scrims everywhere in the app; the **Kind** filter tells them apart.
@@ -105,6 +107,8 @@ For five-man ranked, whose draft has another order, and for a scrim nobody draft
 The scrim part is a link to the Scrims screen, filtered to that player and champion. Our players' panel shows both counts too, never one sum.
 
 ### Settings
+Only **Your name** is built.
+
 - **Team folder**, typed or pasted like the other two. Under it: how many games it holds, and what couldn't be read. Without one, scrims stay on this computer.
 - **Scrims of** [Team Y ▾]: the team these scrims belong to. It is set by the first save, or asked for when a folder is chosen on a computer that has never saved one.
 - **Your name**, asked for at the first save.
@@ -112,16 +116,17 @@ The scrim part is a link to the Scrims screen, filtered to that player and champ
 - **Do scrims help?** See [The check](#the-check).
 
 ## How a game is kept
-- **One text file per game**, named `<date>-<id>.scrim.json`. Two people saving at the same time never touch the same file.
+- **One text file per game**, named `<date>-<id>.scrim.json`, in `scrims/` next to the settings until there is a team folder (step 2). A correction keeps the file's name, also when it changes the date. Two people saving at the same time never touch the same file.
 - The id comes from the block and the game number, so saving a game twice can't make two games.
 - **A file holds only what the team entered:** kind, block and game number, date, patch, our and their name, side, who drafted first, the bans and picks in order (or, from "Add a game", without), role and player per champion, result, note, and a log of who entered or changed it and when. It has a format number.
+- **`kind` comes with step 5.** That step must raise the format number for files that have it, so that an older version of the app names such a file as newer instead of reading it without the kind. A file without a `kind` is a scrim.
 - **No match data in it**, not even GRID's ids. Team and player names are suggested from the match data, and the coach confirms or types them. The files are shared, and the data licence (3a) forbids passing on any part of the data. This way they also stay the team's after the licence ends.
-- **Never lost:** a game is first written to the app's own folder, then moved to the team folder. If that fails it shows "Not submitted yet" and is tried again at the next start and whenever the screen opens. A change waits in the same way. Choosing a team folder for the first time says how many games will be submitted, and asks.
-- **Works offline:** the app keeps a copy of the games it last read. If the folder can't be reached, it uses that copy and says from when it is.
-- **Delete** asks first and moves the file to `deleted/` in the team folder, where it can be taken back by hand. It needs the folder to be reachable.
-- The folder is read at the start, when the Scrims screen opens, and after a save. If two files hold the same game (sync programs make such copies), the one changed last counts and both stay.
-- A file that can't be read, or is from a newer version, is named in Settings and on the Scrims screen. It is never changed or deleted.
-- **Not in git:** `*.scrim.json` goes into `.gitignore` and both `check-no-data` scripts, and Settings refuses a team folder inside a git checkout.
+- **Never lost** (step 2): a game is first written to the app's own folder, then moved to the team folder. If that fails it shows "Not submitted yet" and is tried again at the next start and whenever the screen opens. A change waits in the same way. Choosing a team folder for the first time says how many games will be submitted, and asks.
+- **Works offline** (step 2): the app keeps a copy of the games it last read. If the folder can't be reached, it uses that copy and says from when it is.
+- **Delete** asks first and moves the file to `deleted/` in the folder of the games, where it can be taken back by hand. If a file of that name is there already, the new one is numbered (`….2.scrim.json`), so none is written over. With a team folder (step 2), deleting needs it to be reachable.
+- The folder is read each time it is needed: for the save form, to save, and on the Scrims screen. Every `.json` file with `.scrim` in its name is read, because sync programs mark their copies before `.json`. If two files hold the same game, the one changed last counts and both stay. A correction goes into that file; **Delete** moves them all.
+- A file that can't be read, or is from a newer version, is named on the Scrims screen, and from step 2 in Settings too. It isn't counted as a game, and it is never changed, moved, written over or deleted.
+- **Not in git:** scrim files and their copies are in `.gitignore`, and the check scripts and CI refuse them. From step 2, Settings refuses a team folder inside a git checkout.
 
 ## What scrims change in the suggestions
 
@@ -179,7 +184,7 @@ If the answer to 1 is no, a player's scrims replace their official games instead
 - Anyone who can open the team folder can read the scrims. The app adds no lock of its own.
 
 ## Left to the builder
-Where the code lives (suggested: a small `scrims` crate for the game, its text and its checks; files in `app`; screens in `views`; counting in `draft-engine`), field names, layout details, and when exactly a new champion list is swapped in. `core-model` needs no change: a scrim isn't a `GameRecord`, because it can lack a draft order. The web version must answer the new commands (its test checks that) and hide the screen. No new dependency is expected.
+Where the code lives (suggested: a small `scrims` crate for the game, its text and its checks; files in `app`; screens in `views`; counting in `draft-engine`), field names, layout details, and when exactly a new champion list is swapped in. `core-model` needs no change: a scrim isn't a `GameRecord`, because it can lack a draft order. The web version doesn't answer the scrim commands (its test lists them as desktop only) and hides the option, the button and the screen. No new dependency is expected.
 
 ## Tests (write first)
 - **Files:** a saved game reads back the same; saving twice gives one file; an unreachable folder loses nothing and submits later; a broken or newer file is named and left alone; two copies of a game count once; no GRID id is ever written.

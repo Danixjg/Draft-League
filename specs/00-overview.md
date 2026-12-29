@@ -6,6 +6,7 @@ Breaking League prepares a team for a Fearless series against a known opponent. 
 - **Scout:** what a team picks, bans and gets banned, how that changes through a series, and which objectives it takes first.
 - **Replay:** a real series turn by turn, with what the app would have shown that day.
 - **Draft:** a best-of series in which picks lock game by game, with ban and pick suggestions that know the players of both teams.
+- **Scrims:** a team's own practice games, saved from Draft, then found, corrected and deleted. Desktop only, on one computer.
 
 **The bar for a feature:** it does its job really well, shown on matches it has never seen or by a coach using it, or it isn't in the app. What missed the bar is listed in [Removed](#removed), so nobody builds it again without a better idea.
 
@@ -19,12 +20,13 @@ The hackathon build uses GRID pro match data (LCK, LEC, LTA and LCS, 2025–26).
 | `champions` | Champion names and icons from Data Dragon | 01 |
 | `grid-adapter` | GRID feeds → games: draft, line-ups, roles, first objectives | 02 |
 | `draft-engine` | Suggestions, series, teams, training | 03, 10 |
+| `scrims` | One saved scrim: its data, text and checks | 14 |
 | `views` | What each screen shows | 06 |
 | `app` | Desktop app: Tauri commands, files, downloads | 06 |
 | `web` | Web version, compiled to WebAssembly | 12 |
 | `setup` | `cargo setup`: from a clean clone to the running app | README |
 
-`ui/` is the Svelte interface, `e2e/` the smoke test. `core-model` ← `champions` ← `grid-adapter`, `draft-engine` ← `views` ← `app`, `web` ← `setup`.
+`ui/` is the Svelte interface, `e2e/` the smoke test. `core-model` ← `champions` ← `grid-adapter`, `draft-engine` ← `scrims` ← `views` ← `app`, `web` ← `setup`.
 
 ## Conventions
 - **Rust 2021, stable toolchain.** All analysis lives in Rust; the interface only renders.

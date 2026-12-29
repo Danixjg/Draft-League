@@ -22,12 +22,16 @@
    - Opponent bar: each of their players' champions, or of ours, with a dot per game, filled when won; a tag for what is gone ("Game 1", "Banned"); a bar for what is left of the pool (specs/10-opponent-draft.md). More than ten games are shown as wins "of n". In a series, **Game 2**, **Game 3** and so on show the five champions each player is likely to pick then, and how often that was right in tests (specs/03-draft.md).
    - "We are … on … and draft …" sets our team (any in the data, Cloud9 to start with), the side and the order. Changing them keeps the bans and picks. After a loss, the series bar says who has First Selection.
    - Opens on game 1 of a best of 3, blue side, drafting first. "No ban" for a lost ban. Undo goes back through earlier games.
-   - Every change is saved to `draft.json` next to the settings and restored at start (`saved_draft.rs`). A file that can't be restored is kept as `draft.json.bad`.
+   - **Scrim: play every game** starts a block that goes on after a team has won most of its games. Once a game is finished, in a scrim or any other series, **Save as scrim** opens a form, filled in by the app and corrected by the coach (specs/14-scrims.md). Ending a scrim with unsaved games asks first.
+   - Every change is saved to `draft.json` next to the settings and restored at start (`saved_draft.rs`), with which games were saved as scrims. A file that can't be restored is kept as `draft.json.bad`.
 2. **Scout:** opens on the opponent, or on the team with most games. Choose a team → most picked, most banned, banned against them, first objectives. The three lists share one scale, so a bar can be compared across them. Objectives have how often the team took the first one, and a line to when it usually falls. Filters: event and dates.
    - **Through a series** (`stages.rs`) shows how the drafts change from game 1 to games 3–5, when Fearless has taken most favourites: how many picks were one of the player's five favourites, how many were new to the player's latest 40 games, how many bans of the game before came again, and the top picks and bans. Every team changes, so a line marks the average of all teams in the same games. A player counts from 20 known games.
    "Prepare against" makes it the opponent in Draft.
-3. **Replay:** a real series turn by turn, with the real choices marked in the suggestions of that day (specs/13-replay.md).
-4. **Settings:** match data and cache folders, the model with its held-out results, champion icons.
+3. **Scrims:** the saved games, newest first, with filters for opponent, patch, our player and champion, and the wins. A row opens the whole game, to correct or delete it. Below the list: where the files are, and those that can't be read. They are in `scrims/` next to the settings, one per game.
+4. **Replay:** a real series turn by turn, with the real choices marked in the suggestions of that day (specs/13-replay.md).
+5. **Settings:** match data and cache folders, your name (for the scrims you enter), the model with its held-out results, champion icons.
+
+Scrims are for the desktop app only: the web version has neither the screen nor the option.
 
 The footer on every screen carries Riot's required notice.
 
