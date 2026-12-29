@@ -303,3 +303,42 @@ it('forgets why a row didn’t open once the game is corrected', async () => {
   button(target, 'Save').click()
   await vi.waitFor(() => expect(text(target)).not.toContain(gone))
 })
+
+/** Game a open, and game b's row pressed with its answer held back. */
+async function lateAnswer() {
+  const target = await open()
+  const game = await openGame(target)
+  let arrive = () => {}
+  backend.scrimOpen.mockImplementationOnce((id) => new Promise((resolve) => (arrive = () => resolve(opened(id, { them: 'Team Z' })))))
+  rows(target)[1].click()
+  const answer = async () => {
+    arrive()
+    await new Promise((resolve) => setTimeout(resolve))
+  }
+  return { target, game, answer }
+}
+
+it('keeps the correction form when a row pressed before it answers late', async () => {
+  const { target, game, answer } = await lateAnswer()
+  button(game, 'Change').click()
+  await vi.waitFor(() => expect(target.querySelector('.scrim-form')).not.toBeNull())
+  const note = target.querySelector<HTMLInputElement>('.scrim-form .note input')!
+  note.value = 'Keep me'
+  note.dispatchEvent(new Event('input', { bubbles: true }))
+  await answer()
+  expect(target.querySelector<HTMLInputElement>('.scrim-form .note input')?.value).toBe('Keep me')
+  backend.scrimChange.mockImplementation(async (id) => opened(id))
+  button(target, 'Save').click()
+  await vi.waitFor(() => expect(backend.scrimChange).toHaveBeenCalled())
+  expect(backend.scrimChange.mock.lastCall![0]).toBe('a')
+})
+
+it('deletes the game it asked about when a row pressed before the question answers late', async () => {
+  const { target, game, answer } = await lateAnswer()
+  button(game, 'Delete').click()
+  await vi.waitFor(() => expect(text(game)).toContain(question))
+  await answer()
+  expect(text(panel(target)!)).toContain(question)
+  button(panel(target)!, 'Delete').click()
+  await vi.waitFor(() => expect(backend.scrimDelete).toHaveBeenCalledExactlyOnceWith('a'))
+})

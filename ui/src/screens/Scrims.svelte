@@ -84,6 +84,12 @@
     from?.focus()
   }
 
+  /** Before the opened game is typed into or asked about: an answer to a row pressed
+   *  earlier would put another game in its place. */
+  function stay() {
+    turn++
+  }
+
   /** Change or delete the opened game, then load the list again. */
   async function alter(command: () => Promise<ScrimView | null>) {
     // An answer to a row pressed before this would open another game over it.
@@ -171,8 +177,8 @@
       </div>
     {:else}
       <div class="actions">
-        <button class="action" disabled={busy} onclick={() => (editing = true)}>Change</button>
-        <button disabled={busy} onclick={() => (asking = true)}>Delete</button>
+        <button class="action" disabled={busy} onclick={() => { stay(); editing = true }}>Change</button>
+        <button disabled={busy} onclick={() => { stay(); asking = true }}>Delete</button>
       </div>
     {/if}
   </div>
