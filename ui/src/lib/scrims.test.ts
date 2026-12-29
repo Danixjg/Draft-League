@@ -22,6 +22,20 @@ it('says which games of a scrim would be lost', () => {
   expect(unsavedText(series({ scrim: false, unsaved: [1] }))).toBeNull()
 })
 
+it('says that a drafted game without a result would be lost too', () => {
+  const third = "Game 3 has no result yet. Press We won, We lost or Next game to keep it."
+  const on = { scrim: true, game: 3, can_next: true }
+  expect(unsavedText(series({ ...on, unsaved: [] }))).toBe(third)
+  expect(unsavedText(series({ ...on, unsaved: [1, 2] }))).toBe(`Games 1 and 2 aren't saved as scrims. ${third}`)
+})
+
+it('asks about an ordinary series only once a game of it is saved', () => {
+  expect(unsavedText(series({ saved: true, unsaved: [2] }))).toBe("Game 2 isn't saved as a scrim.")
+  expect(unsavedText(series({ saved: true, unsaved: [], game: 2, can_next: true }))).toContain('Game 2 has no result yet.')
+  expect(unsavedText(series({ saved: true, unsaved: [] }))).toBeNull()
+  expect(unsavedText(series({ saved: false, unsaved: [1], game: 2, can_next: true }))).toBeNull()
+})
+
 it("takes today from the coach's own calendar", () => {
   expect(today(new Date(2026, 11, 29, 23, 30))).toBe('2026-12-29')
   expect(today(new Date(2027, 0, 5, 0, 10))).toBe('2027-01-05')

@@ -1,7 +1,7 @@
 <!-- The series: start a best of 1, 3 or 5, or a scrim that plays every game, then record
      each game and move on. Champions picked in earlier games are shown here; Fearless
-     locks them for both teams. Finished games can be saved as scrims, and ending a scrim
-     with unsaved ones asks first. -->
+     locks them for both teams. Finished games can be saved as scrims, and ending asks first
+     if that would lose a game of a scrim. -->
 <script lang="ts">
   import type { SeriesView } from '../../lib/bindings'
   import { firstSelection, seriesLabel } from '../../lib/draft'
@@ -71,7 +71,7 @@
     {#if asking && unsaved}
       <div class="row ask" role="alert">
         <span>{unsaved}</span>
-        <button class="action" onclick={() => answer(onscrim)}>Save</button>
+        {#if series.unsaved.length}<button class="action" onclick={() => answer(onscrim)}>Save</button>{/if}
         <button onclick={() => answer(asking === 'reset' ? onreset : onend)}>End anyway</button>
         <button onclick={() => (asking = null)}>Cancel</button>
       </div>

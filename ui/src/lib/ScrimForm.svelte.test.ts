@@ -98,10 +98,14 @@ it('shows why saving failed and keeps what was typed', () => {
   expect(field<HTMLInputElement>(games(target)[0], 'Note').value).toBe('Keep me')
 })
 
-it('saves only when not busy, and can be cancelled', () => {
-  const { target, onsave, oncancel } = show(scrimForm(), { busy: true })
+it('neither saves nor cancels while busy', () => {
+  const { target, props, onsave, oncancel } = show(scrimForm(), { busy: true })
   button(target, 'Save 2 games').click()
+  button(target, 'Cancel').click()
   expect(onsave).not.toHaveBeenCalled()
+  expect(oncancel).not.toHaveBeenCalled()
+  props.busy = false
+  flushSync()
   button(target, 'Cancel').click()
   expect(oncancel).toHaveBeenCalled()
 })

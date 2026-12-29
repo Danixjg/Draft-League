@@ -116,3 +116,24 @@ it('ends an ordinary series with unsaved games at once', () => {
   press(show({ ...series, unsaved: [1] }, { onend }), 'End series')
   expect(onend).toHaveBeenCalled()
 })
+
+it('asks without offering to save when only a game without a result would be lost', () => {
+  const onend = vi.fn()
+  const bar = show({ ...series, scrim: true, game: 3, can_next: true, saved: true }, { onend })
+  press(bar, 'End scrim')
+  expect(onend).not.toHaveBeenCalled()
+  const ask = bar.querySelector('.ask')!
+  expect(text(ask)).toContain('Game 3 has no result yet. Press We won, We lost or Next game to keep it.')
+  expect(button(ask, 'Save')).toBeUndefined()
+  expect(button(ask, 'Cancel')).toBeDefined()
+  press(ask, 'End anyway')
+  expect(onend).toHaveBeenCalled()
+})
+
+it('asks before ending an ordinary series with a saved and an unsaved game', () => {
+  const onend = vi.fn()
+  const bar = show({ ...series, unsaved: [2], saved: true }, { onend })
+  press(bar, 'End series')
+  expect(onend).not.toHaveBeenCalled()
+  expect(button(bar.querySelector('.ask')!, 'Save')).toBeDefined()
+})

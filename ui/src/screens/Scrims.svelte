@@ -27,6 +27,8 @@
       const answer = await commands.scrimsIndex(filter)
       if (mine !== asked) return
       listError = null
+      // Why a row didn't open was about the list as it was.
+      openError = null
       // A filter for what no game has any more goes back to All, which loads again.
       let gone = false
       if (them && !answer.opponents.includes(them)) [them, gone] = ['', true]
@@ -90,11 +92,12 @@
     gameError = null
     try {
       show(await command())
-      void load()
     } catch (e) {
       gameError = String(e)
     } finally {
       busy = false
+      // Also after a failure: the game may be gone.
+      void load()
     }
   }
 
@@ -217,7 +220,8 @@
       <ul class="games">
         {#each list.rows as row (row.id)}
           <li>
-            <button class:current={opened?.row.id === row.id} disabled={busy} onclick={(e) => open(row.id, e.currentTarget)}>
+            <!-- Another game would throw away what was typed into the correction form. -->
+            <button class:current={opened?.row.id === row.id} disabled={busy || editing} onclick={(e) => open(row.id, e.currentTarget)}>
               <span class="sr">{row.text}</span>
               <span class="cells" aria-hidden="true">
                 <span>{row.date}</span>
@@ -234,7 +238,8 @@
       </ul>
     {:else if list.total}
       <p class="muted">No game matches.</p>
-    {:else}
+    {:else if !list.unreadable.length}
+      <!-- With files that can't be read there may well be scrims. -->
       <p class="muted">No scrims yet. Draft one, then press Save as scrim on the Draft screen.</p>
     {/if}
     <p class="folder muted">The games are kept in {list.folder}</p>

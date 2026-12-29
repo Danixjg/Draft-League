@@ -136,8 +136,9 @@ it('names unreadable files, also when there are no games', async () => {
   backend.scrimsIndex.mockResolvedValue(list({ total: 0, games: 0, rows: [], unreadable: ['a.scrim.json: it can’t be read'] }))
   const target = await open()
   expect(target.querySelector('.warning')!.textContent).toContain('a.scrim.json: it can’t be read')
-  expect(text(target)).toContain('No scrims yet. Draft one, then press Save as scrim on the Draft screen.')
+  expect(text(target)).not.toContain('No scrims yet')
   expect(text(target)).not.toContain('No game matches.')
+  expect(text(target)).toContain('C:\\app\\scrims')
 })
 
 it('says that no game matches the filters', async () => {
@@ -191,8 +192,10 @@ it('corrects a game, keeps the form when saving fails, then shows the answer', a
   await vi.waitFor(() => expect(target.querySelector('.scrim-form .error')?.textContent).toBe('The disk is full.'))
   expect(note.value).toBe('Corrected.')
 
-  choose(target, 'Opponent', 'Team X')
+  // The failure loaded the list again.
   await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(2))
+  choose(target, 'Opponent', 'Team X')
+  await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(3))
   expect(target.querySelector<HTMLInputElement>('.scrim-form .note input')!.value).toBe('Corrected.')
 
   backend.scrimChange.mockImplementation(async (id, f) => opened(id, {}, f.games[0].note))
@@ -202,7 +205,7 @@ it('corrects a game, keeps the form when saving fails, then shows the answer', a
   const [id, sent, now] = backend.scrimChange.mock.lastCall!
   expect([id, sent.games[0].note]).toEqual(['a', 'Corrected.'])
   expect(now).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/)
-  await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(3))
+  await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(4))
   expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: 'Team X', patch: null, player: null, champion: null })
 })
 
@@ -221,7 +224,8 @@ it('deletes only after asking, then loads the list again', async () => {
   await vi.waitFor(() => expect(text(game)).toContain(question))
   button(game, 'Delete').click()
   await vi.waitFor(() => expect(button(game, 'Delete').disabled).toBe(true))
-  expect(button(game, 'Change')?.disabled ?? true).toBe(true)
+  expect(button(game, 'Cancel').disabled).toBe(true)
+  expect(button(game, 'Close').disabled).toBe(true)
   expect(backend.scrimDelete).toHaveBeenCalledExactlyOnceWith('a')
   done()
   await vi.waitFor(() => expect(panel(target)).toBeNull())
@@ -243,4 +247,59 @@ it('says when there are no scrims yet', async () => {
   backend.scrimsIndex.mockResolvedValue(list({ total: 0, games: 0, wins: 0, known_results: 0, rows: [], opponents: [], patches: [], players: [], champions: [] }))
   const target = await open()
   expect(text(target)).toContain('No scrims yet. Draft one, then press Save as scrim on the Draft screen.')
+})
+
+it('disables the rows while the correction form is open', async () => {
+  const target = await open()
+  button(await openGame(target), 'Change').click()
+  await vi.waitFor(() => expect(target.querySelector('.scrim-form')).not.toBeNull())
+  expect(rows(target).map((r) => r.disabled)).toEqual([true, true])
+  button(target, 'Cancel').click()
+  await vi.waitFor(() => expect(rows(target).map((r) => r.disabled)).toEqual([false, false]))
+})
+
+it('loads the list again when a change or a delete fails', async () => {
+  backend.scrimDelete.mockRejectedValue('This game is no longer there.')
+  const target = await open()
+  const game = await openGame(target)
+  button(game, 'Delete').click()
+  await vi.waitFor(() => expect(text(game)).toContain(question))
+  button(game, 'Delete').click()
+  await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(2))
+  expect(game.querySelector('.error')?.textContent).toBe('This game is no longer there.')
+})
+
+const gone = 'This game is no longer there.'
+/** A game open, and a second row that didn't open. */
+async function failedRow() {
+  const target = await open()
+  const game = await openGame(target)
+  backend.scrimOpen.mockRejectedValueOnce(gone)
+  rows(target)[1].click()
+  await vi.waitFor(() => expect(text(target)).toContain(gone))
+  return { target, game }
+}
+
+it('forgets why a row didn’t open once the filtered list has loaded', async () => {
+  const { target } = await failedRow()
+  choose(target, 'Opponent', 'Team X')
+  await vi.waitFor(() => expect(text(target)).not.toContain(gone))
+})
+
+it('forgets why a row didn’t open once the game is deleted', async () => {
+  const { target, game } = await failedRow()
+  button(game, 'Delete').click()
+  await vi.waitFor(() => expect(text(game)).toContain(question))
+  button(game, 'Delete').click()
+  await vi.waitFor(() => expect(panel(target)).toBeNull())
+  await vi.waitFor(() => expect(text(target)).not.toContain(gone))
+})
+
+it('forgets why a row didn’t open once the game is corrected', async () => {
+  const { target, game } = await failedRow()
+  backend.scrimChange.mockImplementation(async (id) => opened(id))
+  button(game, 'Change').click()
+  await vi.waitFor(() => expect(target.querySelector('.scrim-form')).not.toBeNull())
+  button(target, 'Save').click()
+  await vi.waitFor(() => expect(text(target)).not.toContain(gone))
 })

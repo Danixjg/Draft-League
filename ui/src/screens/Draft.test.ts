@@ -156,3 +156,37 @@ it('drops a form that arrives after the draft has changed', async () => {
   await new Promise((resolve) => setTimeout(resolve))
   expect(target.querySelector('.scrim-form')).toBeNull()
 })
+
+it('keeps the open form when a second request answers later', async () => {
+  const answers: ((v: unknown) => void)[] = []
+  backend.scrimsForm.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const target = await open({ ...view, can_undo: true, series: scrim })
+  button(target, 'Save as scrim').click()
+  button(target, 'Save as scrim').click()
+  answers[0](scrimForm())
+  await vi.waitFor(() => expect(note(target)).not.toBeNull())
+  const input = note(target)!
+  input.value = 'Keep me'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  answers[1]?.(scrimForm())
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(note(target)!.value).toBe('Keep me')
+})
+
+it('clears an error once the form opens', async () => {
+  backend.scrimsForm.mockRejectedValueOnce('The draft is busy.')
+  const target = await open({ ...view, can_undo: true, series: scrim })
+  button(target, 'Save as scrim').click()
+  await vi.waitFor(() => expect(target.querySelector('.error')?.textContent).toBe('The draft is busy.'))
+  button(target, 'Save as scrim').click()
+  await vi.waitFor(() => expect(note(target)).not.toBeNull())
+  expect(target.querySelector('.error')).toBeNull()
+})
+
+it('asks before Reset ends an ordinary series with a saved and an unsaved game', async () => {
+  const series = { ...scrim, scrim: false, unsaved: [2], saved: true }
+  const target = await open({ ...view, can_undo: true, series })
+  button(target, 'Reset').click()
+  await vi.waitFor(() => expect(target.textContent).toContain("Game 2 isn't saved as a scrim."))
+  expect(backend.draftReset).not.toHaveBeenCalled()
+})

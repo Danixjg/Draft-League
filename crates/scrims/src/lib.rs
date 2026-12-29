@@ -99,6 +99,14 @@ impl Scrim {
         format!("{}-{}{EXTENSION}", self.date, self.id)
     }
 
+    /// Where the game stands in the order they were played: the later one is greater. By
+    /// date, then by when it was first entered, because the ids of blocks say nothing
+    /// about time; games entered together by block and game.
+    pub fn age(&self) -> (Option<i32>, &str, &str, u8) {
+        let entered = self.log.first().map_or("", |e| e.at.as_str());
+        (day(&self.date), entered, &self.block, self.game)
+    }
+
     /// The draft, replayed turn by turn through the rules.
     pub fn state(&self) -> Result<DraftState, ScrimError> {
         let mut state = DraftState::new(self.our_side);

@@ -99,7 +99,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="actions">
     <button class="action" disabled={busy} onclick={() => onsave($state.snapshot(form))}>{save}</button>
-    <button onclick={oncancel}>Cancel</button>
+    <button disabled={busy} onclick={oncancel}>Cancel</button>
   </div>
 </div>
 

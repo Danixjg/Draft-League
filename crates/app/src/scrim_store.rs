@@ -2,7 +2,6 @@
 //! What it can't read it names, and never changes, moves or writes over.
 
 use crate::files::write_atomic;
-use core_model::day;
 use scrims::{from_text, to_text, Scrim, ScrimError};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -55,7 +54,7 @@ impl ScrimStore {
         &self.dir
     }
 
-    /// By date, block, game. A missing folder is empty. Of two files with one id, the
+    /// In the order they were played ([`Scrim::age`]). A missing folder is empty. Of two files with one id, the
     /// last changed counts.
     pub fn read(&self) -> ReadScrims {
         let listing = match self.list() {
@@ -72,9 +71,7 @@ impl ScrimStore {
             .into_values()
             .map(|(_, scrim)| scrim.clone())
             .collect();
-        scrims.sort_by(|a, b| {
-            (day(&a.date), &a.block, a.game).cmp(&(day(&b.date), &b.block, b.game))
-        });
+        scrims.sort_by(|a, b| a.age().cmp(&b.age()));
         ReadScrims {
             scrims,
             unreadable: listing.unreadable,
@@ -269,15 +266,18 @@ mod tests {
     fn games_come_back_in_playing_order() {
         let store = store("scrims-order");
         assert_eq!(store.read(), ReadScrims::default(), "no folder yet");
+        let mut evening = scrim("2026-12-29", "b1", 1);
+        evening.log[0].at = "2026-12-29T21:00:00.000Z".into();
         let games = [
             scrim("2026-12-29", "b2", 2),
             scrim("2026-12-29", "b2", 1),
             scrim("2026-12-28", "b3", 1),
+            evening,
         ];
         store.save(&games).unwrap();
         let read = store.read();
         let ids: Vec<_> = read.scrims.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["b3-1", "b2-1", "b2-2"]);
+        assert_eq!(ids, ["b3-1", "b2-1", "b2-2", "b1-1"]);
         assert_eq!(read.scrims[2], games[0]);
         assert!(read.unreadable.is_empty());
     }

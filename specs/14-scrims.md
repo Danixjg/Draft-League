@@ -77,11 +77,11 @@ Against [Team X          ]   Date [2026-12-29]   Patch [16.24]   Entered by [Coa
   [Save 3 games]  [Cancel]                 Goes to: OneDrive\Team Y scrims  (step 2)
 ```
 
-- Everything is filled in: the opponent chosen in Draft, today, the last patch used (else that of the champion list), the roles the app expects, the players of our latest game, and the coach's name. The coach corrects what is wrong. Swapping two roles is one choice.
+- Everything is filled in: the opponent chosen in Draft, today, the last patch used (else that of the champion list), the roles the app expects, the players of our latest game, and the coach's name. Our latest game, here and for the patch, goes by date, then by when the game was entered. The coach corrects what is wrong. Swapping two roles is one choice.
 - **Against** also takes a name that isn't in the match data, such as an academy team.
 - A result, a patch and a note may be left out. The other team's roles can be corrected; its players aren't asked for. Any change to the draft closes the form.
 - After saving, the button counts only new games: **Save game 4**. Saving a game again after undoing and changing it updates that game.
-- On a scrim with unsaved games, **End scrim** asks first. So does **Reset** once the last game is played, because there it ends the scrim. A new series can only be started after the old one has ended.
+- **End scrim** asks first if that would lose something: finished games that aren't saved, or a drafted game that has no result yet. An ordinary series asks the same once one of its games is saved, for a coach who forgot the option; with nothing saved it just ends. The question says "Games 1 and 2 aren't saved as scrims.", "Game 3 has no result yet. Press We won, We lost or Next game to keep it.", or both. It offers **Save** (only for unsaved games), **End anyway** and **Cancel**. **Reset** asks the same once the last game is played, because there it ends the series. A new series can only be started after the old one has ended.
 
 ### Scrims (new screen)
 ```
@@ -92,7 +92,7 @@ Opponent [All ▾]  Patch [16.24 ▾]  Player [Player C ▾]  Champion [Locke �
 2026-12-29  Team X  G1  Blue  Won   …
                     Not submitted yet: the team folder can't be reached
 ```
-A row opens the whole game: each team's bans and picks, players, note, who entered and changed it and when, and **Change** and **Delete**. **Change** corrects what was entered, not the draft: a wrong draft is undone on the Draft screen and saved again, or the game is deleted. **Entered by** starts with the name from Settings, and the log gets that name. Wins always show next to the number of games; games without a result don't count for wins.
+The newest game is first: by date, then by when the game was entered. A row opens the whole game: each team's bans and picks, players, note, who entered and changed it and when, and **Change** and **Delete**. **Change** corrects what was entered, not the draft: a wrong draft is undone on the Draft screen and saved again, or the game is deleted. **Entered by** starts with the name from Settings, and the log gets that name. Wins always show next to the number of games; games without a result don't count for wins.
 
 **Add a game** and **Kind** come with step 5, "Not submitted yet" with step 2.
 

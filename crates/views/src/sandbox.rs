@@ -836,6 +836,32 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn reset_in_a_scrim_at_two_nil_clears_only_the_game_on_screen() {
+        let c = champs();
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_scrim(3).unwrap();
+        for _ in 0..2 {
+            finish_draft(&mut s, &c);
+            s.next_game(Some(true)).unwrap();
+        }
+        s.apply(
+            &c,
+            &c.all()
+                .find(|x| !s.state.is_unavailable(&x.id))
+                .unwrap()
+                .id
+                .0,
+        )
+        .unwrap();
+        s.reset();
+        assert!(s.state.actions.is_empty());
+        assert_eq!(s.state.locked.len(), 20);
+        let v = s.series_view(&c).unwrap();
+        assert!(v.scrim && !v.over);
+        assert_eq!((v.game, v.wins, v.unsaved), (3, 2, vec![1, 2]));
+    }
+
+    #[test]
     fn the_view_says_why_a_team_has_no_players() {
         use crate::scout::GamesState::{Failed, Loading, NoData, Ready};
         let c = champs();

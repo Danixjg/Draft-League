@@ -171,3 +171,35 @@ fn what_is_wrong_with_a_game_is_said_plainly() {
     let broken = from_text("{broken").unwrap_err().to_string();
     assert!(broken.starts_with("it can't be read ("), "{broken}");
 }
+
+/// Ids say nothing about the time: blocks get them at random.
+#[test]
+fn games_of_one_day_are_in_the_order_they_were_entered() {
+    let game = |block: &str, number: u8, date: &str, at: &str| {
+        let mut s = scrim();
+        s.block = block.into();
+        s.game = number;
+        s.date = date.into();
+        s.log[0].at = at.into();
+        s
+    };
+    let day = "2026-12-29";
+    let morning = game("b", 1, day, "2026-12-29T10:00:00.000Z");
+    let mut evening = game("a", 1, day, "2026-12-29T18:00:00.000Z");
+    assert!(evening.age() > morning.age());
+    // A later change doesn't move a game.
+    let mut corrected = morning.clone();
+    corrected.log.push(Entry {
+        by: "Analyst B".into(),
+        at: "2026-12-30T09:00:00.000Z".into(),
+    });
+    assert!(evening.age() > corrected.age());
+    // The day counts first, however late it was entered.
+    let earlier_day = game("c", 1, "2026-12-28", "2026-12-30T09:00:00.000Z");
+    assert!(morning.age() > earlier_day.age());
+    // Entered together: by block, then game.
+    evening.log[0].at = morning.log[0].at.clone();
+    assert!(morning.age() > evening.age());
+    let second = game("b", 2, day, "2026-12-29T10:00:00.000Z");
+    assert!(second.age() > morning.age());
+}

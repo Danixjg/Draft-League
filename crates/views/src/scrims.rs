@@ -340,13 +340,18 @@ mod tests {
 
     #[test]
     fn the_newest_game_is_first() {
-        let games = [
+        let mut games = [
             scrim("b", 1, "2026-12-01"),
             scrim("a", 1, "2026-12-02"),
             scrim("b", 2, "2026-12-01"),
             scrim("c", 1, "2026-12-01"),
         ];
-        assert_eq!(ids(&all(&games)), ["a-1", "c-1", "b-2", "b-1"]);
+        // Block c was entered before block b on that day, whatever their ids say.
+        games[3].log[0].at = "2026-12-01T10:00:00.000Z".into();
+        for i in [0, 2] {
+            games[i].log[0].at = "2026-12-01T18:00:00.000Z".into();
+        }
+        assert_eq!(ids(&all(&games)), ["a-1", "b-2", "b-1", "c-1"]);
     }
 
     #[test]

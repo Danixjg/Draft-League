@@ -85,8 +85,10 @@
     const before = changes
     try {
       const filled = await commands.scrimsForm()
-      // The draft may have changed while we waited.
-      if (before !== changes) return
+      // The draft may have changed while we waited, or a second press answered after
+      // the first one's form was typed into.
+      if (before !== changes || form) return
+      error = null
       formError = null
       form = filled
     } catch (e) {
@@ -113,7 +115,7 @@
   }
 
   const reset = () => change(commands.draftReset())
-  /** Reset ends a finished series, so it asks what ending a scrim asks. */
+  /** Reset ends a finished series, so it asks what ending it asks. */
   function pressReset() {
     const series = view?.series
     if (!WEB && series?.over && unsavedText(series)) asking = 'reset'

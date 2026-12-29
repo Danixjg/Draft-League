@@ -15,12 +15,17 @@ export function saveLabel(s: SeriesView): string | null {
   return `Save ${s.unsaved.length > 1 ? 'games' : 'game'} ${listed(s.unsaved)}`
 }
 
-/** What ending the series would lose; `null` unless it is a scrim with unsaved games. */
+/** What ending the series would lose: finished games that aren't saved, and a drafted game
+ *  without a result. `null` if nothing, or in an ordinary series of which no game was saved:
+ *  a coach who saved one may have forgotten the scrim option. */
 export function unsavedText(s: SeriesView): string | null {
-  if (!s.scrim || !s.unsaved.length) return null
-  return s.unsaved.length > 1
-    ? `Games ${listed(s.unsaved)} aren't saved as scrims.`
-    : `Game ${s.unsaved[0]} isn't saved as a scrim.`
+  if (!s.scrim && !s.saved) return null
+  const lost: string[] = []
+  if (s.unsaved.length > 1) lost.push(`Games ${listed(s.unsaved)} aren't saved as scrims.`)
+  else if (s.unsaved.length) lost.push(`Game ${s.unsaved[0]} isn't saved as a scrim.`)
+  // The game on screen is drafted, but only a result (or Next game) makes it one to save.
+  if (s.can_next) lost.push(`Game ${s.game} has no result yet. Press We won, We lost or Next game to keep it.`)
+  return lost.join(' ') || null
 }
 
 /** The day on the coach's own calendar, `YYYY-MM-DD`: an evening scrim isn't tomorrow's. */

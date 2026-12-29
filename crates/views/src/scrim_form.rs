@@ -121,14 +121,9 @@ pub fn new_form(s: &Sandbox, around: &Around<'_>) -> Result<ScrimFormView, Strin
     })
 }
 
-/// Newer scrims are greater: by date, then block, then game.
-fn age(s: &Scrim) -> (Option<i32>, &str, u8) {
-    (day(&s.date), &s.block, s.game)
-}
-
 pub(crate) fn newest_first<'a>(scrims: impl IntoIterator<Item = &'a Scrim>) -> Vec<&'a Scrim> {
     let mut sorted: Vec<&Scrim> = scrims.into_iter().collect();
-    sorted.sort_by(|a, b| age(b).cmp(&age(a)));
+    sorted.sort_by(|a, b| b.age().cmp(&a.age()));
     sorted
 }
 
@@ -157,7 +152,7 @@ fn our_five(around: &Around<'_>, us: &str, known: Option<&KnownTeam>) -> Vec<(Ro
         .scrims
         .iter()
         .filter(|s| s.us == us)
-        .max_by_key(|s| age(s));
+        .max_by_key(|s| s.age());
     if let Some(scrim) = newest.filter(|s| day(&s.date) >= official) {
         return players_of(scrim);
     }
@@ -174,7 +169,7 @@ fn last_patch(around: &Around<'_>) -> String {
         .scrims
         .iter()
         .filter(|s| s.patch.is_some())
-        .max_by_key(|s| age(s))
+        .max_by_key(|s| s.age())
         .and_then(|s| s.patch.clone());
     entered.unwrap_or_else(|| {
         // `16.23.1` is patch 16.23.
@@ -610,6 +605,50 @@ mod tests {
         // Of two scrims the later day counts, whatever their order.
         let v = form(&[newer, older]);
         assert_eq!(players(&v.form.games[0])[2], "Player C");
+    }
+
+    /// The ids of blocks are random: on one day the time of entry counts.
+    #[test]
+    fn of_two_blocks_on_one_day_the_later_entered_counts() {
+        let block = |id: &str, hour: &str, mid: &str, patch: &str| {
+            let mut s = scrim_of("2026-12-20", mid, patch);
+            s.block = id.into();
+            s.id = scrims::id(id, 1);
+            s.log[0].at = format!("2026-12-20T{hour}:00:00.000Z");
+            s
+        };
+        let morning = block("b", "10", "Player Early", "16.23");
+        let evening = block("a", "18", "Player Late", "16.24");
+        let v = form(&[morning, evening]);
+        assert_eq!(players(&v.form.games[0])[2], "Player Late");
+        assert_eq!(v.form.patch, "16.24");
+    }
+
+    #[test]
+    fn a_skipped_ban_is_saved_without_a_champion() {
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_scrim(3).unwrap();
+        s.skip_ban().unwrap();
+        draft_game(&mut s, &champs());
+        s.next_game(Some(true)).unwrap();
+        let v = form_for(&s, &[], &[]).unwrap();
+        let mut form = v.form;
+        form.them = "Team TL".into();
+        form.date = "2026-12-29".into();
+        for pick in &mut form.games[0].ours {
+            pick.player = format!("Player {:?}", pick.role);
+        }
+        let saved = games_from(&s, &v.us, &form, "b1", NOW, &[])
+            .unwrap()
+            .remove(0);
+        assert_eq!(saved.draft.len(), 20);
+        assert_eq!(
+            (saved.draft[0].kind, &saved.draft[0].champion),
+            (ActionKind::Ban, &None)
+        );
+        assert!(saved.draft[1..].iter().all(|t| t.champion.is_some()));
+        let text = scrims::to_text(&saved).unwrap();
+        assert_eq!(scrims::from_text(&text).unwrap(), saved);
     }
 
     #[test]

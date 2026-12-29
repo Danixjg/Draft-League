@@ -50,7 +50,7 @@
 
   {#if view}
     <div class="panel">
-      <h2>Paths</h2>
+      <h2>Folders and your name</h2>
       <label>
         GRID data (STL_DATA_DIR)
         <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.dataDir} placeholder={view.data_dir.path || 'Path to stl-hackathon-2026-grid-starter'} />
