@@ -70,7 +70,7 @@
       <div class="row">
         <button disabled={saving} onclick={save}>Save</button>
         {#if saved}<span class="muted small">Saved. The model was read again.</span>{/if}
-        <span class="muted small">Leave a field blank to use the default.</span>
+        <span class="muted small">Leave a folder blank to use the default.</span>
       </div>
     </div>
 

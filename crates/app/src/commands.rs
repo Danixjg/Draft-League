@@ -206,7 +206,7 @@ pub fn settings_view(state: State<'_, AppState>) -> Result<SettingsView, String>
 
 /// Save the data and cache paths (blank = default), then reload the model and
 /// let the webview read images from the new cache.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn settings_save(
     app: tauri::AppHandle,

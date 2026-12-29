@@ -25,10 +25,18 @@ pub struct Settings {
 impl Settings {
     /// Read the saved settings; a missing or unreadable file means defaults.
     pub fn load(path: &Path) -> Self {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        Self::try_load(path).unwrap_or_default()
+    }
+
+    /// The saved settings, or the defaults when none were saved. A file that is there
+    /// and can't be used is an error, so that it isn't written over.
+    pub fn try_load(path: &Path) -> Result<Self, String> {
+        let err = |e: String| format!("{}: {e}", path.display());
+        match std::fs::read_to_string(path) {
+            Ok(text) => serde_json::from_str(&text).map_err(|e| err(e.to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(err(e.to_string())),
+        }
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {

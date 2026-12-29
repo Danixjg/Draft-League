@@ -15,7 +15,7 @@ stl-hackathon-2026-grid-starter/
 *.data
 
 # A team's own scrims (specs/14-scrims.md)
-*.scrim.json
+*.scrim*.json
 
 # Videos are local only
 *.mp4

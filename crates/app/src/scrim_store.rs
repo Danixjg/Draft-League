@@ -1,9 +1,9 @@
 //! The folder the team's scrims are kept in, one file per game (specs/14-scrims.md).
 //! What it can't read it names, and never changes, moves or writes over.
 
-use crate::files::{with_suffix, write_atomic};
+use crate::files::write_atomic;
 use core_model::day;
-use scrims::{from_text, to_text, Scrim, ScrimError, EXTENSION};
+use scrims::{from_text, to_text, Scrim, ScrimError};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -142,7 +142,7 @@ impl ScrimStore {
         let mut listing = Listing::default();
         for path in paths {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            if !name.ends_with(EXTENSION) {
+            if !is_game_file(&name) {
                 continue;
             }
             match read_game(&path) {
@@ -152,6 +152,13 @@ impl ScrimStore {
         }
         Ok(listing)
     }
+}
+
+/// Whether the file is meant to be a game. A sync program puts its mark on a copy before
+/// `.json`, so more than [`scrims::EXTENSION`] counts: a correction in a copy must not be lost.
+fn is_game_file(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.contains(".scrim") && name.ends_with(".json")
 }
 
 fn read_game(path: &Path) -> Result<Scrim, ScrimError> {
@@ -164,13 +171,20 @@ fn taken(path: &Path) -> Result<bool, String> {
     path.try_exists().map_err(|e| at(path, &e))
 }
 
-/// `path`, or if that is taken the first of `path.2`, `path.3`, … that isn't.
+/// `path`, or if that is taken the first of `name.2.scrim.json`, `name.3.scrim.json`, …
+/// that isn't. The number comes before `.scrim`, so that a file moved back is read again.
 fn unused(path: &Path) -> Result<PathBuf, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let split = name
+        .to_ascii_lowercase()
+        .rfind(".scrim")
+        .unwrap_or(name.len());
+    let (stem, rest) = name.split_at(split);
     let mut next = path.to_path_buf();
     let mut number = 1u32;
     while taken(&next)? {
         number += 1;
-        next = with_suffix(path, &format!(".{number}"));
+        next = path.with_file_name(format!("{stem}.{number}{rest}"));
     }
     Ok(next)
 }
@@ -328,6 +342,33 @@ mod tests {
     }
 
     #[test]
+    fn the_copies_a_sync_program_makes_are_read_too() {
+        let marks = [
+            "2026-12-29-b1-1.scrim (1).json",
+            "2026-12-29-b1-2.scrim-LAPTOP.json",
+            "2026-12-29-b1-3.scrim (Coach A's conflicted copy 2026-12-30).json",
+            "2026-12-29-b1-4.Scrim - Copy.JSON",
+        ];
+        let store = store("scrims-marks");
+        std::fs::create_dir_all(store.dir()).unwrap();
+        for (name, number) in marks.iter().zip(1u8..) {
+            let text = scrims::to_text(&scrim("2026-12-29", "b1", number)).unwrap();
+            std::fs::write(store.dir().join(name), text).unwrap();
+        }
+        for name in [
+            "2026-12-29-b1-2.scrim.json.tmp",
+            "notes.txt",
+            "settings.json",
+        ] {
+            std::fs::write(store.dir().join(name), "not a game").unwrap();
+        }
+        let read = store.read();
+        let games: Vec<_> = read.scrims.iter().map(|s| s.game).collect();
+        assert_eq!(games, [1, 2, 3, 4], "{:?}", read.unreadable);
+        assert!(read.unreadable.is_empty(), "{:?}", read.unreadable);
+    }
+
+    #[test]
     fn a_deleted_game_can_be_taken_back_by_hand() {
         let store = store("scrims-delete");
         let game = scrim("2026-12-29", "b1", 1);
@@ -341,7 +382,10 @@ mod tests {
 
         store.save(std::slice::from_ref(&game)).unwrap();
         store.delete(&game.id).unwrap();
-        assert_eq!(names(&gone), [name.to_string(), format!("{name}.2")]);
+        let second = "2026-12-29-b1-1.2.scrim.json";
+        assert_eq!(names(&gone), [second, name]);
+        std::fs::rename(gone.join(second), store.dir().join(second)).unwrap();
+        assert_eq!(store.read().scrims, std::slice::from_ref(&game));
         assert_eq!(
             store.delete("unknown-1"),
             Err("This game is no longer there.".into())

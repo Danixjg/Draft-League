@@ -176,22 +176,28 @@ impl AppState {
     /// settings would reload the model and lose what it learnt from the latest games.
     fn keep_name(&self, name: &str) {
         // A blank one would wipe the name that is there.
-        if name.trim().is_empty() {
+        let name = name.trim();
+        if name.is_empty() {
             return;
         }
-        let mut settings = self.settings();
-        settings.name = Some(name.to_string());
-        if let Err(e) = settings.normalized().save(&self.settings_file) {
+        // Settings that can't be read are left as they are, not replaced by defaults.
+        let saved = Settings::try_load(&self.settings_file).and_then(|mut settings| {
+            settings.name = Some(name.to_string());
+            settings.save(&self.settings_file)
+        });
+        if let Err(e) = saved {
             eprintln!("name not saved: {e}");
         }
     }
 
     /// Save new settings, resolve the paths again and reload the model from
-    /// the (possibly new) cache.
+    /// the (possibly new) cache. The model learns the games that were read again, unless
+    /// the data folder changed: then they are the old folder's.
     pub fn apply_settings(&self, settings: Settings) -> Result<paths::ResolvedPaths, String> {
         let settings = settings.normalized();
         settings.save(&self.settings_file)?;
         let resolved = paths::resolve(&with_settings(&self.inputs, &settings));
+        let same_data = resolved.data_dir == self.paths()?.data_dir;
         let (models, status) = load_models(&resolved.cache_dir, &*self.champions()?);
         *self
             .paths
@@ -201,6 +207,9 @@ impl AppState {
             .models
             .write()
             .map_err(|_| "models lock poisoned".to_string())? = (Arc::new(models), status);
+        if same_data {
+            self.know_games(&self.games.games())?;
+        }
         Ok(resolved)
     }
 
@@ -343,6 +352,7 @@ mod tests {
     use crate::test_support::temp_dir;
     use core_model::Side;
     use draft_engine::{Weights, DRAFT_MODEL_FILE};
+    use views::match_data::MatchData;
     use views::scrim_form::ScrimForm;
     use views::testing::game;
 
@@ -498,6 +508,61 @@ mod tests {
         assert_eq!((saved[1].game, saved[1].we_won), (2, Some(false)));
         let at: Vec<_> = saved[1].log.iter().map(|e| e.at.as_str()).collect();
         assert_eq!(at, [NOW, LATER]);
+    }
+
+    #[test]
+    fn saving_a_scrim_changes_only_the_name_in_the_settings() {
+        let dir = temp_dir("state-scrims-settings");
+        let folders = Settings {
+            data_dir: Some(dir.join("grid").to_string_lossy().into_owned()),
+            cache_dir: Some(dir.join("cache").to_string_lossy().into_owned()),
+            name: None,
+        };
+        folders.save(&dir.join(SETTINGS_FILE)).unwrap();
+        let app = start(&dir);
+        play_scrim(&app, 1);
+        app.save_scrims(&filled(&app), NOW).unwrap();
+        let expected = Settings {
+            name: Some("Coach A".into()),
+            ..folders
+        };
+        assert_eq!(app.settings(), expected);
+    }
+
+    #[test]
+    fn settings_that_cant_be_read_are_not_written_over() {
+        let dir = temp_dir("state-scrims-broken-settings");
+        std::fs::write(dir.join(SETTINGS_FILE), "{broken").unwrap();
+        let app = start(&dir);
+        play_scrim(&app, 1);
+        app.save_scrims(&filled(&app), NOW).unwrap();
+        assert_eq!(app.scrims().read().scrims.len(), 1);
+        let kept = std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap();
+        assert_eq!(kept, "{broken");
+    }
+
+    #[test]
+    fn saving_the_settings_keeps_the_games_the_model_knows() {
+        let dir = temp_dir("state-settings-games");
+        let games = [1, 2].map(|n| game(n, "LCS", "2026-01-10", "A", "B", Side::Blue));
+        let champions = Champions::load_bundled().unwrap();
+        DraftModel::train(&games[..1], &champions)
+            .save(&dir.join("cache").join(DRAFT_MODEL_FILE))
+            .unwrap();
+        let app = start(&dir);
+        let generation = app.games().begin(true);
+        let data = MatchData {
+            games: games.to_vec(),
+            ..Default::default()
+        };
+        app.games().finish(generation, Ok((data, Vec::new())));
+        app.know_games(&games).unwrap();
+        app.apply_settings(Settings {
+            name: Some("Coach A".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(app.models().unwrap().draft.games(), 2);
     }
 
     #[test]

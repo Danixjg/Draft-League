@@ -2,7 +2,7 @@
 # Fail if any staged path is GRID data, an extract, a cache or a video.
 # Use as a pre-commit hook:  ln -s ../../scripts/check-no-data.sh .git/hooks/pre-commit
 set -euo pipefail
-pattern='(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim\.json$'
+pattern='(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim[^/]*\.json$'
 bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -E "$pattern" || true)
 if [ -n "$bad" ]; then
   echo "Refusing to commit data, caches or videos (see AGENTS.md):" >&2

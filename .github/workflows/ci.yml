@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Scan tracked files
         run: |
-          bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim\.json$' || true)
+          bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim[^/]*\.json$' || true)
           if [ -n "$bad" ]; then echo "Licensed data, caches or videos are tracked:"; echo "$bad"; exit 1; fi
       # The pre-commit scripts must pass a clean index and refuse a staged data file.
       - name: Pre-commit script passes a clean index
