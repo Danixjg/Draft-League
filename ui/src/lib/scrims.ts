@@ -1,0 +1,42 @@
+// Pure helpers for saving scrims: what is left to save, and correcting the form.
+import type { PickForm, Role, SeriesView } from './bindings'
+
+/** "2", "2 and 4", "1, 2 and 3". */
+function listed(numbers: number[]): string {
+  const head = numbers.slice(0, -1).join(', ')
+  const last = numbers.at(-1)
+  return head ? `${head} and ${last}` : `${last}`
+}
+
+/** The text of the series bar's save button; `null` when there is nothing to save. */
+export function saveLabel(s: SeriesView): string | null {
+  if (!s.unsaved.length) return null
+  if (!s.saved) return 'Save as scrim'
+  return `Save ${s.unsaved.length > 1 ? 'games' : 'game'} ${listed(s.unsaved)}`
+}
+
+/** What ending the series would lose; `null` unless it is a scrim with unsaved games. */
+export function unsavedText(s: SeriesView): string | null {
+  if (!s.scrim || !s.unsaved.length) return null
+  return s.unsaved.length > 1
+    ? `Games ${listed(s.unsaved)} aren't saved as scrims.`
+    : `Game ${s.unsaved[0]} isn't saved as a scrim.`
+}
+
+/** The day on the coach's own calendar, `YYYY-MM-DD`: an evening scrim isn't tomorrow's. */
+export function today(now: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+}
+
+/** Give `role` that champion of the same team, and its old one to whoever had it.
+ *  Players stay with their role. */
+export function swapChampion(rows: PickForm[], role: Role, champion: string): PickForm[] {
+  const mine = rows.find((r) => r.role === role)
+  const other = rows.find((r) => r.champion === champion)
+  if (!mine || !other) return rows
+  return rows.map((r) => {
+    const from = r === mine ? other : r === other ? mine : r
+    return { ...r, champion: from.champion, name: from.name }
+  })
+}
