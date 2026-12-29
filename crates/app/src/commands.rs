@@ -11,6 +11,7 @@ use views::models::ModelStatus;
 use views::replay::{self, Replay, ReplayIndex};
 use views::sandbox::Sandbox;
 use views::scout::{self, ScoutFilter, ScoutIndex, ScoutView};
+use views::scrim_form::{ScrimForm, ScrimFormView};
 use views::team_view::TeamRef;
 use views::AppInfo;
 
@@ -151,6 +152,25 @@ pub fn draft_set_opponent(
 #[specta::specta]
 pub fn draft_series_end(state: State<'_, AppState>) -> Result<DraftView, String> {
     state.edit_sandbox(|s| s.end_series())?;
+    sandbox_view(&state, None)
+}
+
+/// The form for the finished games of the series that aren't saved as scrims.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrims_form(state: State<'_, AppState>) -> Result<ScrimFormView, String> {
+    state.scrim_form()
+}
+
+/// Save the games of the filled-in form; `now` is the time in UTC.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrims_save(
+    state: State<'_, AppState>,
+    form: ScrimForm,
+    now: String,
+) -> Result<DraftView, String> {
+    state.save_scrims(&form, &now)?;
     sandbox_view(&state, None)
 }
 

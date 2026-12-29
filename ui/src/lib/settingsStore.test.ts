@@ -8,7 +8,7 @@ const untrained = expect.stringContaining('not trained yet')
 function fixture() {
   const path = { path: 'cache', source: 'Setting', explain: '', ok: true } as const
   const view: SettingsView = {
-    saved: { data_dir: 'data', cache_dir: 'cache' },
+    saved: { data_dir: 'data', cache_dir: 'cache', name: 'Coach A' },
     data_dir: path, cache_dir: path, model: model(null),
     champion_data: { patch: '1', champions: 1, sheets_cached: 0, sheets_missing: 1 },
   }
@@ -33,9 +33,9 @@ describe('Settings', () => {
     })
     await form.refreshAssets()
     expect(form.view?.champion_data.sheets_cached).toBe(1)
-    expect(form.draft).toEqual({ dataDir: 'new data', cacheDir: 'new cache' })
+    expect(form.draft).toEqual({ dataDir: 'new data', cacheDir: 'new cache', name: 'Coach A' })
     await form.save()
-    expect(api.settingsSave).toHaveBeenCalledWith({ data_dir: 'new data', cache_dir: 'new cache' })
+    expect(api.settingsSave).toHaveBeenCalledWith({ data_dir: 'new data', cache_dir: 'new cache', name: 'Coach A' })
   })
 
   it('ignores a count from the previous cache that arrives after saving', async () => {

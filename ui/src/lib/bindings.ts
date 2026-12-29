@@ -44,6 +44,10 @@ export const commands = {
 	draftSetUs: (team: TeamRef, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_us", { team }, options),
 	/**  Choose the team this draft prepares for (`null`: none). */
 	draftSetOpponent: (team: TeamRef | null, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("draft_set_opponent", { team }, options),
+	/**  The form for the finished games of the series that aren't saved as scrims. */
+	scrimsForm: (options?: InvokeOptions) => __TAURI_INVOKE<ScrimFormView>("scrims_form", undefined, options),
+	/**  Save the games of the filled-in form; `now` is the time in UTC. */
+	scrimsSave: (form: ScrimForm, now: string, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("scrims_save", { form, now }, options),
 	/**  Whether the draft model is loaded, and if not, why. */
 	modelStatus: (options?: InvokeOptions) => __TAURI_INVOKE<ModelStatus>("model_status", undefined, options),
 	/**  The Settings screen: paths and where they come from, the model, champion data. */
@@ -156,6 +160,15 @@ export type DraftView = {
 	us: TeamView | null,
 	/**  The team this draft prepares for. */
 	opponent: TeamView | null,
+};
+
+export type GameForm = {
+	game: number,
+	side: Side,
+	we_won: boolean | null,
+	ours: PickForm[],
+	theirs: PickForm[],
+	note: string,
 };
 
 /**  Sent when a load of the games finishes (or fails); screens reload. */
@@ -274,6 +287,15 @@ export type PathView = {
 	explain: string,
 	/**  The GRID data clone has a `lol/` folder; the cache folder exists. */
 	ok: boolean,
+};
+
+export type PickForm = {
+	role: Role,
+	champion: string,
+	/**  The champion's name, for showing only. */
+	name: string,
+	/**  Asked for our team only. */
+	player: string,
 };
 
 export type PlayerPicksView = {
@@ -458,6 +480,26 @@ export type ScoutView = {
 	objectives: ObjectiveRow[],
 };
 
+/**  What the coach fills in and saves. */
+export type ScrimForm = {
+	them: string,
+	/**  `YYYY-MM-DD`; empty until the interface fills in the coach's own day. */
+	date: string,
+	patch: string,
+	/**  Who enters the games. */
+	by: string,
+	/**  The games that aren't saved, in order. */
+	games: GameForm[],
+};
+
+/**  The form with what to choose from. */
+export type ScrimFormView = {
+	form: ScrimForm,
+	us: string,
+	players: string[],
+	opponents: string[],
+};
+
 /**  How good the chances to win a best of 3 or 5 are, in percent. */
 export type SeriesResult = {
 	/**  Series it was measured on. */
@@ -504,6 +546,8 @@ export type SeriesView = {
 export type Settings = {
 	data_dir?: string | null,
 	cache_dir?: string | null,
+	/**  Who enters scrims on this computer. */
+	name?: string | null,
 };
 
 export type SettingsView = {

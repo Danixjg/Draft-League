@@ -116,6 +116,10 @@ fn a_draft_is_played_with_the_names_the_interface_sends() {
     assert!(unfinished.is_err());
     let view = ask(&mut page, "draft_series_end", json!({})).unwrap();
     assert_eq!(view["series"], Value::Null);
+    let scrim = json!({ "bestOf": 3, "scrim": true });
+    let view = ask(&mut page, "draft_series_start", scrim).unwrap();
+    assert_eq!(view["series"]["scrim"], true);
+    ask(&mut page, "draft_series_end", json!({})).unwrap();
     let team = json!({ "team": { "id": "TL", "name": "TL" } });
     let view = ask(&mut page, "draft_set_opponent", team).unwrap();
     assert_eq!(view["opponent"]["team"]["name"], "TL");
@@ -183,8 +187,14 @@ fn bad_input_is_an_error_and_never_a_crash() {
 }
 
 /// The commands only the desktop app has: its Settings screen, which the web version
-/// replaces with About.
-const DESKTOP_ONLY: [&str; 3] = ["settings_view", "settings_save", "assets_download"];
+/// replaces with About, and saving scrims, which needs files on the coach's computer.
+const DESKTOP_ONLY: [&str; 5] = [
+    "settings_view",
+    "settings_save",
+    "assets_download",
+    "scrims_form",
+    "scrims_save",
+];
 
 #[test]
 fn it_knows_every_command_the_interface_can_send() {

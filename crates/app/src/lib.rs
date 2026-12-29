@@ -15,6 +15,7 @@ pub mod icons;
 pub mod models;
 pub mod paths;
 pub mod saved_draft;
+pub mod scrim_store;
 pub mod settings;
 mod state;
 #[cfg(test)]
@@ -47,6 +48,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::draft_series_end,
             commands::draft_set_us,
             commands::draft_set_opponent,
+            commands::scrims_form,
+            commands::scrims_save,
             commands::model_status,
             commands::settings_view,
             commands::settings_save,

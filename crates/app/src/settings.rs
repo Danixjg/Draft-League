@@ -1,5 +1,5 @@
-//! Settings screen: the user's path overrides (saved as JSON in the app's config
-//! folder) and what the screen shows about paths, the model and champion data.
+//! Settings screen: the user's path overrides and name (saved as JSON in the app's
+//! config folder) and what the screen shows about paths, the model and champion data.
 
 use crate::paths::{PathSource, ResolvedPaths};
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,9 @@ pub struct Settings {
     pub data_dir: Option<String>,
     #[serde(default)]
     pub cache_dir: Option<String>,
+    /// Who enters scrims on this computer.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 impl Settings {
@@ -36,12 +39,13 @@ impl Settings {
         std::fs::write(path, json).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    /// Blank strings are "not set"; paths are trimmed.
+    /// Blank strings are "not set"; what is set is trimmed.
     pub fn normalized(self) -> Self {
         let clean = |p: Option<String>| p.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         Self {
             data_dir: clean(self.data_dir),
             cache_dir: clean(self.cache_dir),
+            name: clean(self.name),
         }
     }
 
@@ -137,6 +141,7 @@ mod tests {
         let s = Settings {
             data_dir: Some("D:\\grid".into()),
             cache_dir: None,
+            name: Some("Coach A".into()),
         };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
@@ -164,6 +169,7 @@ mod tests {
             .apply_settings(Settings {
                 data_dir: Some(" ".into()),
                 cache_dir: Some(cache.to_string_lossy().into_owned()),
+                name: None,
             })
             .unwrap();
         assert_eq!(resolved.cache_dir, cache);
@@ -181,9 +187,11 @@ mod tests {
         let s = Settings {
             data_dir: Some("  ".into()),
             cache_dir: Some(" C:\\cache ".into()),
+            name: Some("  ".into()),
         }
         .normalized();
         assert_eq!(s.data_dir, None);
+        assert_eq!(s.name, None);
         assert_eq!(s.cache_dir.as_deref(), Some("C:\\cache"));
         assert_eq!(s.cache_path(), Some(PathBuf::from("C:\\cache")));
     }

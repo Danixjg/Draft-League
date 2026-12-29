@@ -4,12 +4,14 @@ use crate::games::{GameStore, GamesReady};
 use crate::games_cache::{this_build, GamesCache};
 use crate::models::load_models;
 use crate::saved_draft::{self, DRAFT_FILE};
+use crate::scrim_store::ScrimStore;
 use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
 use champions::Champions;
 use core_model::GameRecord;
 use draft_engine::DraftModel;
 use serde::{Deserialize, Serialize};
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 use tauri::Manager;
@@ -17,6 +19,10 @@ use tauri_specta::Event;
 use views::load::load_games;
 use views::models::{ModelStatus, Models};
 use views::sandbox::Sandbox;
+use views::scrim_form::{games_from, new_form, our_name, Around, ScrimForm, ScrimFormView};
+
+/// The folder of the saved scrims, inside the app's config directory.
+const SCRIMS_DIR: &str = "scrims";
 
 /// Sent when the background download of sprite sheets finishes; the UI reloads
 /// `icon_sheets` and the initials are replaced by icons.
@@ -37,6 +43,8 @@ pub struct AppState {
     /// Where the draft is saved, next to `settings_file`.
     draft_file: PathBuf,
     games: GameStore,
+    /// The team's saved scrims, next to `settings_file`.
+    scrims: ScrimStore,
 }
 
 impl AppState {
@@ -46,6 +54,7 @@ impl AppState {
         let (models, status) = load_models(&paths.cache_dir, &champions);
         let draft_file = settings_file.with_file_name(DRAFT_FILE);
         let sandbox = saved_draft::load_or_default(&draft_file, &champions);
+        let scrims = ScrimStore::new(settings_file.with_file_name(SCRIMS_DIR));
         Self {
             champions: RwLock::new(Arc::new(champions)),
             paths: RwLock::new(paths),
@@ -55,6 +64,7 @@ impl AppState {
             settings_file,
             draft_file,
             games: GameStore::default(),
+            scrims,
         }
     }
 
@@ -118,6 +128,64 @@ impl AppState {
         Settings::load(&self.settings_file)
     }
 
+    pub fn scrims(&self) -> &ScrimStore {
+        &self.scrims
+    }
+
+    /// The form for the finished games that aren't saved.
+    pub fn scrim_form(&self) -> Result<ScrimFormView, String> {
+        let champions = self.champions()?;
+        let models = self.models()?;
+        let games = self.games.games();
+        let scrims = self.scrims.read().scrims;
+        let by = self.settings().name.unwrap_or_default();
+        self.with_sandbox(|s| {
+            let around = Around {
+                games: &games,
+                model: &models.draft,
+                champions: &champions,
+                scrims: &scrims,
+                by: &by,
+            };
+            new_form(s, &around)
+        })?
+    }
+
+    /// Keep the games of the filled-in form. A second try after a failure writes the
+    /// same files, so no game is kept twice.
+    pub fn save_scrims(&self, form: &ScrimForm, now: &str) -> Result<(), String> {
+        let games = self.games.games();
+        let saved = self.scrims.read().scrims;
+        // The block's id is on disk before any file that carries it.
+        self.edit_sandbox(|s| s.block(new_block_id))?;
+        // The draft is held until the games are marked, so that an undo in between
+        // can't mark a game as saved that isn't.
+        self.edit_sandbox(|s| {
+            let us = our_name(s, &games);
+            let block = s.block(new_block_id);
+            let new = games_from(s, &us, form, &block, now, &saved)?;
+            self.scrims.save(&new)?;
+            s.mark_saved();
+            Ok::<_, String>(())
+        })??;
+        self.keep_name(&form.by);
+        Ok(())
+    }
+
+    /// Fill in the coach's name from now on. Only the name is changed: applying the
+    /// settings would reload the model and lose what it learnt from the latest games.
+    fn keep_name(&self, name: &str) {
+        // A blank one would wipe the name that is there.
+        if name.trim().is_empty() {
+            return;
+        }
+        let mut settings = self.settings();
+        settings.name = Some(name.to_string());
+        if let Err(e) = settings.normalized().save(&self.settings_file) {
+            eprintln!("name not saved: {e}");
+        }
+    }
+
     /// Save new settings, resolve the paths again and reload the model from
     /// the (possibly new) cache.
     pub fn apply_settings(&self, settings: Settings) -> Result<paths::ResolvedPaths, String> {
@@ -157,6 +225,12 @@ impl AppState {
             .lock()
             .map_err(|_| "sandbox lock poisoned".to_string())
     }
+}
+
+/// A new block's id: 16 hex digits from the system's randomness, which seeds
+/// [`RandomState`].
+fn new_block_id() -> String {
+    format!("{:016x}", RandomState::new().build_hasher().finish())
 }
 
 /// Environment and Tauri directories → resolved paths.
@@ -269,6 +343,7 @@ mod tests {
     use crate::test_support::temp_dir;
     use core_model::Side;
     use draft_engine::{Weights, DRAFT_MODEL_FILE};
+    use views::scrim_form::ScrimForm;
     use views::testing::game;
 
     #[test]
@@ -331,5 +406,106 @@ mod tests {
         app.edit_sandbox(|s| s.end_series()).unwrap();
         let kept = std::fs::read_to_string(dir.join("draft.json.bad")).unwrap_or_default();
         assert_eq!(kept, "{broken");
+    }
+
+    const NOW: &str = "2026-12-29T18:42:00.000Z";
+    const LATER: &str = "2026-12-29T19:10:00.000Z";
+
+    /// Draft whatever is left of the game on screen and finish it.
+    fn finish_game(s: &mut Sandbox, champions: &Champions, we_won: bool) {
+        while s.state.next_turn().is_some() {
+            // The first champion the rules still allow.
+            let allowed = champions.all().any(|c| s.apply(champions, &c.id.0).is_ok());
+            assert!(allowed);
+        }
+        s.next_game(Some(we_won)).unwrap();
+    }
+
+    /// A scrim of 3 whose first `n` games are finished.
+    fn play_scrim(app: &AppState, n: u8) {
+        let champions = app.champions().unwrap();
+        app.edit_sandbox(|s| {
+            s.start_scrim(3).unwrap();
+            for _ in 0..n {
+                finish_game(s, &champions, true);
+            }
+        })
+        .unwrap();
+    }
+
+    /// The form with everything typed that a coach has to.
+    fn filled(app: &AppState) -> ScrimForm {
+        let mut form = app.scrim_form().unwrap().form;
+        form.them = "Other team".into();
+        form.date = "2026-12-29".into();
+        form.by = "Coach A".into();
+        for game in &mut form.games {
+            for pick in &mut game.ours {
+                pick.player = format!("Player {:?}", pick.role);
+            }
+        }
+        form
+    }
+
+    #[test]
+    fn a_second_try_after_a_failure_saves_every_game_once() {
+        let dir = temp_dir("state-scrims-retry");
+        let app = start(&dir);
+        play_scrim(&app, 2);
+        std::fs::write(app.scrims().dir(), "in the way").unwrap();
+        let form = filled(&app);
+        assert!(app.save_scrims(&form, NOW).is_err(), "no folder");
+        std::fs::remove_file(app.scrims().dir()).unwrap();
+        // Now game 1 can be written and game 2 can't.
+        let block = app.with_sandbox(|s| s.saved.clone()).unwrap().unwrap().id;
+        let second = app
+            .scrims()
+            .dir()
+            .join(format!("2026-12-29-{block}-2.scrim.json"));
+        std::fs::create_dir_all(&second).unwrap();
+        assert!(app.save_scrims(&form, NOW).is_err(), "halfway");
+        assert_eq!(app.with_sandbox(|s| s.unsaved()).unwrap(), [1, 2]);
+        std::fs::remove_dir(&second).unwrap();
+        // Closed and opened again in between.
+        let app = start(&dir);
+        app.save_scrims(&form, NOW).unwrap();
+        app.save_scrims(&form, NOW).unwrap_err();
+        let saved = app.scrims().read().scrims;
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].log.len(), 1, "trying again is no change");
+        assert!(app.with_sandbox(|s| s.unsaved()).unwrap().is_empty());
+        assert_eq!(app.settings().name.as_deref(), Some("Coach A"));
+    }
+
+    #[test]
+    fn a_changed_game_replaces_its_file() {
+        let dir = temp_dir("state-scrims-change");
+        let app = start(&dir);
+        play_scrim(&app, 2);
+        app.save_scrims(&filled(&app), NOW).unwrap();
+        let champions = app.champions().unwrap();
+        app.edit_sandbox(|s| {
+            assert!(s.undo());
+            finish_game(s, &champions, false);
+        })
+        .unwrap();
+        assert_eq!(app.with_sandbox(|s| s.unsaved()).unwrap(), [2]);
+        assert_eq!(app.scrim_form().unwrap().form.by, "Coach A");
+        app.save_scrims(&filled(&app), LATER).unwrap();
+        let saved = app.scrims().read().scrims;
+        assert_eq!(std::fs::read_dir(app.scrims().dir()).unwrap().count(), 2);
+        assert_eq!(saved.len(), 2);
+        assert_eq!((saved[1].game, saved[1].we_won), (2, Some(false)));
+        let at: Vec<_> = saved[1].log.iter().map(|e| e.at.as_str()).collect();
+        assert_eq!(at, [NOW, LATER]);
+    }
+
+    #[test]
+    fn the_form_opens_when_the_scrim_folder_cant_be_listed() {
+        let dir = temp_dir("state-scrims-unlistable");
+        let app = start(&dir);
+        play_scrim(&app, 1);
+        std::fs::write(app.scrims().dir(), "in the way").unwrap();
+        assert_eq!(app.scrim_form().unwrap().form.games.len(), 1);
     }
 }
