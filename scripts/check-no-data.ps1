@@ -4,6 +4,6 @@ $ErrorActionPreference = 'Stop'
 $pattern = '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim[^/]*\.json$'
 $bad = git diff --cached --name-only --diff-filter=ACMR | Where-Object { $_ -match $pattern }
 if ($bad) {
-    Write-Error ("Refusing to commit data, caches or videos (see AGENTS.md):`n  " + ($bad -join "`n  "))
+    Write-Error ("Refusing to commit data, caches, videos or scrims (see AGENTS.md):`n  " + ($bad -join "`n  "))
     exit 1
 }

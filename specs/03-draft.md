@@ -10,9 +10,9 @@ Bans 1 2 1 2 1 2, picks 1 2 2 1 1 2, bans 2 1 2 1, picks 2 1 1 2, where team 1 d
 `DraftState` is plain data: `apply` and `undo`, no hidden state. Champions in `locked` can't be banned or picked by either team.
 
 ## Series and Fearless
-`Series { best_of, games }` asks for each game's starting state. Its fields are private and deserialising checks them like `Series::new`, so every series obeys these rules:
+`Series { best_of, games, every_game }` asks for each game's starting state. Its fields are private and deserialising checks them like `Series::new`, so every series obeys these rules:
 
-- `best_of` is 1, 3 or 5. The series is over when a team has won the majority (results are optional) or every game was played.
+- `best_of` is 1, 3 or 5. The series is over when every game was played or a team has won the majority (results are optional). With `every_game` set (a scrim, specs/14-scrims.md) only the first counts.
 - Every champion **picked** in an earlier game is locked for both teams. Bans don't carry over, but the draft remembers who made them, because teams repeat them.
 - `finish_game` records a complete draft, `next_game` gives the next one with its locks, `reopen_last_game` takes the last one back.
 

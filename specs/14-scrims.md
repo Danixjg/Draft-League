@@ -123,7 +123,7 @@ Only **Your name** is built.
 - **No match data in it**, not even GRID's ids. Team and player names are suggested from the match data, and the coach confirms or types them. The files are shared, and the data licence (3a) forbids passing on any part of the data. This way they also stay the team's after the licence ends.
 - **Never lost** (step 2): a game is first written to the app's own folder, then moved to the team folder. If that fails it shows "Not submitted yet" and is tried again at the next start and whenever the screen opens. A change waits in the same way. Choosing a team folder for the first time says how many games will be submitted, and asks.
 - **Works offline** (step 2): the app keeps a copy of the games it last read. If the folder can't be reached, it uses that copy and says from when it is.
-- **Delete** asks first and moves the file to `deleted/` in the folder of the games, where it can be taken back by hand. If a file of that name is there already, the new one is numbered (`….2.scrim.json`), so none is written over. With a team folder (step 2), deleting needs it to be reachable.
+- **Delete** asks first and moves the file to `deleted/` in the folder of the games, where it can be taken back by hand. If a file of that name is there already, the new one is numbered (`….2.scrim.json`), so none is written over. With a team folder (step 2), deleting needs it to be reachable. A game deleted on the Scrims screen still counts as saved in the series on the Draft screen, so the next save doesn't bring it back.
 - The folder is read each time it is needed: for the save form, to save, and on the Scrims screen. Every `.json` file with `.scrim` in its name is read, because sync programs mark their copies before `.json`. If two files hold the same game, the one changed last counts and both stay. A correction goes into that file; **Delete** moves them all.
 - A file that can't be read, or is from a newer version, is named on the Scrims screen, and from step 2 in Settings too. It isn't counted as a game, and it is never changed, moved, written over or deleted.
 - **Not in git:** scrim files and their copies are in `.gitignore`, and the check scripts and CI refuse them. From step 2, Settings refuses a team folder inside a git checkout.
@@ -198,7 +198,13 @@ Where the code lives (suggested: a small `scrims` crate for the game, its text a
 ## Order of work
 One pull request each, usable on its own. They build on pull request 1, which changes the same files.
 1. **Record and trace** on one computer: the scrim option, the save form, the Scrims screen.
-2. **Submit:** the team folder.
+2. **Submit:** the team folder. Files then come from others, and may be slow or locked, so this step has to settle:
+   - Check a game's ids before a path is made from one. A file may hold any text there, and a new file's name is made of the date and the id.
+   - Don't hold the draft while writing. Saving keeps it locked until every file is written.
+   - A game whose file can't be read at that moment isn't "no longer there", which opening, changing and deleting now say.
+   - Don't start a new log for a game whose file couldn't be read. Saving it again from Draft would lose who entered and changed it.
+   - A first save made while the match data isn't loaded calls us "Our team", and **Change** can't correct that. **Scrims of** settles it.
+   - A failed write leaves a `.scrim.json.tmp` file, which `.gitignore` and the check scripts don't catch.
 3. **New champions** without a rebuild.
 4. **Learn:** scrims in our picks, with reasons and the switch.
 5. **Add a game** by hand, with five-man ranked.

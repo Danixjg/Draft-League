@@ -18,7 +18,7 @@ function Invoke-Step {
 # No licensed data in git (tracked files and the index).
 $pattern = '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim[^/]*\.json$'
 $bad = git ls-files | Where-Object { $_ -match $pattern }
-if ($bad) { throw ("Licensed data, caches or videos are tracked:`n  " + ($bad -join "`n  ")) }
+if ($bad) { throw ("Licensed data, caches, videos or scrims are tracked:`n  " + ($bad -join "`n  ")) }
 Invoke-Step powershell @('-NoProfile', '-File', 'scripts/check-no-data.ps1')
 
 # Frontend: tauri::generate_context! embeds ui/dist, so build it before any cargo step.
