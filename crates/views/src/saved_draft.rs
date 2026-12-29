@@ -1,6 +1,6 @@
 //! The draft as text, so a series being prepared survives closing the app.
 
-use crate::sandbox::Sandbox;
+use crate::sandbox::{Sandbox, SavedBlock};
 use crate::team_view::TeamRef;
 use champions::Champions;
 use core_model::{DraftAction, Side};
@@ -21,6 +21,9 @@ struct SavedDraft {
     /// Files from before our team could be chosen don't say.
     #[serde(default)]
     us: Option<TeamRef>,
+    /// Files from before scrims could be saved don't say.
+    #[serde(default)]
+    saved: Option<SavedBlock>,
 }
 
 fn blue() -> Side {
@@ -36,6 +39,7 @@ impl SavedDraft {
             series: s.series.clone(),
             opponent: s.opponent.clone(),
             us: s.us.clone(),
+            saved: s.saved.clone(),
         }
     }
 
@@ -66,6 +70,7 @@ impl SavedDraft {
             series: self.series,
             opponent: self.opponent,
             us: self.us,
+            saved: self.saved,
         })
     }
 }
@@ -155,6 +160,7 @@ mod tests {
             (Side::Red, Side::Blue)
         );
         assert_eq!(back.us, None, "nor could our team");
+        assert_eq!(back.saved, None, "nor were games saved");
     }
 
     #[test]
@@ -183,6 +189,22 @@ mod tests {
         s.apply(&c, "Zyra").unwrap();
         assert_eq!(s.state.actions.len(), 1);
         assert_eq!(round_trip(&s), s);
+    }
+
+    #[test]
+    fn a_scrim_remembers_which_games_were_saved() {
+        let c = champs();
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_scrim(3).unwrap();
+        finish_draft(&mut s, &c);
+        s.next_game(Some(true)).unwrap();
+        s.block(|| "b1".into());
+        s.mark_saved();
+        finish_draft(&mut s, &c);
+        s.next_game(None).unwrap();
+        let back = round_trip(&s);
+        assert_eq!(back.unsaved(), [2]);
+        assert_eq!(back, s, "and the block goes on");
     }
 
     /// Save a draft with two bans, change the text, and load it.

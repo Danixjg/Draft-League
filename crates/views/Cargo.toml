@@ -17,6 +17,7 @@ core-model = { workspace = true, features = ["specta"] }
 champions.workspace = true
 draft-engine = { path = "../draft-engine" }
 grid-adapter = { path = "../grid-adapter", optional = true }
+scrims.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # TypeScript types for the interface; same pin as the app's tauri-specta stack.

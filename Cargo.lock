@@ -4065,6 +4065,7 @@ dependencies = [
  "core-model",
  "draft-engine",
  "grid-adapter",
+ "scrims",
  "serde",
  "serde_json",
  "specta",

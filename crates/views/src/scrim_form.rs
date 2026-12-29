@@ -1,0 +1,599 @@
+//! The form a drafted scrim is saved with (specs/14-scrims.md, "Draft"): filled in with
+//! what the app knows, corrected by the coach, and turned into the games that are kept.
+
+use crate::draft_view::name_of;
+use crate::sandbox::Sandbox;
+use crate::scout;
+use crate::team_view::{find_team, KnownTeam};
+use champions::Champions;
+use core_model::{day, ActionKind, ChampionId, GameRecord, Role, Side};
+use draft_engine::{is_skipped_ban, DraftModel, SeriesGame, ROLES};
+use scrims::{Entry, Played, Scrim, Taken, FORMAT};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+/// What we are called when neither the coach nor the match data says.
+const OUR_TEAM: &str = "Our team";
+
+/// What the coach fills in and saves.
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct ScrimForm {
+    pub them: String,
+    /// `YYYY-MM-DD`; empty until the interface fills in the coach's own day.
+    pub date: String,
+    pub patch: String,
+    /// Who enters the games.
+    pub by: String,
+    /// The games that aren't saved, in order.
+    pub games: Vec<GameForm>,
+}
+
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct GameForm {
+    pub game: u8,
+    pub side: Side,
+    pub we_won: Option<bool>,
+    pub ours: Vec<PickForm>,
+    pub theirs: Vec<PickForm>,
+    pub note: String,
+}
+
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct PickForm {
+    pub role: Role,
+    pub champion: String,
+    /// The champion's name, for showing only.
+    pub name: String,
+    /// Asked for our team only.
+    pub player: String,
+}
+
+/// The form with what to choose from.
+#[derive(Serialize, Deserialize, specta::Type, Clone, Debug, PartialEq, Eq)]
+pub struct ScrimFormView {
+    pub form: ScrimForm,
+    pub us: String,
+    pub players: Vec<String>,
+    pub opponents: Vec<String>,
+}
+
+/// What the form is filled in from, besides the draft.
+pub struct Around<'a> {
+    pub games: &'a [GameRecord],
+    pub model: &'a DraftModel,
+    pub champions: &'a Champions,
+    pub scrims: &'a [Scrim],
+    pub by: &'a str,
+}
+
+/// Our team's name, else "Our team".
+pub fn our_name(s: &Sandbox, games: &[GameRecord]) -> String {
+    s.our_team(games)
+        .map_or_else(|| OUR_TEAM.into(), |t| t.name)
+}
+
+/// The form for the games of the series that aren't saved.
+pub fn new_form(s: &Sandbox, around: &Around<'_>) -> Result<ScrimFormView, String> {
+    let unsaved = s.unsaved();
+    if unsaved.is_empty() {
+        return Err("There is no finished game to save.".into());
+    }
+    let team = s.our_team(around.games);
+    let us = our_name(s, around.games);
+    let known = team.as_ref().and_then(|t| find_team(around.games, &t.id));
+    let five = our_five(around, &us, known.as_ref());
+    let games = s.series.iter().flat_map(|series| series.games());
+    let games = games
+        .zip(1u8..)
+        .filter(|(_, number)| unsaved.contains(number))
+        .map(|(game, number)| game_form(game, number, around, &five))
+        .collect();
+    let them = s.opponent.as_ref().map(|t| t.name.clone());
+    Ok(ScrimFormView {
+        form: ScrimForm {
+            them: them.unwrap_or_default(),
+            date: String::new(),
+            patch: last_patch(around),
+            by: around.by.to_string(),
+            games,
+        },
+        players: player_names(around, known.as_ref()),
+        opponents: opponent_names(around, team.as_ref().map(|t| t.id.as_str()), &us),
+        us,
+    })
+}
+
+/// Newer scrims are greater: by date, then block, then game.
+fn age(s: &Scrim) -> (Option<i32>, &str, u8) {
+    (day(&s.date), &s.block, s.game)
+}
+
+/// Who is expected in each role: the five of our newest scrim, unless an official game
+/// came after it; else the five of that game.
+fn our_five(around: &Around<'_>, us: &str, known: Option<&KnownTeam>) -> Vec<(Role, String)> {
+    let official = known.and_then(|k| day(&k.latest));
+    let newest = around
+        .scrims
+        .iter()
+        .filter(|s| s.us == us)
+        .max_by_key(|s| age(s));
+    if let Some(scrim) = newest.filter(|s| day(&s.date) >= official) {
+        let ours = scrim.picks.iter().filter(|p| p.side == scrim.our_side);
+        return ours
+            .filter_map(|p| Some((p.role, p.player.clone()?)))
+            .collect();
+    }
+    let lineup = known.map_or(&[][..], |k| k.profile.lineup());
+    lineup
+        .iter()
+        .filter_map(|p| Some((p.role?, p.name.clone())))
+        .collect()
+}
+
+/// The patch of the newest scrim that has one, else that of the champion list.
+fn last_patch(around: &Around<'_>) -> String {
+    let entered = around
+        .scrims
+        .iter()
+        .filter(|s| s.patch.is_some())
+        .max_by_key(|s| age(s))
+        .and_then(|s| s.patch.clone());
+    entered.unwrap_or_else(|| {
+        // `16.23.1` is patch 16.23.
+        let parts: Vec<&str> = around.champions.version().split('.').take(2).collect();
+        parts.join(".")
+    })
+}
+
+/// The finished game `number`, its picks in the roles the model expects.
+fn game_form(
+    game: &SeriesGame,
+    number: u8,
+    around: &Around<'_>,
+    five: &[(Role, String)],
+) -> GameForm {
+    let rows = |side: Side| -> Vec<PickForm> {
+        let picks: Vec<&ChampionId> = game
+            .actions
+            .iter()
+            .filter(|a| a.side == side && a.kind == ActionKind::Pick)
+            .map(|a| &a.champion)
+            .collect();
+        let roles = around.model.assign_roles(&picks);
+        let mut rows: Vec<PickForm> = picks
+            .iter()
+            .zip(roles)
+            .map(|(champion, role)| {
+                let ours = side == game.our_side;
+                let player = five.iter().find(|(r, _)| ours && *r == role);
+                PickForm {
+                    role,
+                    champion: champion.0.clone(),
+                    name: name_of(around.champions, champion),
+                    player: player.map_or_else(String::new, |(_, name)| name.clone()),
+                }
+            })
+            .collect();
+        rows.sort_by_key(|p| role_place(p.role));
+        rows
+    };
+    GameForm {
+        game: number,
+        side: game.our_side,
+        we_won: game.we_won,
+        ours: rows(game.our_side),
+        theirs: rows(game.our_side.opponent()),
+        note: String::new(),
+    }
+}
+
+/// Where `role` stands in [`ROLES`].
+fn role_place(role: Role) -> usize {
+    ROLES.iter().position(|r| *r == role).unwrap_or(ROLES.len())
+}
+
+/// Each name once, where it first comes.
+fn once<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    names
+        .filter(|n| !n.is_empty() && seen.insert(*n))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The likeliest players first: those of the scrims, then our line-up, then everyone.
+fn player_names(around: &Around<'_>, known: Option<&KnownTeam>) -> Vec<String> {
+    let scrims = around.scrims.iter().flat_map(|s| &s.picks);
+    let scrims = scrims.filter_map(|p| p.player.as_deref());
+    let lineup = known.map_or(&[][..], |k| k.profile.lineup());
+    let lineup = lineup.iter().map(|p| p.name.as_str());
+    let all = around.games.iter().flat_map(|g| &g.participants);
+    once(scrims.chain(lineup).chain(all.map(|p| p.name.as_str())))
+}
+
+/// Teams we scrimmed, then the other teams of the match data.
+fn opponent_names(around: &Around<'_>, our_id: Option<&str>, us: &str) -> Vec<String> {
+    let teams = scout::teams(around.games);
+    let others = teams
+        .iter()
+        .filter(|t| our_id != Some(t.id.as_str()) && t.name != us)
+        .map(|t| t.name.as_str());
+    let scrimmed = around.scrims.iter().map(|s| s.them.as_str());
+    once(scrimmed.chain(others))
+}
+
+/// The filled-in form as the games to keep, one for each game of `s` that isn't saved.
+/// `scrims` are the saved ones: a game saved before keeps its log.
+pub fn games_from(
+    s: &Sandbox,
+    us: &str,
+    form: &ScrimForm,
+    block: &str,
+    now: &str,
+    scrims: &[Scrim],
+) -> Result<Vec<Scrim>, String> {
+    let asked = form.games.iter().map(|g| g.game);
+    if !asked.eq(s.unsaved()) {
+        return Err("The series has changed. Open the form again.".into());
+    }
+    let finished = s.series.iter().flat_map(|series| series.games());
+    let by_number = finished.zip(1u8..);
+    // The form's games are some of the finished ones, in order: each is found by number.
+    by_number
+        .filter_map(|(game, number)| {
+            let filled = form.games.iter().find(|g| g.game == number)?;
+            Some((game, filled))
+        })
+        .map(|(game, filled)| {
+            let mut scrim = scrim_from(game, filled, us, form, block);
+            let old = scrims.iter().find(|o| o.id == scrim.id);
+            scrim.log = old.map_or_else(Vec::new, |o| o.log.clone());
+            // Saving the same again is no change, so that a second try adds no entry.
+            if old != Some(&scrim) {
+                scrim.log.push(Entry {
+                    by: form.by.trim().to_string(),
+                    at: now.to_string(),
+                });
+            }
+            scrim
+                .check()
+                .map_err(|e| format!("Game {}: {e}", filled.game))?;
+            Ok(scrim)
+        })
+        .collect()
+}
+
+/// One game, still without its log: the side and draft as they were drafted, the rest
+/// as the form has it.
+fn scrim_from(
+    game: &SeriesGame,
+    filled: &GameForm,
+    us: &str,
+    form: &ScrimForm,
+    block: &str,
+) -> Scrim {
+    let draft = game
+        .actions
+        .iter()
+        .map(|a| Taken {
+            side: a.side,
+            kind: a.kind,
+            champion: (!is_skipped_ban(a)).then(|| a.champion.clone()),
+        })
+        .collect();
+    let played = |side: Side, p: &PickForm, player: Option<String>| Played {
+        side,
+        role: p.role,
+        champion: ChampionId(p.champion.clone()),
+        player,
+    };
+    let ours = game.our_side;
+    let mut picks: Vec<Played> = filled
+        .ours
+        .iter()
+        .map(|p| played(ours, p, Some(p.player.trim().to_string())))
+        .chain(
+            filled
+                .theirs
+                .iter()
+                .map(|p| played(ours.opponent(), p, None)),
+        )
+        .collect();
+    // In one order, however the form lists them, so that equal games compare equal.
+    picks.sort_by_key(|p| (p.side != ours, role_place(p.role)));
+    let patch = form.patch.trim();
+    Scrim {
+        format: FORMAT,
+        id: scrims::id(block, filled.game),
+        block: block.to_string(),
+        game: filled.game,
+        date: form.date.clone(),
+        patch: (!patch.is_empty()).then(|| patch.to_string()),
+        us: us.trim().to_string(),
+        them: form.them.trim().to_string(),
+        our_side: ours,
+        draft,
+        picks,
+        we_won: filled.we_won,
+        note: filled.note.trim().to_string(),
+        log: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::team_view::TeamRef;
+    use core_model::{PlayerId, TeamId};
+
+    const OURS: [&str; 5] = ["Gnar", "Vi", "Azir", "Ashe", "Neeko"];
+    const THEIRS: [&str; 5] = ["Rumble", "Sejuani", "Ahri", "Jinx", "Rakan"];
+    const NOW: &str = "2026-12-29T18:42:00.000Z";
+
+    fn champs() -> Champions {
+        Champions::load_bundled().unwrap()
+    }
+
+    /// One official game of C9 against TL, with the picks of the scrim.
+    fn official() -> Vec<GameRecord> {
+        vec![crate::testing::drafted_game(
+            ("s1", 1),
+            "2026-12-01",
+            ["C9", "TL"],
+            [OURS, THEIRS],
+            Side::Blue,
+            None,
+        )]
+    }
+
+    fn team(id: &str, name: &str) -> TeamRef {
+        TeamRef {
+            id: id.into(),
+            name: name.into(),
+        }
+    }
+
+    /// The whole draft of the scrim, each team picking from Support to Top.
+    fn draft_game(s: &mut Sandbox, c: &Champions) {
+        const BANS: [&str; 10] = [
+            "Zed", "Yone", "Zyra", "Yorick", "Zoe", "Yuumi", "Zac", "Zeri", "Yasuo", "Ziggs",
+        ];
+        let mut bans = BANS.into_iter();
+        while let Some(turn) = s.state.next_turn() {
+            let next = match turn.kind {
+                ActionKind::Ban => bans.next().unwrap(),
+                ActionKind::Pick => {
+                    let picks = if turn.side == Side::Blue {
+                        OURS
+                    } else {
+                        THEIRS
+                    };
+                    picks[4 - s.state.count(turn.side, turn.kind)]
+                }
+            };
+            s.apply(c, next).unwrap();
+        }
+    }
+
+    /// A scrim of C9 against TL whose game 1 is drafted and won.
+    fn played() -> Sandbox {
+        let mut s = Sandbox::new(Side::Blue);
+        s.us = Some(team("C9", "Team C9"));
+        s.opponent = Some(team("TL", "Team TL"));
+        s.start_scrim(3).unwrap();
+        draft_game(&mut s, &champs());
+        s.next_game(Some(true)).unwrap();
+        s
+    }
+
+    /// The form for `s`, with the match data `games` and a model trained on it.
+    fn form_for(
+        s: &Sandbox,
+        games: &[GameRecord],
+        scrims: &[Scrim],
+    ) -> Result<ScrimFormView, String> {
+        let champions = champs();
+        let model = DraftModel::train(games, &champions);
+        let around = Around {
+            games,
+            model: &model,
+            champions: &champions,
+            scrims,
+            by: "Coach A",
+        };
+        new_form(s, &around)
+    }
+
+    fn form(scrims: &[Scrim]) -> ScrimFormView {
+        form_for(&played(), &official(), scrims).unwrap()
+    }
+
+    /// The filled-in form with the coach's day added, as the interface does.
+    fn dated(date: &str) -> ScrimForm {
+        let mut form = form(&[]).form;
+        form.date = date.into();
+        form
+    }
+
+    fn save(form: &ScrimForm, scrims: &[Scrim]) -> Result<Vec<Scrim>, String> {
+        games_from(&played(), "Team C9", form, "b1", NOW, scrims)
+    }
+
+    /// A saved scrim of `date` and `patch` in which `mid` played Mid.
+    fn scrim_of(date: &str, mid: &str, patch: &str) -> Scrim {
+        let mut form = dated(date);
+        form.patch = patch.into();
+        form.games[0].ours[2].player = mid.into();
+        save(&form, &[]).unwrap().remove(0)
+    }
+
+    fn players(game: &GameForm) -> Vec<&str> {
+        game.ours.iter().map(|p| p.player.as_str()).collect()
+    }
+
+    #[test]
+    fn the_form_is_filled_in_with_what_the_app_knows() {
+        let v = form(&[]);
+        let g = &v.form.games[0];
+        assert_eq!(
+            (v.us.as_str(), v.form.them.as_str()),
+            ("Team C9", "Team TL")
+        );
+        assert_eq!((v.form.patch.as_str(), v.form.date.as_str()), ("16.23", ""));
+        assert_eq!(v.form.by, "Coach A");
+        assert_eq!((g.game, g.side, g.we_won), (1, Side::Blue, Some(true)));
+        let ours: Vec<_> = g
+            .ours
+            .iter()
+            .map(|p| (p.role, p.champion.as_str(), p.player.as_str()))
+            .collect();
+        assert_eq!(ours[2], (Role::Mid, "Azir", "C9 Mid"));
+        assert_eq!(g.ours.iter().map(|p| p.role).collect::<Vec<_>>(), ROLES);
+        assert_eq!(g.theirs[0].champion, "Rumble");
+        assert!(g.theirs.iter().all(|p| p.player.is_empty()));
+        assert_eq!(v.opponents, ["Team TL"]);
+        assert_eq!(v.players[..3], ["C9 Top", "C9 Jungle", "C9 Mid"]);
+        assert_eq!(v.players.len(), 10, "each once, theirs too");
+    }
+
+    #[test]
+    fn the_five_of_a_newer_scrim_come_first() {
+        let newer = scrim_of("2026-12-20", "Player C", "16.24");
+        let v = form(std::slice::from_ref(&newer));
+        assert_eq!(players(&v.form.games[0])[2], "Player C");
+        assert_eq!(v.form.patch, "16.24");
+        assert_eq!(v.players[2], "Player C", "names from scrims lead");
+
+        let older = scrim_of("2026-11-20", "Player C", "16.22");
+        let v = form(std::slice::from_ref(&older));
+        assert_eq!(players(&v.form.games[0])[2], "C9 Mid");
+        assert_eq!(v.form.patch, "16.22", "still the last patch entered");
+
+        // Of two scrims the later day counts, whatever their order.
+        let v = form(&[newer, older]);
+        assert_eq!(players(&v.form.games[0])[2], "Player C");
+    }
+
+    #[test]
+    fn another_teams_scrim_gives_names_but_not_our_five() {
+        let mut other = scrim_of("2026-12-20", "Player C", "16.24");
+        other.us = "Academy".into();
+        other.them = "T1 / Academy".into();
+        let v = form(&[other]);
+        assert_eq!(players(&v.form.games[0])[2], "C9 Mid");
+        assert_eq!(v.form.patch, "16.24");
+        assert!(v.players.contains(&"Player C".to_string()));
+        assert_eq!(v.opponents, ["T1 / Academy", "Team TL"]);
+    }
+
+    #[test]
+    fn without_match_data_the_names_are_typed() {
+        let mut s = played();
+        s.us = None;
+        s.opponent = None;
+        let v = form_for(&s, &[], &[]).unwrap();
+        assert_eq!((v.us.as_str(), v.form.them.as_str()), ("Our team", ""));
+        assert!(v.players.is_empty() && v.opponents.is_empty());
+        let g = &v.form.games[0];
+        for rows in [&g.ours, &g.theirs] {
+            assert_eq!(rows.iter().map(|p| p.role).collect::<Vec<_>>(), ROLES);
+        }
+        assert!(players(g).iter().all(|p| p.is_empty()));
+    }
+
+    #[test]
+    fn there_is_no_form_without_a_finished_game() {
+        let mut s = played();
+        s.block(|| "b1".into());
+        s.mark_saved();
+        assert_eq!(
+            form_for(&s, &official(), &[]),
+            Err("There is no finished game to save.".into())
+        );
+    }
+
+    #[test]
+    fn a_filled_in_form_becomes_a_game() {
+        // Ids that differ from every name.
+        let mut games = official();
+        games[0].teams[0].0 = TeamId("team-4711".into());
+        games[0].teams[1].0 = TeamId("team-4712".into());
+        for (p, n) in games[0].participants.iter_mut().zip(8150..) {
+            p.player = PlayerId(format!("player-{n}"));
+            p.team = TeamId(format!("team-{}", if n < 8155 { 4711 } else { 4712 }));
+        }
+        let mut s = played();
+        s.us = Some(team("team-4711", "Team C9"));
+        s.opponent = Some(team("team-4712", "Team TL"));
+        let v = form_for(&s, &games, &[]).unwrap();
+        assert_eq!(players(&v.form.games[0])[2], "C9 Mid");
+        let mut form = v.form;
+        form.date = "2026-12-29".into();
+        form.them = " T1 / Academy ".into();
+        form.patch = "  ".into();
+        form.games[0].note = " Early dragons. ".into();
+
+        let saved = games_from(&s, &v.us, &form, "b1", NOW, &[]).unwrap();
+        assert_eq!(saved.len(), 1);
+        let g = &saved[0];
+        assert_eq!((g.id.as_str(), g.block.as_str(), g.game), ("b1-1", "b1", 1));
+        assert_eq!(
+            (g.us.as_str(), g.them.as_str()),
+            ("Team C9", "T1 / Academy")
+        );
+        assert_eq!((g.patch.as_deref(), g.we_won), (None, Some(true)));
+        assert_eq!(g.note, "Early dragons.");
+        assert_eq!(g.draft.len(), 20);
+        let entry = Entry {
+            by: "Coach A".into(),
+            at: NOW.into(),
+        };
+        assert_eq!(g.log, [entry]);
+        let text = scrims::to_text(g).unwrap();
+        for id in ["team-47", "player-8"] {
+            assert!(!text.contains(id), "{id} in {text}");
+        }
+    }
+
+    #[test]
+    fn saving_a_changed_game_keeps_its_log() {
+        let first = save(&dated("2026-12-29"), &[]).unwrap();
+        let mut form = dated("2026-12-29");
+        form.by = "Analyst B".into();
+        let same = save(&form, &first).unwrap();
+        assert_eq!(same, first, "a second try isn't a change");
+
+        form.games[0].we_won = Some(false);
+        let changed = save(&form, &first).unwrap();
+        assert_eq!(changed[0].id, first[0].id);
+        let by: Vec<_> = changed[0].log.iter().map(|e| e.by.as_str()).collect();
+        assert_eq!(by, ["Coach A", "Analyst B"]);
+    }
+
+    #[test]
+    fn a_form_for_other_games_is_refused() {
+        let refused = Err("The series has changed. Open the form again.".into());
+        let mut form = dated("2026-12-29");
+        form.games[0].game = 2;
+        assert_eq!(save(&form, &[]), refused);
+        form.games.clear();
+        assert_eq!(save(&form, &[]), refused);
+    }
+
+    #[test]
+    fn what_is_missing_is_named_with_its_game() {
+        let mut form = dated("2026-12-29");
+        form.games[0].ours[2].player = "  ".into();
+        assert_eq!(
+            save(&form, &[]),
+            Err("Game 1: it doesn't say who played Mid".into())
+        );
+        let mut form = dated("2026-12-29");
+        form.games[0].ours[2].role = Role::Top;
+        assert_eq!(
+            save(&form, &[]),
+            Err("Game 1: each team needs its five picks, one in each role".into())
+        );
+    }
+}

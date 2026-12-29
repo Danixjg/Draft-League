@@ -7,7 +7,7 @@ import SeriesBar from './SeriesBar.svelte'
 vi.mock('../../lib/iconStore.svelte', () => ({ iconStore: () => ({ lookup: { index: null, sheets: {} }, load() {} }) }))
 
 const series: SeriesView = {
-  game: 2, best_of: 3, wins: 1, losses: 0, locked: [], can_next: false, over: false, we_choose: null, scrim: false,
+  game: 2, best_of: 3, wins: 1, losses: 0, locked: [], can_next: false, over: false, we_choose: null, scrim: false, unsaved: [], saved: false,
   chance: { percent: 64, text: 'Cloud9 win this series about 64 times in 100.' },
 }
 

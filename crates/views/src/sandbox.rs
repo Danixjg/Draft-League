@@ -9,7 +9,8 @@ use crate::scout::{club, GamesStatus, HOME_TEAM};
 use crate::team_view::{find_team, team_view, KnownTeam, Later, TeamRef};
 use champions::Champions;
 use core_model::{ChampionId, GameRecord, Role, Side};
-use draft_engine::{DraftState, NextGames, Series, Teams};
+use draft_engine::{DraftState, NextGames, Series, SeriesGame, Teams};
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sandbox {
@@ -20,6 +21,17 @@ pub struct Sandbox {
     pub us: Option<TeamRef>,
     /// The team we're preparing for. Kept until another one is chosen.
     pub opponent: Option<TeamRef>,
+    /// What of the series on screen was saved as scrims; forgotten with the series.
+    pub saved: Option<SavedBlock>,
+}
+
+/// The games of the series on screen that were saved as scrims.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SavedBlock {
+    /// The block they were saved under, so that a later save goes on with it.
+    pub id: String,
+    /// The games as they were saved, from game 1: a game that differs was changed since.
+    pub games: Vec<SeriesGame>,
 }
 
 /// What the match data knows about the two teams.
@@ -55,6 +67,7 @@ impl Sandbox {
             series: None,
             us: None,
             opponent: None,
+            saved: None,
         }
     }
 
@@ -152,6 +165,9 @@ impl Sandbox {
     /// resetting a decided one ends it.
     pub fn reset(&mut self) {
         self.series = self.series.take().filter(|s| !s.is_over());
+        if self.series.is_none() {
+            self.saved = None;
+        }
         self.state = self.fresh(self.series.as_ref());
     }
 
@@ -182,6 +198,7 @@ impl Sandbox {
     fn start(&mut self, series: Series) {
         self.state = self.fresh(Some(&series));
         self.series = Some(series);
+        self.saved = None;
     }
 
     /// Record the finished draft (and its result, if known) and start the next game with
@@ -205,8 +222,38 @@ impl Sandbox {
     /// Leave the series: the current draft stays, without what earlier games left behind.
     pub fn end_series(&mut self) {
         self.series = None;
+        self.saved = None;
         self.state.locked.clear();
         self.state.earlier_bans.clear();
+    }
+
+    /// Finished games that aren't saved, or were changed since: their numbers.
+    pub fn unsaved(&self) -> Vec<u8> {
+        let games = self.series.as_ref().map_or(&[][..], Series::games);
+        let saved = self.saved.as_ref().map_or(&[][..], |b| &b.games);
+        games
+            .iter()
+            .zip(1u8..)
+            .enumerate()
+            .filter(|&(place, (game, _))| saved.get(place) != Some(game))
+            .map(|(_, (_, number))| number)
+            .collect()
+    }
+
+    /// The block's id; the first call gives it `new`.
+    pub fn block(&mut self, new: impl FnOnce() -> String) -> String {
+        let block = self.saved.get_or_insert_with(|| SavedBlock {
+            id: new(),
+            games: Vec::new(),
+        });
+        block.id.clone()
+    }
+
+    /// Everything finished so far is saved now.
+    pub fn mark_saved(&mut self) {
+        if let Some((block, series)) = self.saved.as_mut().zip(self.series.as_ref()) {
+            block.games = series.games().to_vec();
+        }
     }
 
     /// The series as the Draft screen shows it.
@@ -246,6 +293,8 @@ impl Sandbox {
             over,
             chance: None,
             scrim: series.every_game(),
+            unsaved: self.unsaved(),
+            saved: self.saved.as_ref().is_some_and(|b| !b.games.is_empty()),
         })
     }
 
@@ -714,6 +763,60 @@ pub(crate) mod tests {
         s.start_scrim(3).unwrap();
         let v = s.view(&m, &games, &ready(), &c, None);
         assert_eq!(v.series.unwrap().chance, None, "nobody wins a scrim block");
+    }
+
+    #[test]
+    fn a_game_is_unsaved_until_saved_and_again_when_it_changes() {
+        let c = champs();
+        let mut s = Sandbox::new(Side::Blue);
+        s.start_scrim(3).unwrap();
+        assert!(s.unsaved().is_empty(), "nothing is finished");
+        for _ in 0..2 {
+            finish_draft(&mut s, &c);
+            s.next_game(Some(true)).unwrap();
+        }
+        assert_eq!(s.unsaved(), [1, 2]);
+        assert_eq!(s.block(|| "b1".into()), "b1");
+        assert_eq!(s.unsaved(), [1, 2], "an id alone saves nothing");
+        let v = s.series_view(&c).unwrap();
+        assert_eq!((v.unsaved, v.saved), (vec![1, 2], false));
+        s.mark_saved();
+        assert!(s.unsaved().is_empty());
+        let v = s.series_view(&c).unwrap();
+        assert_eq!((v.unsaved, v.saved), (vec![], true));
+        assert_eq!(s.block(|| "b2".into()), "b1", "one id a block");
+        // Game 2 again, lost this time.
+        assert!(s.undo());
+        assert!(s.unsaved().is_empty(), "a reopened game isn't finished");
+        s.next_game(Some(false)).unwrap();
+        assert_eq!(s.unsaved(), [2]);
+        s.start_scrim(3).unwrap();
+        assert_eq!(s.saved, None);
+    }
+
+    #[test]
+    fn what_was_saved_is_forgotten_with_its_series() {
+        let c = champs();
+        let saved_game = |best_of| {
+            let mut s = Sandbox::new(Side::Blue);
+            s.start_series(best_of).unwrap();
+            finish_draft(&mut s, &c);
+            s.next_game(Some(true)).unwrap();
+            s.block(|| "b1".into());
+            s.mark_saved();
+            s
+        };
+        let mut s = saved_game(3);
+        s.reset();
+        assert!(s.saved.is_some(), "the series goes on");
+        s.end_series();
+        assert_eq!(s.saved, None);
+        let mut s = saved_game(1);
+        s.reset();
+        assert_eq!(s.saved, None, "resetting a decided series ends it");
+        let mut s = saved_game(3);
+        s.start_series(3).unwrap();
+        assert_eq!(s.saved, None);
     }
 
     #[test]

@@ -494,6 +494,10 @@ export type SeriesView = {
 	chance: ChanceView | null,
 	/**  Practice games: all `best_of` of them are played. */
 	scrim: boolean,
+	/**  Finished games that aren't saved as scrims, or were changed since. */
+	unsaved: number[],
+	/**  At least one game of it was saved. */
+	saved: boolean,
 };
 
 /**  What the user set on the Settings screen. Empty means "not set". */

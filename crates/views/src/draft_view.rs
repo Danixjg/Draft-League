@@ -92,6 +92,10 @@ pub struct SeriesView {
     pub chance: Option<ChanceView>,
     /// Practice games: all `best_of` of them are played.
     pub scrim: bool,
+    /// Finished games that aren't saved as scrims, or were changed since.
+    pub unsaved: Vec<u8>,
+    /// At least one game of it was saved.
+    pub saved: bool,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
