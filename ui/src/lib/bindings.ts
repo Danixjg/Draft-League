@@ -145,6 +145,11 @@ export type DraftView = {
 	complete: boolean,
 	/**  No trained draft model is loaded: suggestions carry no statistics. */
 	stub: boolean,
+	/**
+	 *  The day of the latest game behind the suggestions, in days since 1970-01-01; `None`
+	 *  without games.
+	 */
+	latest_game: number | null,
 	/**  The series this draft belongs to. */
 	series: SeriesView | null,
 	/**  Our team, once there is one in the match data or one was chosen. */
@@ -165,7 +170,10 @@ export type GamesState =
 export type GamesStatus = {
 	state: GamesState,
 	games: number,
-	/**  What went wrong, or how many series could not be read. */
+	/**
+	 *  What went wrong, or what the games lack: series that could not be read, and
+	 *  champions that this app doesn't know.
+	 */
 	message: string | null,
 };
 

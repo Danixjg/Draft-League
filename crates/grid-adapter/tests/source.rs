@@ -81,3 +81,17 @@ fn a_feed_that_cannot_be_read_is_an_error() {
     assert!(series[0].is_ok(), "the others can still be used");
     assert!(series[1].is_err());
 }
+
+#[test]
+fn every_series_says_which_champions_it_could_not_place() {
+    let new = series(2).replace("\"Lux\"", "\"Newchamp\"");
+    let dir = data("unknown", &[series(1), new]);
+    let source = GridSource::new(&dir).unwrap();
+    let unknown: Vec<_> = source
+        .each_series(2, &|_, _| {})
+        .into_iter()
+        .map(|s| s.unwrap().unresolved_champions)
+        .collect();
+    assert!(unknown[0].is_empty());
+    assert_eq!(unknown[1], [("Newchamp".to_string(), 2)].into());
+}

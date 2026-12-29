@@ -249,21 +249,7 @@ pub fn load_games_in_background(app: tauri::AppHandle) {
     };
     std::thread::spawn(move || {
         let cache = GamesCache::new(&cache_dir, &dir, &this_build());
-        let result = match cache.load() {
-            Some(games) => Ok((games, vec![])),
-            None => {
-                let read = load_games(&dir);
-                if let Ok((games, errors)) = &read {
-                    // Files that couldn't be read this time may be readable next time.
-                    if errors.is_empty() {
-                        if let Err(e) = cache.save(games) {
-                            eprintln!("games not kept for the next start: {e}");
-                        }
-                    }
-                }
-                read
-            }
-        };
+        let result = cache.load_or_read(|| load_games(&dir));
         let state = app.state::<AppState>();
         if let Some(status) = state.games().finish(generation, result) {
             if let Err(e) = state.know_games(&state.games().games()) {

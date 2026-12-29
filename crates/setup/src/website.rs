@@ -25,7 +25,11 @@ pub fn add_program_and_data(
     cache: &Path,
 ) -> Result<(), String> {
     let site_data = collect(data, cache)?;
-    println!("{} games.", site_data.games.len());
+    let status = site_data.matches.status(&[]);
+    println!("{} games.", status.games);
+    if let Some(message) = status.message {
+        println!("{message}");
+    }
     let write = |name: &str, bytes: &[u8]| {
         let path = site.join(name);
         std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))
@@ -35,21 +39,21 @@ pub fn add_program_and_data(
 }
 
 fn collect(data: &Path, cache: &Path) -> Result<SiteData, String> {
-    let (games, unreadable) = load_games(data)?;
+    let (matches, unreadable) = load_games(data)?;
     if let Some(first) = unreadable.first() {
         return Err(format!(
             "{} matches could not be read, the first: {first}",
             unreadable.len()
         ));
     }
-    if games.is_empty() {
+    if matches.games.is_empty() {
         return Err("there are no games in the match data".into());
     }
     Ok(SiteData {
         model: read(&OutputPaths::under(cache).model)?,
         // Only shown: a model without its results is still a model.
         metrics: read(&cache.join(DRAFT_METRICS_FILE)).unwrap_or_default(),
-        games,
+        matches,
     })
 }
 

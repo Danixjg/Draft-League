@@ -5,6 +5,7 @@
 use champions::Champions;
 use core_model::Side;
 use draft_engine::DraftModel;
+use views::match_data::MatchData;
 use views::testing::game;
 use web::SiteData;
 
@@ -24,7 +25,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let site = SiteData {
         model: DraftModel::train(&games, &Champions::load_bundled()?).to_bytes()?,
         metrics: Vec::new(),
-        games,
+        matches: MatchData {
+            games,
+            ..MatchData::default()
+        },
     };
     std::fs::write(path, site.to_bytes()?)?;
     Ok(())

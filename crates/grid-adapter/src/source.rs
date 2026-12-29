@@ -66,30 +66,30 @@ impl GridSource {
         Ok(series)
     }
 
-    /// The games of every series, in `series.csv` order, read on up to `threads`
-    /// threads. Invalid sessions are included (`GameRef::valid == false`); skip them in
-    /// stats. `progress` is told how many series are done, of how many.
+    /// Every series, in `series.csv` order, read on up to `threads` threads. Invalid
+    /// sessions are included (`GameRef::valid == false`); skip them in stats. `progress` is
+    /// told how many series are done, of how many.
     pub fn each_series(
         &self,
         threads: usize,
         progress: &(dyn Fn(usize, usize) + Sync),
-    ) -> Vec<Result<Vec<GameRecord>, GridError>> {
+    ) -> Vec<Result<SeriesData, GridError>> {
         let entries = &self.index.entries;
         let done = AtomicUsize::new(0);
         parallel::map(threads, entries, |e| {
-            let games = self.series(&e.series_id).map(|s| s.into_games().collect());
+            let series = self.series(&e.series_id);
             progress(done.fetch_add(1, Ordering::Relaxed) + 1, entries.len());
-            games
+            series
         })
     }
 
-    /// [`Self::each_series`] as one list, or the first error.
+    /// The games of [`Self::each_series`] as one list, or the first error.
     pub fn games(
         &self,
         threads: usize,
         progress: &(dyn Fn(usize, usize) + Sync),
     ) -> Result<Vec<GameRecord>, GridError> {
         let series: Result<Vec<_>, _> = self.each_series(threads, progress).into_iter().collect();
-        Ok(series?.into_iter().flatten().collect())
+        Ok(series?.into_iter().flat_map(|s| s.into_games()).collect())
     }
 }

@@ -164,6 +164,12 @@ impl DraftModel {
         self.history.games()
     }
 
+    /// Day number of the latest game it knows (see [`core_model::day`]). Older games count
+    /// for less from that day on, not from today.
+    pub fn latest_game(&self) -> Option<i32> {
+        self.history.day()
+    }
+
     /// Every champion it can suggest.
     pub fn candidates(&self) -> &[ChampionId] {
         self.history.roster()

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use views::models::{ModelStatus, Models};
 use views::sandbox::Sandbox;
-use views::scout::{self, GamesState, GamesStatus, ScoutFilter};
+use views::scout::{self, GamesStatus, ScoutFilter};
 use views::team_view::TeamRef;
 use views::{icons, metrics, replay, saved_draft};
 
@@ -141,7 +141,7 @@ impl Open {
         let model = DraftModel::from_bytes(&site.model).map_err(|e| e.to_string())?;
         let sandbox = Sandbox {
             // A new page prepares against the team they played last.
-            opponent: scout::last_opponent(&site.games, scout::HOME_TEAM),
+            opponent: scout::last_opponent(&site.matches.games, scout::HOME_TEAM),
             ..Sandbox::default()
         };
         Ok(Self {
@@ -152,12 +152,9 @@ impl Open {
                 problem: None,
                 results: metrics::results(&site.metrics),
             },
-            games_status: GamesStatus {
-                state: GamesState::Ready,
-                games: u32::try_from(site.games.len()).unwrap_or(u32::MAX),
-                message: None,
-            },
-            games: site.games,
+            // Setup stops at a series it can't read, so none is missing here.
+            games_status: site.matches.status(&[]),
+            games: site.matches.games,
             sandbox,
         })
     }

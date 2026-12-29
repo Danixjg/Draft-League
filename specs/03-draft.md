@@ -78,6 +78,16 @@ Their weights are fitted like the others, and the score of the series does the r
 cargo test --release -p draft-engine --test metrics -- --ignored --nocapture
 ```
 
+**The age of the match data.** How well the 350 held-out games go when the matches of the last days before each are missing. The real one in the top 5:
+
+| | Nothing missing | A week | 30 days |
+|---|---|---|---|
+| Picks, any role | 60% | 57% | 42% |
+| Picks, role known | 83% | 80% | 66% |
+| Bans | 60% | 56% | 43% |
+
+A week costs 2 to 4 points, a month 16 to 18. So the Draft screen shows the date of the latest match, and warns when it is **14 days** old or more (`OLD_AFTER_DAYS` in `ui/src/lib/dataAge.ts`). Two weeks lies between the two measurements and wasn't measured itself: on a straight line between them, 7 to 8 points are gone by then. It is also about a patch, the time after which a game counts half. The model can't make up for this: it counts days back from its latest match, not from today.
+
 **What this replaced** (December 2026). The first model counted all games alike, however old, and only first games of the training series. On the 690 held-out picks since March 2026, with the role known, it had the real one in the top 5 62% of the time, behind a list of the players' most-played champions. It is 77% now. Over all held-out games, picks in any role went from 39% to 60%, and bans from 35% to 55%.
 
 **The two ban reasons that know the teams** came later that month. Bans went from 55% to 60%, and in later games of a series from 56% to 64%.
