@@ -4,7 +4,7 @@ use crate::games::{GameStore, GamesReady};
 use crate::games_cache::{this_build, GamesCache};
 use crate::models::load_models;
 use crate::saved_draft::{self, DRAFT_FILE};
-use crate::scrim_store::ScrimStore;
+use crate::scrim_store::{ScrimStore, GONE};
 use crate::settings::{Settings, SETTINGS_FILE};
 use crate::{ddragon, paths};
 use champions::Champions;
@@ -19,7 +19,10 @@ use tauri_specta::Event;
 use views::load::load_games;
 use views::models::{ModelStatus, Models};
 use views::sandbox::Sandbox;
-use views::scrim_form::{games_from, new_form, our_name, Around, ScrimForm, ScrimFormView};
+use views::scrim_form::{
+    changed, games_from, new_form, our_name, Around, ScrimForm, ScrimFormView,
+};
+use views::scrims::{scrim_view, scrims_view, ScrimFilter, ScrimView, ScrimsView};
 
 /// The folder of the saved scrims, inside the app's config directory.
 const SCRIMS_DIR: &str = "scrims";
@@ -170,6 +173,45 @@ impl AppState {
         })??;
         self.keep_name(&form.by);
         Ok(())
+    }
+
+    /// The saved games that `filter` keeps.
+    pub fn scrims_index(&self, filter: &ScrimFilter) -> Result<ScrimsView, String> {
+        let champions = self.champions()?;
+        let read = self.scrims.read();
+        let folder = self.scrims.dir().display().to_string();
+        Ok(scrims_view(
+            &read.scrims,
+            read.unreadable,
+            folder,
+            filter,
+            &champions,
+        ))
+    }
+
+    /// One saved game, its form filled in with the coach's name.
+    pub fn scrim_open(&self, id: &str) -> Result<ScrimView, String> {
+        let champions = self.champions()?;
+        let scrims = self.scrims.read().scrims;
+        let scrim = scrims.iter().find(|s| s.id == id).ok_or(GONE)?;
+        let mut view = scrim_view(scrim, &scrims, &champions)?;
+        view.edit.form.by = self.settings().name.unwrap_or_default();
+        Ok(view)
+    }
+
+    /// Correct a saved game, and answer with it as it now is.
+    pub fn change_scrim(&self, id: &str, form: &ScrimForm, now: &str) -> Result<ScrimView, String> {
+        // Looked up first: saving a game that is gone would make a new file for it.
+        let scrims = self.scrims.read().scrims;
+        let scrim = scrims.iter().find(|s| s.id == id).ok_or(GONE)?;
+        self.scrims.save(&[changed(scrim, form, now)?])?;
+        self.keep_name(&form.by);
+        self.scrim_open(id)
+    }
+
+    /// Move a saved game to the folder of the deleted ones.
+    pub fn delete_scrim(&self, id: &str) -> Result<(), String> {
+        self.scrims.delete(id)
     }
 
     /// Fill in the coach's name from now on. Only the name is changed: applying the
@@ -354,6 +396,7 @@ mod tests {
     use draft_engine::{Weights, DRAFT_MODEL_FILE};
     use views::match_data::MatchData;
     use views::scrim_form::ScrimForm;
+    use views::scrims::ScrimFilter;
     use views::testing::game;
 
     #[test]
@@ -572,5 +615,39 @@ mod tests {
         play_scrim(&app, 1);
         std::fs::write(app.scrims().dir(), "in the way").unwrap();
         assert_eq!(app.scrim_form().unwrap().form.games.len(), 1);
+    }
+
+    #[test]
+    fn a_saved_game_is_corrected_and_deleted() {
+        let dir = temp_dir("state-scrims-correct");
+        let app = start(&dir);
+        play_scrim(&app, 1);
+        app.save_scrims(&filled(&app), NOW).unwrap();
+        let index = app.scrims_index(&ScrimFilter::default()).unwrap();
+        assert_eq!((index.total, index.games, index.wins), (1, 1, 1));
+        assert_eq!(index.folder, app.scrims().dir().display().to_string());
+        let id = index.rows[0].id.clone();
+
+        let mut form = app.scrim_open(&id).unwrap().edit.form;
+        assert_eq!(form.by, "Coach A", "the name from Settings");
+        form.by = "Analyst B".into();
+        form.them = "Third team".into();
+        form.games[0].we_won = Some(false);
+        let view = app.change_scrim(&id, &form, LATER).unwrap();
+        assert_eq!((view.row.them.as_str(), view.log.len()), ("Third team", 2));
+        assert_eq!(view.edit.form.by, "Analyst B");
+        assert_eq!(view.edit.opponents, ["Third team"]);
+        assert_eq!(app.settings().name.as_deref(), Some("Analyst B"));
+        assert_eq!(app.scrims().read().scrims[0].we_won, Some(false));
+        assert_eq!(std::fs::read_dir(app.scrims().dir()).unwrap().count(), 1);
+
+        app.delete_scrim(&id).unwrap();
+        let gone = "This game is no longer there.".to_string();
+        assert_eq!(app.scrim_open(&id), Err(gone.clone()));
+        assert_eq!(app.change_scrim(&id, &form, LATER), Err(gone.clone()));
+        assert_eq!(app.delete_scrim(&id), Err(gone));
+        assert!(app.scrims().read().scrims.is_empty(), "nothing is written");
+        // Only the folder of the deleted games is left.
+        assert_eq!(std::fs::read_dir(app.scrims().dir()).unwrap().count(), 1);
     }
 }

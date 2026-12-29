@@ -126,7 +126,12 @@ pub(crate) fn name_of(champions: &Champions, id: &ChampionId) -> String {
         .map_or_else(|| id.0.clone(), |c| c.name.clone())
 }
 
-fn side_view(s: &DraftState, next: Option<Turn>, side: Side, champions: &Champions) -> SideView {
+pub(crate) fn side_view(
+    s: &DraftState,
+    next: Option<Turn>,
+    side: Side,
+    champions: &Champions,
+) -> SideView {
     let ours = side == s.our_side;
     let of = |kind: ActionKind| -> Vec<&DraftAction> {
         s.actions

@@ -48,6 +48,14 @@ export const commands = {
 	scrimsForm: (options?: InvokeOptions) => __TAURI_INVOKE<ScrimFormView>("scrims_form", undefined, options),
 	/**  Save the games of the filled-in form; `now` is the time in UTC. */
 	scrimsSave: (form: ScrimForm, now: string, options?: InvokeOptions) => __TAURI_INVOKE<DraftView>("scrims_save", { form, now }, options),
+	/**  The saved scrims that `filter` keeps. */
+	scrimsIndex: (filter: ScrimFilter, options?: InvokeOptions) => __TAURI_INVOKE<ScrimsView>("scrims_index", { filter }, options),
+	/**  One saved scrim, opened. */
+	scrimOpen: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ScrimView>("scrim_open", { id }, options),
+	/**  Correct a saved scrim with the filled-in form; `now` is the time in UTC. */
+	scrimChange: (id: string, form: ScrimForm, now: string, options?: InvokeOptions) => __TAURI_INVOKE<ScrimView>("scrim_change", { id, form, now }, options),
+	/**  Move a saved scrim to the folder of the deleted ones. */
+	scrimDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("scrim_delete", { id }, options),
 	/**  Whether the draft model is loaded, and if not, why. */
 	modelStatus: (options?: InvokeOptions) => __TAURI_INVOKE<ModelStatus>("model_status", undefined, options),
 	/**  The Settings screen: paths and where they come from, the model, champion data. */
@@ -123,6 +131,11 @@ export type ChampionData = {
 	champions: number,
 	sheets_cached: number,
 	sheets_missing: number,
+};
+
+export type ChampionOption = {
+	id: string,
+	name: string,
 };
 
 export type ChanceView = {
@@ -225,6 +238,13 @@ export type LockedView = {
 	game: number,
 	/**  Played by our team (else by the opponent). */
 	ours: boolean,
+};
+
+export type LogLine = {
+	/**  "Entered", then "Changed". */
+	what: string,
+	by: string,
+	at: string,
 };
 
 /**  Picked into the lane opponent's champion, or next to the lane partner's, more than usual. */
@@ -480,6 +500,16 @@ export type ScoutView = {
 	objectives: ObjectiveRow[],
 };
 
+/**  What the list is narrowed to; `None` narrows nothing. */
+export type ScrimFilter = {
+	them: string | null,
+	patch: string | null,
+	/**  One of ours, by name. */
+	player: string | null,
+	/**  The id of a champion one of ours picked; with `player`, that player picked it. */
+	champion: string | null,
+};
+
 /**  What the coach fills in and saves. */
 export type ScrimForm = {
 	them: string,
@@ -498,6 +528,55 @@ export type ScrimFormView = {
 	us: string,
 	players: string[],
 	opponents: string[],
+};
+
+/**  One game in the list. */
+export type ScrimRow = {
+	id: string,
+	date: string,
+	them: string,
+	game: number,
+	side: Side,
+	we_won: boolean | null,
+	/**  Our picks, from Top to Support. */
+	ours: PickForm[],
+	/**  Who entered it. */
+	by: string,
+	/**  The row as a sentence. */
+	text: string,
+};
+
+/**  One opened game. */
+export type ScrimView = {
+	row: ScrimRow,
+	blue: SideView,
+	red: SideView,
+	log: LogLine[],
+	/**  The game as a form, to correct it with. */
+	edit: ScrimFormView,
+};
+
+/**  The list and what it can be narrowed by. */
+export type ScrimsView = {
+	/**  All saved games. */
+	total: number,
+	/**  The games of the list, those of them we won, and those with a result. */
+	games: number,
+	wins: number,
+	known_results: number,
+	/**  Newest first. */
+	rows: ScrimRow[],
+	opponents: string[],
+	/**  Newest first. */
+	patches: string[],
+	/**  Our players. */
+	players: string[],
+	/**  What we picked. */
+	champions: ChampionOption[],
+	/**  Where the files are. */
+	folder: string,
+	/**  Files that aren't games this app can read, as "name: why". */
+	unreadable: string[],
 };
 
 /**  How good the chances to win a best of 3 or 5 are, in percent. */

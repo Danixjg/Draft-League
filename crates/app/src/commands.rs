@@ -12,6 +12,7 @@ use views::replay::{self, Replay, ReplayIndex};
 use views::sandbox::Sandbox;
 use views::scout::{self, ScoutFilter, ScoutIndex, ScoutView};
 use views::scrim_form::{ScrimForm, ScrimFormView};
+use views::scrims::{ScrimFilter, ScrimView, ScrimsView};
 use views::team_view::TeamRef;
 use views::AppInfo;
 
@@ -172,6 +173,39 @@ pub fn scrims_save(
 ) -> Result<DraftView, String> {
     state.save_scrims(&form, &now)?;
     sandbox_view(&state, None)
+}
+
+/// The saved scrims that `filter` keeps.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrims_index(state: State<'_, AppState>, filter: ScrimFilter) -> Result<ScrimsView, String> {
+    state.scrims_index(&filter)
+}
+
+/// One saved scrim, opened.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrim_open(state: State<'_, AppState>, id: String) -> Result<ScrimView, String> {
+    state.scrim_open(&id)
+}
+
+/// Correct a saved scrim with the filled-in form; `now` is the time in UTC.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrim_change(
+    state: State<'_, AppState>,
+    id: String,
+    form: ScrimForm,
+    now: String,
+) -> Result<ScrimView, String> {
+    state.change_scrim(&id, &form, &now)
+}
+
+/// Move a saved scrim to the folder of the deleted ones.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrim_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.delete_scrim(&id)
 }
 
 /// Whether the draft model is loaded, and if not, why.

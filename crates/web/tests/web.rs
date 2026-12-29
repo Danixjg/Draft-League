@@ -187,13 +187,17 @@ fn bad_input_is_an_error_and_never_a_crash() {
 }
 
 /// The commands only the desktop app has: its Settings screen, which the web version
-/// replaces with About, and saving scrims, which needs files on the coach's computer.
-const DESKTOP_ONLY: [&str; 5] = [
+/// replaces with About, and the scrims, which are files on the coach's computer.
+const DESKTOP_ONLY: [&str; 9] = [
     "settings_view",
     "settings_save",
     "assets_download",
     "scrims_form",
     "scrims_save",
+    "scrims_index",
+    "scrim_open",
+    "scrim_change",
+    "scrim_delete",
 ];
 
 #[test]

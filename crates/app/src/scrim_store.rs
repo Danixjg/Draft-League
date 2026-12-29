@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 /// Where deleted games go, inside the folder, so that they can be taken back by hand.
 const DELETED: &str = "deleted";
+/// What a game that was deleted or moved away is answered with.
+pub const GONE: &str = "This game is no longer there.";
 
 pub struct ScrimStore {
     dir: PathBuf,
@@ -101,7 +103,7 @@ impl ScrimStore {
         let listing = self.list()?;
         let mut files = listing.games.iter().filter(|(_, s)| s.id == id).peekable();
         if files.peek().is_none() {
-            return Err("This game is no longer there.".into());
+            return Err(GONE.into());
         }
         let deleted = self.dir.join(DELETED);
         std::fs::create_dir_all(&deleted).map_err(|e| at(&deleted, &e))?;
