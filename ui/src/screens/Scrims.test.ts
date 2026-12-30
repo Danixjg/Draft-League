@@ -98,6 +98,13 @@ it('leaves out the wins when no result is known', async () => {
   expect(text(target)).not.toContain('Won 0')
 })
 
+it('keeps the filters on a line of their own, so they stay in place when the counts change', async () => {
+  const el = await open()
+  const lines = new Set([...el.querySelectorAll('select')].map((s) => s.closest('label')!.parentElement))
+  expect(lines.size).toBe(1)
+  expect([...lines][0]!.querySelectorAll(':scope > :not(label)')).toHaveLength(0)
+})
+
 it('asks again with what is chosen, and an older answer never replaces a newer one', async () => {
   const target = await open()
   const answers: ((v: ScrimsView) => void)[] = []

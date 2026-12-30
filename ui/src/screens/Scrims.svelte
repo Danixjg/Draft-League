@@ -192,12 +192,17 @@
         <strong>{list.games} {list.games === 1 ? 'game' : 'games'}</strong>
         {#if list.known_results}<span>Won <Wins won={list.wins} games={list.known_results} /></span>{/if}
       </span>
+    {/if}
+  </div>
+  {#if list}
+    <!-- Not in the line with the counts: those change width with each filter and would move them. -->
+    <div class="filters">
       {@render filter('Opponent', them, (v) => (them = v), list.opponents.map((o) => ({ id: o, name: o })))}
       {@render filter('Patch', patch, (v) => (patch = v), list.patches.map((p) => ({ id: p, name: p })))}
       {@render filter('Player', player, (v) => (player = v), list.players.map((p) => ({ id: p, name: p })))}
       {@render filter('Champion', champion, (v) => (champion = v), list.champions)}
-    {/if}
-  </div>
+    </div>
+  {/if}
 
   {#if listError}<p class="error" role="alert">{listError}</p>{/if}
   {#if openError}<p class="error" role="alert">{openError}</p>{/if}
@@ -264,7 +269,7 @@
 
 <style>
   .scrims { display: flex; flex-direction: column; gap: 14px; }
-  .topbar { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; }
+  .topbar, .filters { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; }
   .counts { display: flex; align-items: baseline; gap: 14px; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; min-width: 0; }
   select { max-width: 220px; }
