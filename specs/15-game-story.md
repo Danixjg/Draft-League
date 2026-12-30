@@ -1,6 +1,6 @@
 # 15 — How the game went
 
-**Status:** approved December 30, 2026. Nothing of it is built yet.
+**Status:** approved December 30, 2026. Part B (scrims) is built, as designed here. Part A (Replay) isn't yet.
 
 ## Why
 A lost game says little about the draft if the team was winning and threw it away. The user's words: *"Suppose that someone made a fatal mistake, it wouldn't be in the draft selection's fault but rather the player."*

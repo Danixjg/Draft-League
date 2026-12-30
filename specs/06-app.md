@@ -27,7 +27,7 @@
 2. **Scout:** opens on the opponent, or on the team with most games. Choose a team → most picked, most banned, banned against them, first objectives. The three lists share one scale, so a bar can be compared across them. Objectives have how often the team took the first one, and a line to when it usually falls. Filters: event and dates.
    - **Through a series** (`stages.rs`) shows how the drafts change from game 1 to games 3–5, when Fearless has taken most favourites: how many picks were one of the player's five favourites, how many were new to the player's latest 40 games, how many bans of the game before came again, and the top picks and bans. Every team changes, so a line marks the average of all teams in the same games. A player counts from 20 known games.
    "Prepare against" makes it the opponent in Draft.
-3. **Scrims:** the saved games, newest first, with filters for opponent, patch, our player and champion, and the wins. A row opens the whole game, to correct or delete it. Below the list: where the files are, and those that can't be read. They are in `scrims/` next to the settings, one per game.
+3. **Scrims:** the saved games, newest first, with filters for opponent, patch, our player, champion and what decided the game, the wins, and how the lost ones were lost. A row opens the whole game, to correct or delete it. Below the list: where the files are, and those that can't be read. They are in `scrims/` next to the settings, one per game.
 4. **Replay:** a real series turn by turn, with the real choices marked in the suggestions of that day (specs/13-replay.md).
 5. **Settings:** match data and cache folders, your name (for the scrims you enter), the model with its held-out results, champion icons.
 

@@ -66,7 +66,9 @@ Once a game is finished, the series bar has **Save as scrim**. It works for any 
 Save as scrim                                                       Team Y · 3 games
 Against [Team X          ]   Date [2026-12-29]   Patch [16.24]   Entered by [Coach A]
 
-  Game 1  Blue  Won           Game 2  Red  Lost           Game 3  Blue  Won
+  Game 1  Blue                Game 2  Red                 Game 3  Blue
+  Result      Won ▾           Result      Lost ▾             …
+  Decided by  Not entered ▾   Decided by  The draft ▾
   Top      Gnar     Player A ▾     …                         …
   Jungle   Vi       Player B ▾
   Mid      Locke    Player C ▾
@@ -79,6 +81,7 @@ Against [Team X          ]   Date [2026-12-29]   Patch [16.24]   Entered by [Coa
 
 - Everything is filled in: the opponent chosen in Draft, today, the last patch used (else that of the champion list), the roles the app expects, the players of our latest game, and the coach's name. Our latest game, here and for the patch, goes by date, then by when the game was entered. The coach corrects what is wrong. Swapping two roles is one choice.
 - **Against** also takes a name that isn't in the match data, such as an academy team.
+- **Decided by** says what decided the game: the draft, the early game, a team fight or one mistake. It starts at **Not entered**, for wins and losses, and never has to be filled in ([15](15-game-story.md#b-scrims-what-decided-it)).
 - A result, a patch and a note may be left out. The other team's roles can be corrected; its players aren't asked for. Any change to the draft closes the form.
 - After saving, the button counts only new games: **Save game 4**. Saving a game again after undoing and changing it updates that game.
 - **End scrim** asks first if that would lose something: finished games that aren't saved, or a drafted game that has no result yet. An ordinary series asks the same once one of its games is saved, for a coach who forgot the option; with nothing saved it just ends. The question says "Games 1 and 2 aren't saved as scrims.", "Game 3 has no result yet. Press We won, We lost or Next game to keep it.", or both. It offers **Save** (only for unsaved games), **End anyway** and **Cancel**. **Reset** asks the same once the last game is played, because there it ends the series. A new series can only be started after the old one has ended.
@@ -86,13 +89,14 @@ Against [Team X          ]   Date [2026-12-29]   Patch [16.24]   Entered by [Coa
 ### Scrims (new screen)
 ```
 Scrims    128 games · 71 won                                   [Add a game]
-Opponent [All ▾]  Patch [16.24 ▾]  Player [Player C ▾]  Champion [Locke ▾]  Kind [All ▾]
+Opponent [All ▾]  Patch [16.24 ▾]  Player [Player C ▾]  Champion [Locke ▾]  Decided by [All ▾]  Kind [All ▾]
+Lost 57: the draft 12 · the early game 9 · one mistake 14 · not entered 22
 
 2026-12-29  Team X  G3  Blue  Won   Gnar  Vi  Locke  Ashe  Neeko     entered by Coach A
 2026-12-29  Team X  G1  Blue  Won   …
                     Not submitted yet: the team folder can't be reached
 ```
-The newest game is first: by date, then by when the game was entered. A row opens the whole game: each team's bans and picks, players, note, who entered and changed it and when, and **Change** and **Delete**. **Change** corrects what was entered, not the draft: a wrong draft is undone on the Draft screen and saved again, or the game is deleted. **Entered by** starts with the name from Settings, and the log gets that name. Wins always show next to the number of games; games without a result don't count for wins.
+The newest game is first: by date, then by when the game was entered. A row opens the whole game: each team's bans and picks, players, result, what decided it, note, who entered and changed it and when, and **Change** and **Delete**. **Change** corrects what was entered, not the draft: a wrong draft is undone on the Draft screen and saved again, or the game is deleted. **Entered by** starts with the name from Settings, and the log gets that name. Wins always show next to the number of games; games without a result don't count for wins. The line below the filters says how the lost games in the list were lost. It is left out when none of them has it entered.
 
 **Add a game** and **Kind** come with step 5, "Not submitted yet" with step 2.
 
@@ -118,8 +122,8 @@ Only **Your name** is built.
 ## How a game is kept
 - **One text file per game**, named `<date>-<id>.scrim.json`, in `scrims/` next to the settings until there is a team folder (step 2). A correction keeps the file's name, also when it changes the date. Two people saving at the same time never touch the same file.
 - The id comes from the block and the game number, so saving a game twice can't make two games.
-- **A file holds only what the team entered:** kind, block and game number, date, patch, our and their name, side, who drafted first, the bans and picks in order (or, from "Add a game", without), role and player per champion, result, note, and a log of who entered or changed it and when. It has a format number.
-- **`kind` comes with step 5.** That step must raise the format number for files that have it, so that an older version of the app names such a file as newer instead of reading it without the kind. A file without a `kind` is a scrim.
+- **A file holds only what the team entered:** kind, block and game number, date, patch, our and their name, side, who drafted first, the bans and picks in order (or, from "Add a game", without), role and player per champion, result, what decided it (only if entered), note, and a log of who entered or changed it and when. It has a format number: 2 with what decided the game, else 1. So an older version of the app names a file with it as newer, instead of losing it at the next correction.
+- **`kind` comes with step 5.** Files that have it get format number 3, for the same reason. A file without a `kind` is a scrim.
 - **No match data in it**, not even GRID's ids. Team and player names are suggested from the match data, and the coach confirms or types them. The files are shared, and the data licence (3a) forbids passing on any part of the data. This way they also stay the team's after the licence ends.
 - **Never lost** (step 2): a game is first written to the app's own folder, then moved to the team folder. If that fails it shows "Not submitted yet" and is tried again at the next start and whenever the screen opens. A change waits in the same way. Choosing a team folder for the first time says how many games will be submitted, and asks.
 - **Works offline** (step 2): the app keeps a copy of the games it last read. If the folder can't be reached, it uses that copy and says from when it is.
