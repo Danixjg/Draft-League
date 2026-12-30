@@ -145,6 +145,13 @@ export type ChanceView = {
 	text: string,
 };
 
+/**  What decided a game, not who (specs/15-game-story.md). */
+export type DecidedBy = "Draft" | "EarlyGame" | 
+/**  A team fight. */
+"Fight" | 
+/**  One mistake. */
+"Mistake";
+
 export type DraftView = {
 	our_side: Side,
 	we_draft_first: boolean,
@@ -179,6 +186,7 @@ export type GameForm = {
 	game: number,
 	side: Side,
 	we_won: boolean | null,
+	decided_by: DecidedBy | null,
 	ours: PickForm[],
 	theirs: PickForm[],
 	note: string,

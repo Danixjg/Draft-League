@@ -65,6 +65,16 @@ it("fills an empty date with today and keeps one that's there", () => {
   expect(field<HTMLInputElement>(show(saved).target, 'Date').value).toBe('2026-11-02')
 })
 
+it('asks what decided a game, and takes no answer for one', () => {
+  const { target, onsave } = show()
+  const lists = games(target).map((g) => field<HTMLSelectElement>(g, 'Decided by'))
+  expect([...lists[0].options].map((o) => text(o))).toEqual(['Not entered', 'The draft', 'The early game', 'A team fight', 'One mistake'])
+  expect(lists.map(chosen)).toEqual(['Not entered', 'Not entered'])
+  choose(lists[1], 'One mistake')
+  button(target, 'Save 2 games').click()
+  expect(onsave.mock.calls[0][0].games.map((g) => g.decided_by)).toEqual([null, 'Mistake'])
+})
+
 it('hands on what was chosen and typed, and leaves the given form alone', () => {
   const view = scrimForm()
   const { target, onsave } = show(view)

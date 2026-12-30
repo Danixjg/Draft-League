@@ -1,5 +1,13 @@
 // Pure helpers for scrims: what is left to save, correcting the form, and the times of a log.
-import type { PickForm, Role, SeriesView } from './bindings'
+import type { DecidedBy, PickForm, Role, SeriesView } from './bindings'
+
+/** What a coach can say decided a game, as worded and ordered in the lists. */
+export const DECIDED: Record<DecidedBy, string> = {
+  Draft: 'The draft',
+  EarlyGame: 'The early game',
+  Fight: 'A team fight',
+  Mistake: 'One mistake',
+}
 
 /** "2", "2 and 4", "1, 2 and 3". */
 function listed(numbers: number[]): string {

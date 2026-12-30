@@ -8,7 +8,7 @@ use crate::team_view::{find_team, KnownTeam};
 use champions::Champions;
 use core_model::{day, ActionKind, ChampionId, GameRecord, Role, Side};
 use draft_engine::{is_skipped_ban, DraftModel, SeriesGame, ROLES};
-use scrims::{Entry, Played, Scrim, ScrimError, Taken};
+use scrims::{format_of, DecidedBy, Entry, Played, Scrim, ScrimError, Taken};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -33,6 +33,7 @@ pub struct GameForm {
     pub game: u8,
     pub side: Side,
     pub we_won: Option<bool>,
+    pub decided_by: Option<DecidedBy>,
     pub ours: Vec<PickForm>,
     pub theirs: Vec<PickForm>,
     pub note: String,
@@ -215,6 +216,7 @@ fn game_form(
         game: number,
         side: game.our_side,
         we_won: game.we_won,
+        decided_by: earlier.and_then(|scrim| scrim.decided_by),
         ours: rows(true),
         theirs: rows(false),
         note: earlier.map_or_else(String::new, |scrim| scrim.note.clone()),
@@ -272,6 +274,7 @@ pub(crate) fn saved_form(scrim: &Scrim, others: &[Scrim], champions: &Champions)
                 game: scrim.game,
                 side: scrim.our_side,
                 we_won: scrim.we_won,
+                decided_by: scrim.decided_by,
                 ours: saved_picks(scrim, true, champions),
                 theirs: saved_picks(scrim, false, champions),
                 note: scrim.note.clone(),
@@ -400,7 +403,7 @@ fn drafted(game: &SeriesGame, number: u8, us: &str, block: &str) -> Scrim {
         })
         .collect();
     Scrim {
-        format: scrims::format_of(None),
+        format: format_of(None),
         id: scrims::id(block, number),
         block: block.to_string(),
         game: number,
@@ -447,6 +450,9 @@ fn filled_in(scrim: Scrim, filled: &GameForm, form: &ScrimForm) -> Scrim {
         them: form.them.trim().to_string(),
         picks,
         we_won: filled.we_won,
+        // The file's format follows the choice, also when it is taken back.
+        format: format_of(filled.decided_by),
+        decided_by: filled.decided_by,
         note: filled.note.trim().to_string(),
         ..scrim
     }
@@ -726,6 +732,15 @@ mod tests {
     }
 
     #[test]
+    fn a_game_saved_again_opens_with_what_decided_it() {
+        let (mut s, saved) = saved_once(|form| form.games[0].decided_by = Some(DecidedBy::Fight));
+        assert!(s.undo());
+        s.next_game(Some(false)).unwrap();
+        let v = form_for(&s, &official(), &saved).unwrap();
+        assert_eq!(v.form.games[0].decided_by, Some(DecidedBy::Fight));
+    }
+
+    #[test]
     fn a_team_with_other_champions_gets_the_models_roles_and_the_same_players() {
         let (mut s, saved) = saved_once(corrected);
         // Game 1 again, with another champion for our last pick.
@@ -847,6 +862,44 @@ mod tests {
         assert_eq!(changed[0].id, first[0].id);
         let by: Vec<_> = changed[0].log.iter().map(|e| e.by.as_str()).collect();
         assert_eq!(by, ["Coach A", "Analyst B"]);
+    }
+
+    #[test]
+    fn what_decided_a_game_goes_into_the_file_and_back() {
+        let mut s = played();
+        finish_draft(&mut s, &champs());
+        s.next_game(Some(false)).unwrap();
+        let v = form_for(&s, &official(), &[]).unwrap();
+        let mut form = v.form;
+        assert_eq!(form.games.len(), 2);
+        assert!(form.games.iter().all(|g| g.decided_by.is_none()));
+        form.date = "2026-12-29".into();
+        form.games[0].decided_by = Some(DecidedBy::Draft);
+        let saved = games_from(&s, &v.us, &form, "b1", NOW, &[]).unwrap();
+        let of = |g: &Scrim| (g.decided_by, g.format);
+        assert_eq!(of(&saved[0]), (Some(DecidedBy::Draft), 2));
+        assert_eq!(of(&saved[1]), (None, 1));
+        let again = saved_form(&saved[0], &saved, &champs()).form;
+        assert_eq!(again.games[0].decided_by, Some(DecidedBy::Draft));
+    }
+
+    #[test]
+    fn taking_the_choice_back_is_a_change() {
+        let plain = save(&dated("2026-12-29"), &[]).unwrap().remove(0);
+        let mut form = dated("2026-12-29");
+        assert_eq!(changed(&plain, &form, "later").unwrap(), plain);
+
+        form.games[0].decided_by = Some(DecidedBy::Mistake);
+        let chosen = changed(&plain, &form, "later").unwrap();
+        assert_eq!(
+            (chosen.decided_by, chosen.format, chosen.log.len()),
+            (Some(DecidedBy::Mistake), 2, 2)
+        );
+        assert_eq!(changed(&chosen, &form, "still later").unwrap(), chosen);
+
+        form.games[0].decided_by = None;
+        let back = changed(&chosen, &form, "still later").unwrap();
+        assert_eq!((back.decided_by, back.format, back.log.len()), (None, 1, 3));
     }
 
     #[test]
