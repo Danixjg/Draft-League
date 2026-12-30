@@ -5,7 +5,7 @@ use crate::draft_view::{name_of, side_view, SideView};
 use crate::scrim_form::{newest_first, saved_form, saved_picks, PickForm, ScrimFormView};
 use champions::Champions;
 use core_model::{ChampionId, Side};
-use scrims::Scrim;
+use scrims::{DecidedBy, Scrim};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashSet};
@@ -19,6 +19,7 @@ pub struct ScrimFilter {
     pub player: Option<String>,
     /// The id of a champion one of ours picked; with `player`, that player picked it.
     pub champion: Option<String>,
+    pub decided_by: Option<DecidedBy>,
 }
 
 impl ScrimFilter {
@@ -32,7 +33,8 @@ impl ScrimFilter {
                     && (self.player.is_none() || self.player == p.player)
                     && self.champion.as_ref().is_none_or(|c| *c == p.champion.0)
             });
-        them && patch && pick
+        let how = self.decided_by.is_none() || self.decided_by == s.decided_by;
+        them && patch && pick && how
     }
 }
 
@@ -62,6 +64,8 @@ pub struct ScrimsView {
     pub games: u32,
     pub wins: u32,
     pub known_results: u32,
+    /// How the lost games of the list were lost; empty while none of them says.
+    pub lost: Vec<LostBy>,
     /// Newest first.
     pub rows: Vec<ScrimRow>,
     pub opponents: Vec<String>,
@@ -75,6 +79,14 @@ pub struct ScrimsView {
     pub folder: String,
     /// Files that aren't games this app can read, as "name: why".
     pub unreadable: Vec<String>,
+}
+
+/// The lost games that one thing decided.
+#[derive(Serialize, specta::Type, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LostBy {
+    /// `None` for those that don't say.
+    pub by: Option<DecidedBy>,
+    pub games: u32,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
@@ -115,7 +127,6 @@ pub fn scrims_view(
         .into_iter()
         .filter(|s| filter.keeps(s))
         .collect();
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let wins = kept.iter().filter(|s| s.we_won == Some(true)).count();
     let known = kept.iter().filter(|s| s.we_won.is_some()).count();
     let opponents: BTreeSet<&str> = scrims.iter().map(|s| s.them.as_str()).collect();
@@ -129,6 +140,7 @@ pub fn scrims_view(
         games: count(kept.len()),
         wins: count(wins),
         known_results: count(known),
+        lost: lost_games(&kept),
         rows: kept.iter().map(|s| row(s, champions)).collect(),
         opponents: opponents.into_iter().map(str::to_string).collect(),
         patches: patches(scrims),
@@ -137,6 +149,33 @@ pub fn scrims_view(
         folder,
         unreadable,
     }
+}
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The lost ones of `games` by what decided them, without those nothing decided.
+fn lost_games(games: &[&Scrim]) -> Vec<LostBy> {
+    use DecidedBy::{Draft, EarlyGame, Fight, Mistake};
+    let lost = || games.iter().filter(|s| s.we_won == Some(false));
+    if lost().all(|s| s.decided_by.is_none()) {
+        return Vec::new();
+    }
+    [
+        Some(Draft),
+        Some(EarlyGame),
+        Some(Fight),
+        Some(Mistake),
+        None,
+    ]
+    .into_iter()
+    .map(|by| LostBy {
+        by,
+        games: count(lost().filter(|s| s.decided_by == by).count()),
+    })
+    .filter(|l| l.games > 0)
+    .collect()
 }
 
 /// The game opened: its draft, who entered and changed it, and the form to correct it
@@ -423,6 +462,48 @@ mod tests {
         };
         let v = view(&four(), &filter);
         assert_eq!((v.total, counts(&v)), (4, (0, 0, 0)));
+    }
+
+    #[test]
+    fn lost_games_are_counted_by_what_decided_them() {
+        let mut games: Vec<Scrim> = (1..=5).map(|n| scrim("a", n, "2026-12-01")).collect();
+        let how = [
+            Some(DecidedBy::Mistake),
+            None,
+            Some(DecidedBy::Draft),
+            Some(DecidedBy::Draft),
+        ];
+        for (game, by) in games.iter_mut().zip(how) {
+            (game.we_won, game.decided_by) = (Some(false), by);
+        }
+        // A win doesn't count here, whatever decided it.
+        games[4].decided_by = Some(DecidedBy::Fight);
+        let lost = |v: &ScrimsView| v.lost.iter().map(|l| (l.by, l.games)).collect::<Vec<_>>();
+        assert_eq!(
+            lost(&all(&games)),
+            [
+                (Some(DecidedBy::Draft), 2),
+                (Some(DecidedBy::Mistake), 1),
+                (None, 1)
+            ]
+        );
+        let filter = ScrimFilter {
+            decided_by: Some(DecidedBy::Draft),
+            ..Default::default()
+        };
+        let v = view(&games, &filter);
+        assert_eq!(
+            (ids(&v), lost(&v)),
+            (vec!["a-4", "a-3"], vec![(Some(DecidedBy::Draft), 2)])
+        );
+    }
+
+    #[test]
+    fn nothing_is_said_about_lost_games_when_nobody_entered_why() {
+        assert!(
+            all(&four()).lost.is_empty(),
+            "one is lost, without the choice"
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 // Pure helpers for scrims: what is left to save, correcting the form, and the times of a log.
-import type { DecidedBy, PickForm, Role, SeriesView } from './bindings'
+import type { DecidedBy, LostBy, PickForm, Role, SeriesView } from './bindings'
 
 /** What a coach can say decided a game, as worded and ordered in the lists. */
 export const DECIDED: Record<DecidedBy, string> = {
@@ -7,6 +7,19 @@ export const DECIDED: Record<DecidedBy, string> = {
   EarlyGame: 'The early game',
   Fight: 'A team fight',
   Mistake: 'One mistake',
+}
+
+/** A choice's words inside a sentence: "the draft". */
+export function inSentence(by: DecidedBy): string {
+  return DECIDED[by].charAt(0).toLowerCase() + DECIDED[by].slice(1)
+}
+
+/** How the lost games were lost, as one line; `null` when there is nothing to say. */
+export function lostLine(lost: LostBy[]): string | null {
+  if (!lost.length) return null
+  const total = lost.reduce((sum, l) => sum + l.games, 0)
+  const parts = lost.map((l) => `${l.by ? inSentence(l.by) : 'not entered'} ${l.games}`)
+  return `Lost ${total}: ${parts.join(' · ')}`
 }
 
 /** "2", "2 and 4", "1, 2 and 3". */

@@ -1,12 +1,12 @@
-<!-- Scrims: the saved practice games, newest first, narrowed by opponent, patch, player and
-     champion. A row opens the whole game, to read, correct or delete it
+<!-- Scrims: the saved practice games, newest first, narrowed by opponent, patch, player,
+     champion and what decided them. A row opens the whole game, to read, correct or delete it
      (specs/14-scrims.md, "Scrims (new screen)"). -->
 <script lang="ts">
   import Icon from '../lib/Icon.svelte'
   import ScrimForm from '../lib/ScrimForm.svelte'
   import Wins from '../lib/Wins.svelte'
-  import { commands, type ScrimForm as ScrimFormData, type ScrimView, type ScrimsView, type SideView } from '../lib/bindings'
-  import { when } from '../lib/scrims'
+  import { commands, type DecidedBy, type ScrimForm as ScrimFormData, type ScrimView, type ScrimsView, type SideView } from '../lib/bindings'
+  import { DECIDED, inSentence, lostLine, when } from '../lib/scrims'
   import TeamColumn from './draft/TeamColumn.svelte'
 
   // The filters; empty means all.
@@ -14,6 +14,9 @@
   let patch = $state('')
   let player = $state('')
   let champion = $state('')
+  let decided = $state('')
+  // All four, whatever the games have.
+  const choices = Object.entries(DECIDED).map(([id, name]) => ({ id, name }))
 
   let list = $state.raw<ScrimsView | null>(null)
   let listError = $state<string | null>(null)
@@ -21,7 +24,7 @@
 
   /** Load the list with the filters as they are. Only the latest answer counts. */
   async function load() {
-    const filter = { them: them || null, patch: patch || null, player: player || null, champion: champion || null }
+    const filter = { them: them || null, patch: patch || null, player: player || null, champion: champion || null, decided_by: (decided || null) as DecidedBy | null }
     const mine = ++asked
     try {
       const answer = await commands.scrimsIndex(filter)
@@ -137,7 +140,7 @@
   <div class="opened panel" role="group" aria-labelledby="opened-title">
     <div class="heading">
       <h2 id="opened-title" tabindex="-1" use:focus>{row.date} · {row.them} · Game {row.game}</h2>
-      <span class="muted">{row.side} side · {result(row.we_won)}{view.edit.form.patch && ` · Patch ${view.edit.form.patch}`}</span>
+      <span class="muted">{row.side} side · {result(row.we_won)}{entered.decided_by && ` · Decided by ${inSentence(entered.decided_by)}`}{view.edit.form.patch && ` · Patch ${view.edit.form.patch}`}</span>
       <button disabled={busy} onclick={close}>Close</button>
     </div>
     <div class="detail">
@@ -201,7 +204,10 @@
       {@render filter('Patch', patch, (v) => (patch = v), list.patches.map((p) => ({ id: p, name: p })))}
       {@render filter('Player', player, (v) => (player = v), list.players.map((p) => ({ id: p, name: p })))}
       {@render filter('Champion', champion, (v) => (champion = v), list.champions)}
+      {@render filter('Decided by', decided, (v) => (decided = v), choices)}
     </div>
+    {@const lost = lostLine(list.lost)}
+    {#if lost}<p class="muted">{lost}</p>{/if}
   {/if}
 
   {#if listError}<p class="error" role="alert">{listError}</p>{/if}

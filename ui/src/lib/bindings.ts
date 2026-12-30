@@ -255,6 +255,13 @@ export type LogLine = {
 	at: string,
 };
 
+/**  The lost games that one thing decided. */
+export type LostBy = {
+	/**  `None` for those that don't say. */
+	by: DecidedBy | null,
+	games: number,
+};
+
 /**  Picked into the lane opponent's champion, or next to the lane partner's, more than usual. */
 export type MatchupView = {
 	champion: string,
@@ -516,6 +523,7 @@ export type ScrimFilter = {
 	player: string | null,
 	/**  The id of a champion one of ours picked; with `player`, that player picked it. */
 	champion: string | null,
+	decided_by: DecidedBy | null,
 };
 
 /**  What the coach fills in and saves. */
@@ -572,6 +580,8 @@ export type ScrimsView = {
 	games: number,
 	wins: number,
 	known_results: number,
+	/**  How the lost games of the list were lost; empty while none of them says. */
+	lost: LostBy[],
 	/**  Newest first. */
 	rows: ScrimRow[],
 	opponents: string[],
