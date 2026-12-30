@@ -1,6 +1,6 @@
 # 15 — How the game went
 
-**Status:** draft of December 30, 2026, waiting for approval. Nothing of it is built.
+**Status:** approved December 30, 2026. Nothing of it is built yet.
 
 ## Why
 A lost game says little about the draft if the team was winning and threw it away. The user's words: *"Suppose that someone made a fatal mistake, it wouldn't be in the draft selection's fault but rather the player."*
