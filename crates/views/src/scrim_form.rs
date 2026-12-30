@@ -8,7 +8,7 @@ use crate::team_view::{find_team, KnownTeam};
 use champions::Champions;
 use core_model::{day, ActionKind, ChampionId, GameRecord, Role, Side};
 use draft_engine::{is_skipped_ban, DraftModel, SeriesGame, ROLES};
-use scrims::{Entry, Played, Scrim, ScrimError, Taken, FORMAT};
+use scrims::{Entry, Played, Scrim, ScrimError, Taken};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -400,7 +400,7 @@ fn drafted(game: &SeriesGame, number: u8, us: &str, block: &str) -> Scrim {
         })
         .collect();
     Scrim {
-        format: FORMAT,
+        format: scrims::format_of(None),
         id: scrims::id(block, number),
         block: block.to_string(),
         game: number,
@@ -412,6 +412,7 @@ fn drafted(game: &SeriesGame, number: u8, us: &str, block: &str) -> Scrim {
         draft,
         picks: Vec::new(),
         we_won: None,
+        decided_by: None,
         note: String::new(),
         log: Vec::new(),
     }

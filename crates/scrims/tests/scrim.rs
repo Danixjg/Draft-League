@@ -2,7 +2,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use core_model::{ActionKind, ChampionId, Role, Side};
-use scrims::{from_text, to_text, Entry, Played, Scrim, Taken, FORMAT};
+use scrims::{format_of, from_text, to_text, DecidedBy, Entry, Played, Scrim, Taken, FORMAT};
 
 fn champion(name: &str) -> ChampionId {
     ChampionId(name.into())
@@ -56,7 +56,7 @@ fn scrim() -> Scrim {
         player: player.map(String::from),
     };
     Scrim {
-        format: FORMAT,
+        format: format_of(None),
         id: scrims::id("b1", 2),
         block: "b1".into(),
         game: 2,
@@ -83,6 +83,7 @@ fn scrim() -> Scrim {
             )
             .collect(),
         we_won: Some(true),
+        decided_by: None,
         note: "Invented".into(),
         log: vec![Entry {
             by: "Coach A".into(),
@@ -109,8 +110,29 @@ fn a_game_reads_back_the_same() {
 
 #[test]
 fn a_newer_file_says_so_whatever_else_is_in_it() {
-    let e = from_text(r#"{"format":2,"kind":"something new"}"#).unwrap_err();
+    let text = format!(r#"{{"format":{},"kind":"something new"}}"#, FORMAT + 1);
+    let e = from_text(&text).unwrap_err();
     assert_eq!(e.to_string(), "it was saved by a newer version of this app");
+}
+
+#[test]
+fn what_decided_a_game_is_kept_with_the_next_format_number() {
+    let mut game = scrim();
+    game.decided_by = Some(DecidedBy::EarlyGame);
+    game.format = format_of(game.decided_by);
+    assert_eq!(game.format, 2);
+    let text = to_text(&game).unwrap();
+    assert!(text.contains(r#""decided_by": "EarlyGame""#), "{text}");
+    assert_eq!(from_text(&text).unwrap(), game);
+}
+
+#[test]
+fn a_game_without_it_is_written_as_before() {
+    let game = scrim();
+    assert_eq!(game.format, 1);
+    let text = to_text(&game).unwrap();
+    assert!(!text.contains("decided_by"), "{text}");
+    assert_eq!(from_text(&text).unwrap().decided_by, None);
 }
 
 #[test]

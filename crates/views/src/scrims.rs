@@ -231,7 +231,7 @@ mod tests {
     use champions::Champions;
     use core_model::{ActionKind, ChampionId, Side};
     use draft_engine::{DraftState, ROLES};
-    use scrims::{Entry, Played, Scrim, Taken, FORMAT};
+    use scrims::{Entry, Played, Scrim, Taken};
 
     const OURS: [&str; 5] = ["Gnar", "Vi", "Azir", "Ashe", "Neeko"];
     const THEIRS: [&str; 5] = ["Rumble", "Sejuani", "Ahri", "Jinx", "Rakan"];
@@ -285,7 +285,7 @@ mod tests {
             }
         }
         let scrim = Scrim {
-            format: FORMAT,
+            format: scrims::format_of(None),
             id: scrims::id(block, game),
             block: block.into(),
             game,
@@ -297,6 +297,7 @@ mod tests {
             draft,
             picks,
             we_won: Some(true),
+            decided_by: None,
             note: String::new(),
             log: vec![Entry {
                 by: "Coach A".into(),
