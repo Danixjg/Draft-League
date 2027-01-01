@@ -4,17 +4,19 @@
 //! order; `team-!picked-character` / `team-!banned-character` undo the latest
 //! matching action of a game that hasn't started. Teams, sides, participants and
 //! winner come from the last full `seriesState` of the session. Roles are inferred per
-//! team ([`crate::roles`]), first objectives read by [`crate::firsts`]. Games rolled back with
+//! team ([`crate::roles`]), first objectives read by [`crate::firsts`] and how the game went
+//! by [`crate::course`]. Games rolled back with
 //! `series-!started-game`, or missing from that final state, are dropped.
 
+use crate::course::{CourseLog, TeamGold};
 use crate::envelope::{Event, FeedReader};
 use crate::error::GridError;
 use crate::firsts::{parse_side, Firsts};
 use crate::roles::{apart, assign, RoleEvidence, LANING_WINDOW};
 use champions::Champions;
 use core_model::{
-    ActionKind, ChampionId, Course, Draft, DraftAction, GameId, GameRecord, GameRef, Participant,
-    PlayerId, SeriesId, Side, TeamId,
+    ActionKind, ChampionId, Draft, DraftAction, GameId, GameRecord, GameRef, Participant, PlayerId,
+    SeriesId, Side, TeamId,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -60,6 +62,7 @@ struct LightState {
 struct LightGame {
     id: Option<String>,
     clock: Option<LightClock>,
+    teams: Option<Vec<TeamGold>>,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +128,7 @@ struct GameAcc {
     draft: Vec<RawDraft>,
     clock: u32,
     firsts: Firsts,
+    course: CourseLog,
     won_team: Option<String>,
     roles: HashMap<String, RoleEvidence>,
     /// Player positions per event in the laning window.
@@ -167,6 +171,8 @@ impl SessionAcc {
                 if let Some(s) = secs {
                     acc.clock = s.max(0.0) as u32;
                     acc.firsts.set_clock(s, envelope);
+                    let teams = g.teams.as_deref().unwrap_or_default();
+                    acc.course.read(s, envelope, teams);
                 }
                 current = Some(id);
             }
@@ -174,6 +180,7 @@ impl SessionAcc {
         }
         if let Some(game) = self.on.as_ref().and_then(|id| self.games.get_mut(id)) {
             game.firsts.apply(e);
+            game.course.apply(e);
         }
         if let (Some(gid), Some(raw)) = (&current, &e.series_state) {
             let clock = self.games.get(gid).map_or(0, |g| g.clock);
@@ -408,10 +415,10 @@ impl Builder<'_> {
             patch: fg["titleVersion"]["name"].as_str().map(str::to_string),
             draft: Draft { actions },
             firsts: ga.firsts.finish(&teams, &participants),
+            course: ga.course.finish(&teams, &participants),
             teams,
             participants,
             winner,
-            course: Course::default(),
         })
     }
 }

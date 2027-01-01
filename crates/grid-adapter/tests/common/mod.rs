@@ -214,3 +214,19 @@ pub fn with_side(mut e: Value, side: &str) -> Value {
     e["actor"]["state"]["side"] = json!(side);
     e
 }
+
+/// The game's clock and what both teams have earned by then.
+pub fn gold(clock: u32, blue: u32, red: u32) -> Value {
+    let teams = json!([
+        {"id": BLUE, "totalMoneyEarned": blue},
+        {"id": RED, "totalMoneyEarned": red},
+    ]);
+    let mut state = partial(G, clock);
+    state["seriesState"]["games"][0]["teams"] = teams;
+    event(
+        "player-used-ability",
+        ("player", "p-blue-0"),
+        ("ability", "q"),
+        state,
+    )
+}
