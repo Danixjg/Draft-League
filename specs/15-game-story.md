@@ -70,7 +70,7 @@ that point win about 8 of 10 games.                       At 15:00: Team Y 1,900
 | The losing team, from 10:00 on | Sentence | Share of games |
 |---|---|---|
 | Was never ahead | "Never ahead after 10:00. Team Y was level or behind from then to the end." | 38% |
-| Was ahead, with a chance below 75% | "Was ahead at times. Team Y's best moment was 1,200 gold ahead at 17:30." | 38% |
+| Was ahead, with a chance below 75% | "Was ahead at times. Team Y's best chance after 10:00 was a lead of 1,200 gold at 17:30." | 38% |
 | Had a chance of 75% or more | "Lost from ahead. …", as above | 24% |
 
 - **"8 of 10"** is the chance at that moment, rounded. From 95% on it says "nearly every game".

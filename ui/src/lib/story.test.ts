@@ -18,7 +18,7 @@ it('says how the loser had been doing', () => {
   const line = (best: Best | null) => loserLine({ side: 'Blue', best }, name)
   expect(line(null)).toBe('Never ahead after 10:00. Team Y was level or behind from then to the end.')
   expect(line({ at: 1050, gold: 1200, wins_of_ten: null }))
-    .toBe("Was ahead at times. Team Y's best moment was 1,200 gold ahead at 17:30.")
+    .toBe("Was ahead at times. Team Y's best chance after 10:00 was a lead of 1,200 gold at 17:30.")
   expect(line({ at: 1450, gold: 4100, wins_of_ten: 8 }))
     .toBe('Lost from ahead. Team Y was 4,100 gold ahead at 24:10. Teams that far ahead at that point win about 8 of 10 games.')
   expect(line({ at: 1450, gold: 9000, wins_of_ten: 10 })).toContain('win nearly every game.')

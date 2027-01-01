@@ -13,7 +13,7 @@ export function loserLine(l: Loser, name: Name): string {
   const team = name(l.side)
   if (!l.best) return `Never ahead after 10:00. ${team} was level or behind from then to the end.`
   const { at, gold, wins_of_ten } = l.best
-  if (wins_of_ten === null) return `Was ahead at times. ${team}'s best moment was ${number(gold)} gold ahead at ${clock(at)}.`
+  if (wins_of_ten === null) return `Was ahead at times. ${team}'s best chance after 10:00 was a lead of ${number(gold)} gold at ${clock(at)}.`
   const often = wins_of_ten >= 10 ? 'nearly every game' : `about ${wins_of_ten} of 10 games`
   return `Lost from ahead. ${team} was ${number(gold)} gold ahead at ${clock(at)}. Teams that far ahead at that point win ${often}.`
 }
