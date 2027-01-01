@@ -23,5 +23,9 @@ fn every_public_type_implements_specta_type() {
     is_type::<Participant>();
     is_type::<ObjectiveKind>();
     is_type::<FirstObjective>();
+    is_type::<Course>();
+    is_type::<Death>();
+    is_type::<Objective>();
+    is_type::<Taken>();
     is_type::<GameRecord>();
 }
