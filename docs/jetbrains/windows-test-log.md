@@ -24,25 +24,36 @@ Computer: Intel Core Ultra 7 270K Plus, 32 GB of memory.
 | | The same, after the merge | Passed: 378 passed, 13 ignored | 7 s testing |
 | 3 | `scripts/check.ps1` | Failed the first time (problem 1). Green after the fix. | 1 min 33 s |
 | | The same with `-Installer`, after the merge | Green | 1 min 41 s |
+| | The same again, after the fix of problem 4 | Green | 1 min 4 s |
 | 4 | Inspections | No real problem. See below. | Not timed |
-| 5 | Window list | Seven of nine match. **Restart** and half of **Pictures** are open. See below. | Not timed |
-| 6 | Installer | Built, 3.6 MiB. Not installed yet. | In step 3 |
+| 5 | Window list | Eight of nine match. Half of **Pictures** is open. See below. | Not timed |
+| 6 | Installer | Passed: installed, started from the Start menu, shows the teams after both folders are set, uninstalled. See below. | About 4 min, with the looking around |
 
 ### The window list
 
-What the person at the computer reported. Claude Code can't see the window. The first four were tried on 27 December, the others on 2 January with the merged version.
+What the person at the computer reported, except where it says that Claude Code looked itself: for the last part, the person let it control the screen. The first four were tried on 27 December, the others on 2 January with the merged version.
 
 | Check | Result |
 |---|---|
-| **Start** | Matches: no error, and teams show. How long they took was not noted, and a second start is not tried yet. |
+| **Start** | Matches: no error, and teams show. How long they took the first time was not noted. On a later start they were there within 3 seconds. |
 | **Draft** | Matches: the win chance against LYON says 31% for Cloud9. |
 | **Next games** | Matches: **Game 2** shows five champions for each player. |
 | **A whole game** | Matches: ten champions lock, and the chance goes up. |
-| **Restart** | Open. It was reported to match, but the computer says otherwise: the app was opened only once that day, and its saved draft did not change. |
-| **Pictures** | The icons show. The start without internet is open, for the same reason as **Restart**. |
+| **Restart** | Matches. Claude Code did this with the installed app: four bans in game 2, closed, opened again, and the same four bans were there. Before that it was reported to match, but the app had been opened only once that day, so that report was not counted. |
+| **Pictures** | The icons show. **Open:** the start without internet. It was reported to match, and not counted for the same reason. |
 | **Scout** and **Replay** | Matches |
 | **Settings** | Matches: both folders are right, and the results table shows. |
-| **Size** | Matches, at the smallest window and at 125% and 150%, on a screen of 1920 × 1080. By calculation, at 150% the smallest window is about 60 pixels taller than the room above the taskbar. |
+| **Size** | Matches. The person reported it for the smallest window and for 125% and 150%, on a screen of 2560 × 1440. Claude Code looked at the five screens in the smallest window: nothing overlaps. Smaller screens are open, see problem 5. |
+
+### The installer
+
+Claude Code did this by controlling the screen, with the person's leave.
+
+- **Installing:** four pages, no administrator rights asked for. It goes to `C:\Users\…\AppData\Local\Breaking League`, 15 MB.
+- **First start, from the Start menu:** the champion pictures download by themselves. The app says that the match data and the draft model are missing, and where to set them.
+- **Settings:** after entering both folders and **Save**, the model loads and the teams show, without a restart.
+- **Uninstalling:** the program, its Start menu entry and its place in the list of installed apps are gone. The saved draft, the settings and the pictures stay, unless **Delete the application data** is ticked. A small registry entry with the installer's language stays too.
+- **Not tested:** the warning Windows may give for an installer that was downloaded. This one was built on the same computer, and it isn't signed.
 
 ## Problems
 
@@ -60,11 +71,20 @@ What the person at the computer reported. Claude Code can't see the window. The 
 - **Seen:** after opening the project, git lists `.idea/` as new.
 - **Fix:** ignore it (5e62060). The shared run configurations are in `.run/`.
 
+### 4. An installed app says to train the model, and then doesn't find it
+- **Seen:** **Settings** says "Run `cargo setup` in the project folder, then press Save." That trains the model into the project's `.cache` folder, while an installed app looks in its own.
+- **Fix:** in an installed app it now also says to enter that `.cache` folder (c55a22c), with a test.
+
+### 5. The window may not fit a small laptop screen
+- **Not seen, only calculated:** the smallest window is 1024 × 730 with its title bar. A screen of 1920 × 1080 at 150% has room for 1280 × 672 above the taskbar, and the window opens at 1440 × 900.
+- **Left:** it needs a try at that size, and then a decision about how small the window may be.
+
 ## What RustRover's tools did
 
 - **Run configurations:** started steps 1 and 2. RustRover asks the person to confirm each run. The request from Claude Code timed out while that window was open, but the run still started once it was confirmed.
 - **Test results panel:** gave the count for step 2, because the request that started the tests had timed out.
 - **Inspections:** read every Rust file of the three crates, and their settings files. After the merge they read 59 of the 60 Rust and settings files that had changed, in all crates. The one left out is the `Cargo.toml` of the whole project. While a confirmation window was open they returned nothing, marked as incomplete.
+- **Not used for the last part:** RustRover was closed by then. **Restart**, the installer and the fix of problem 4 were done without it.
 - **Connection:** it ends when RustRover closes. Claude Code can't restore it: the person has to reconnect it under `/mcp`.
 - **Debugger:** not used. The messages were clear enough.
 
@@ -85,5 +105,7 @@ All were weak warnings.
 
 ## Still open
 
-- The rest of step 5, and step 6.
+- **Pictures** after a start without internet.
+- The window on a small laptop screen (problem 5).
 - The download of the match data on Windows.
+- Installing from a downloaded file.
