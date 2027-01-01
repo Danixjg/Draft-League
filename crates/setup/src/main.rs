@@ -2,7 +2,7 @@
 
 use setup::args::{parse, ArgError, Options, USAGE};
 use setup::data::{self, Data, DATA_LICENSE, DATA_REPO};
-use setup::models;
+use setup::models::{self, minutes};
 use setup::tools::{self, run, NPM};
 use setup::website;
 use std::ffi::OsStr;
@@ -48,11 +48,7 @@ fn setup(options: Options) -> Result<(), String> {
 
     step(3, "Draft model");
     let cache = env("BL_CACHE_DIR").map_or_else(|| root.join(".cache"), PathBuf::from);
-    if models::trained(&cache) && !options.retrain {
-        println!("Already trained.");
-    } else {
-        train(&data, &cache)?;
-    }
+    models::ensure(&data, &cache, options.retrain)?;
 
     if options.web {
         step(4, "Web version");
@@ -90,11 +86,6 @@ fn root() -> PathBuf {
 
 fn step(n: u8, what: &str) {
     println!("\n[{n}/4] {what}");
-}
-
-fn minutes(since: Instant) -> String {
-    let s = since.elapsed().as_secs();
-    format!("{} min {:02} s", s / 60, s % 60)
 }
 
 fn get_data(env: Option<&OsStr>, root: &Path) -> Result<PathBuf, String> {
@@ -182,20 +173,4 @@ fn app(root: &Path, verb: &str) -> Command {
         .args(["--bin", "breaking-league"])
         .args(["--features", "tauri/custom-protocol"]);
     command
-}
-
-fn train(data: &Path, cache: &Path) -> Result<(), String> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    println!("Reading every match, then training on them…");
-    let start = Instant::now();
-    models::train(data, cache, threads, &|done, of| {
-        if done % 100 == 0 || done == of {
-            println!("  {done} of {of} ({})", minutes(start));
-        }
-    })?;
-    println!(
-        "Trained in {}. Settings in the app shows how good it is.",
-        minutes(start)
-    );
-    Ok(())
 }

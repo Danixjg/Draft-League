@@ -24,18 +24,19 @@ pub fn add_program_and_data(
     data: &Path,
     cache: &Path,
 ) -> Result<(), String> {
+    add_data(site, data, cache)?;
+    write(&site.join(PROGRAM), &read(program)?)
+}
+
+/// What the page shows: every game in `data`, and the model under `cache`.
+pub fn add_data(site: &Path, data: &Path, cache: &Path) -> Result<(), String> {
     let site_data = collect(data, cache)?;
     let status = site_data.matches.status(&[]);
     println!("{} games.", status.games);
     if let Some(message) = status.message {
         println!("{message}");
     }
-    let write = |name: &str, bytes: &[u8]| {
-        let path = site.join(name);
-        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))
-    };
-    write(PROGRAM, &read(program)?)?;
-    write(DATA, &site_data.to_bytes()?)
+    write(&site.join(DATA), &site_data.to_bytes()?)
 }
 
 fn collect(data: &Path, cache: &Path) -> Result<SiteData, String> {
@@ -59,6 +60,10 @@ fn collect(data: &Path, cache: &Path) -> Result<SiteData, String> {
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]
