@@ -143,3 +143,11 @@ it('keeps the buttons that end a game together, and colours winning and losing',
   expect(buttons.map(text)).toEqual(['We won', 'We lost', 'Next game', 'End series'])
   expect(buttons.map((b) => b.className.match(/result-\w+/)?.[0])).toEqual(['result-won', 'result-lost', undefined, undefined])
 })
+
+it('keeps the locked champions of both teams beside the name of their game', () => {
+  const locked = ['Ahri', 'Jinx'].map((c, i) => ({ champion: c, name: c, game: 1, ours: i === 0 }))
+  const game = render({ locked }).querySelector('.locked .game')!
+  expect([...game.children].map((el) => el.classList[0])).toEqual(['name', 'teams'])
+  // In one box, so that a row that moves down starts where the one above it does.
+  expect([...game.querySelectorAll('.teams > .team > span')].map((el) => el.getAttribute('title'))).toEqual(['Ahri', 'Jinx'])
+})
