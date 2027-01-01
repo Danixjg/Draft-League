@@ -1,6 +1,6 @@
 # 15 — How the game went
 
-**Status:** approved December 30, 2026. Both parts are built, as designed here. Part A (Replay) still has to pass its last test: ten games that a coach remembers ([below](#it-has-to-earn-its-place)).
+**Status:** approved December 30, 2026. Both parts are built, as designed here. Part A (Replay) passed its last test, ten games that a coach remembers, on January 1, 2027 ([below](#it-has-to-earn-its-place)).
 
 ## Why
 A lost game says little about the draft if the team was winning and threw it away. The user's words: *"Suppose that someone made a fatal mistake, it wouldn't be in the draft selection's fault but rather the player."*
@@ -110,7 +110,7 @@ On all 1,697 valid games, with the weights learned on 1,347 of them and checked 
 ### It has to earn its place
 Both must hold before it is merged:
 1. On the held-out games, the chance given and the share won differ by at most 5 points in each row of the table above.
-2. **A coach opens ten games they remember.** In at least nine, the sentence is right and the swings include the moment they would name. If not, part A is left out and the result is written here. (The approved design said eight; raised to nine on January 1, 2027, before any result was reported.)
+2. **A coach opens ten games they remember.** In at least nine, the sentence is right and the swings include the moment they would name. If not, part A is left out and the result is written here. (The approved design said eight; raised to nine on January 1, 2027, before any result was reported.) **Passed on January 1, 2027:** nine or more of the ten were right, as reported by the person who checked them. Which games they were wasn't written down.
 
 ### Limits to say out loud
 - Gold doesn't show everything. Baron's and the Elder Dragon's strength, a dragon soul and stronger late-game champions aren't in it.
