@@ -77,7 +77,7 @@
     <div class="panel">
       <h2>Draft model</h2>
       {#if view.model.problem}
-        <p class="bad">Not loaded: {view.model.problem}. Run <code>cargo setup</code> in the project folder, then press Save.</p>
+        <p class="bad">Not loaded: {view.model.problem}. Run <code>cargo setup</code> in the project folder{#if view.cache_dir.source === 'AppData'}, enter its <code>.cache</code> folder above{/if}, then press Save.</p>
       {:else}
         <p class="ok">Loaded</p>
       {/if}
