@@ -8,7 +8,15 @@
 </script>
 
 <div class="team {team.side.toLowerCase()}">
-  <h2>{name ?? `${team.side} side`} {#if team.ours && !name}<span class="tag">You</span>{/if} {#if team.first}<span class="tag">Drafts first</span>{/if}</h2>
+  {#if name}
+    <div class="named">
+      <h2 title={name}>{name}</h2>
+      <!-- On both teams, or one's bans and picks would sit lower than the other's. -->
+      <div class="tags">{#if team.first}<span class="tag">Drafts first</span>{/if}</div>
+    </div>
+  {:else}
+    <h2>{team.side} side {#if team.ours}<span class="tag">You</span>{/if} {#if team.first}<span class="tag">Drafts first</span>{/if}</h2>
+  {/if}
   <ul class="bans" aria-label="{team.side} bans">
     {#each team.bans as b, i (i)}
       <li class:active={b.active}>
@@ -40,10 +48,14 @@
   .team { display: flex; flex-direction: column; gap: 12px; width: 260px; flex: none; }
   .blue h2 { color: var(--blue-side); }
   .red h2 { color: var(--red-side); text-align: right; }
+  .named h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tags { height: 20px; }
+  .red .tags { text-align: right; }
   .red .picks li { flex-direction: row-reverse; text-align: right; }
   .red .bans { flex-direction: row-reverse; }
   .tag {
-    font-family: Inter, 'Segoe UI', sans-serif; font-size: 11px; color: var(--gold); border: 1px solid var(--frame-strong);
+    font-family: Inter, 'Segoe UI', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--gold); border: 1px solid var(--frame-strong);
     padding: 0 6px; margin: 0 2px; vertical-align: middle; white-space: nowrap;
   }
   ul, ol { list-style: none; margin: 0; padding: 0; }

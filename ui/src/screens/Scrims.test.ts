@@ -91,6 +91,15 @@ it('lists the games, with a sentence for screen readers, and counts them', async
   expect(text(target)).toContain('C:\\app\\scrims')
 })
 
+it('colours a win and a loss, and nothing else', async () => {
+  backend.scrimsIndex.mockResolvedValue(list({ rows: [row('a'), row('b', { we_won: false }), row('c', { we_won: null })] }))
+  const target = await open()
+  const coloured = (el: Element) => [...el.querySelectorAll('.result-won, .result-lost')].map((r) => [text(r), r.className.match(/result-\w+/)![0]])
+  expect(rows(target).map(coloured)).toEqual([[['Won', 'result-won']], [['Lost', 'result-lost']], []])
+  backend.scrimOpen.mockResolvedValueOnce(opened('b', { we_won: false }))
+  expect(coloured((await openGame(target)).querySelector('.heading')!)).toEqual([['Lost', 'result-lost']])
+})
+
 it('leaves out the wins when no result is known', async () => {
   backend.scrimsIndex.mockResolvedValue(list({ games: 1, wins: 0, known_results: 0 }))
   const target = await open()

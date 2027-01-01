@@ -96,6 +96,7 @@ it('steps with the buttons and the arrow keys, over the end of a game', () => {
   expect(target.querySelector('.center')?.textContent).toContain('In game 1')
   press('ArrowRight')
   expect(target.querySelector('.controls [aria-pressed="true"]')?.textContent).toBe('Game 2 · won')
+  expect([...target.querySelectorAll('.controls .chip span')].map((r) => [r.textContent, r.classList[0]])).toEqual([['lost', 'result-lost'], ['won', 'result-won']])
   press('ArrowLeft')
   expect(line()).toContain('Draft complete')
   target.querySelectorAll<HTMLButtonElement>('.turns button')[1].click()

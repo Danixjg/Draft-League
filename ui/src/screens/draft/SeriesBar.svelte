@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { SeriesView } from '../../lib/bindings'
   import { firstSelection, seriesLabel } from '../../lib/draft'
+  import { resultClass } from '../../lib/result'
   import { saveLabel, unsavedText } from '../../lib/scrims'
   import { WEB } from '../../lib/web'
   import Chance from './Chance.svelte'
@@ -58,15 +59,17 @@
     <div class="row">
       <strong>{seriesLabel(series)}</strong>
       {#if series.chance}<Chance chance={series.chance} {us} {them} />{/if}
-      <span class="spacer"></span>
-      {#if !series.over}
-        <span class="muted">Game finished:</span>
-        <button disabled={!series.can_next} onclick={() => onnext(true)}>We won</button>
-        <button disabled={!series.can_next} onclick={() => onnext(false)}>We lost</button>
-        <button disabled={!series.can_next} onclick={() => onnext(null)} title="Next game without a result">Next game</button>
-      {/if}
-      {#if label}<button class="action" onclick={onscrim}>{label}</button>{/if}
-      <button onclick={end}>{series.scrim ? 'End scrim' : 'End series'}</button>
+      <!-- Together, so that a narrow window moves all of them to the next line. -->
+      <div class="finish">
+        {#if !series.over}
+          <span class="muted">Game finished:</span>
+          <button class={resultClass(true)} disabled={!series.can_next} onclick={() => onnext(true)}>We won</button>
+          <button class={resultClass(false)} disabled={!series.can_next} onclick={() => onnext(false)}>We lost</button>
+          <button disabled={!series.can_next} onclick={() => onnext(null)} title="Next game without a result">Next game</button>
+        {/if}
+        {#if label}<button class="action" onclick={onscrim}>{label}</button>{/if}
+        <button onclick={end}>{series.scrim ? 'End scrim' : 'End series'}</button>
+      </div>
     </div>
     {#if asking && unsaved}
       <div class="row ask" role="alert">
@@ -101,8 +104,8 @@
 <style>
   .choice { margin: 8px 0 0; font-size: 13px; color: var(--gold-bright); }
   .series { display: flex; flex-direction: column; gap: 8px; }
-  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .spacer { flex: 1; }
+  .row, .finish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .finish { margin-left: auto; justify-content: flex-end; }
   .ask { color: var(--gold-bright); font-size: 13px; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
   .muted { color: var(--muted); font-size: 12px; }

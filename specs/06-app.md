@@ -4,6 +4,7 @@
 - **Tauri 2.** `crates/app` owns all state; pure functions in `crates/views` turn it into what the screens show, tested without a window. The web version runs on the same functions (specs/12-web.md). `ui/` (TypeScript, Vite, Svelte 5) renders what the backend returns.
 - **Commands and types** are generated into `ui/src/lib/bindings.ts` with `tauri-specta`, so the two sides can't drift: `UPDATE_BINDINGS=1 cargo test -p app bindings`.
 - **Icons** come from the cached sprite sheets through Tauri's asset protocol. `<Icon name size>` draws a circle with a ring in the team's colour, greyscale when banned, initials while a sheet is missing. Always set `aria-label`.
+- **Won is green and lost is orange** (`--won`, `--lost`), apart from the colours of the sides, because red can win. Never by colour alone: the word, or a filled dot and a ring.
 
 ## Start-up
 - A missing or outdated model doesn't stop the app: suggestions come without statistics, a banner says so, and Settings says why.
