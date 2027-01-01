@@ -11,7 +11,7 @@ export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(
 
 export function loserLine(l: Loser, name: Name): string {
   const team = name(l.side)
-  if (!l.best) return `Never ahead. ${team} was behind from 10:00 to the end.`
+  if (!l.best) return `Never ahead after 10:00. ${team} was level or behind from then to the end.`
   const { at, gold, wins_of_ten } = l.best
   if (wins_of_ten === null) return `Was ahead at times. ${team}'s best moment was ${number(gold)} gold ahead at ${clock(at)}.`
   const often = wins_of_ten >= 10 ? 'nearly every game' : `about ${wins_of_ten} of 10 games`
@@ -60,7 +60,7 @@ export function swingLines(s: SwingStory, name: Name): string[] {
 }
 
 /** The lead as two areas around the line of 0: blue's above it, red's below, on one scale. */
-export function curve(lead: number[], width: number, height: number): { blue: string; red: string; zero: number } {
+export function curve(lead: number[], width: number, height: number): { blue: string; red: string } {
   const zero = height / 2
   const most = Math.max(0, ...lead.map(Math.abs))
   const scale = most ? zero / most : 0
@@ -79,5 +79,5 @@ export function curve(lead: number[], width: number, height: number): { blue: st
     const edge = points.map(([x, gold]) => `L${round(x)},${round(zero - keep(gold) * scale)}`).join('')
     return `M0,${zero}${edge}L${width},${zero}Z`
   }
-  return { blue: area((gold) => Math.max(gold, 0)), red: area((gold) => Math.min(gold, 0)), zero }
+  return { blue: area((gold) => Math.max(gold, 0)), red: area((gold) => Math.min(gold, 0)) }
 }

@@ -139,6 +139,27 @@ it('plays on by itself and stops at the end', () => {
   expect([play.textContent, play.disabled]).toEqual(['Play', true])
 })
 
+it('stays on how a game went for four turns before it plays on', () => {
+  vi.useFakeTimers()
+  const wait = (ms: number) => {
+    vi.advanceTimersByTime(ms)
+    flushSync()
+  }
+  const game = () => target.querySelector('.controls [aria-pressed="true"]')?.textContent
+  click('Play')
+  wait(2500)
+  wait(2500)
+  expect(line()).toBe('Draft complete LYON won this game.')
+  wait(9999)
+  expect([game(), line()]).toEqual(['Game 1 · lost', 'Draft complete LYON won this game.'])
+  wait(1)
+  expect(game()).toBe('Game 2 · won')
+  expect(line()).toContain('Cloud9 picked Azir')
+  // A turn is as long as before.
+  wait(2500)
+  expect(line()).toContain('Zed')
+})
+
 const panel = () => target.querySelector('.story')
 const text = (selector: string) => [...target.querySelectorAll(selector)].map((e) => e.textContent?.replace(/\s+/g, ' ').trim())
 const choose = (select: number, value: string) => {
@@ -219,6 +240,24 @@ it('lists the swings in order and marks only a clearly biggest one', async () =>
   await open({ ...story, biggest: null })
   expect(panel()!.textContent).not.toContain('biggest')
   expect(panel()!.textContent).not.toContain('No single big swing.')
+})
+
+it('lowers a number only when the one before it is near', async () => {
+  const [first] = story.swings!
+  // Of 2,020 seconds, the middles are at 74%, 80% and 91%.
+  const swings = [first, { ...first, from: 1600, to: 1650 }, { ...first, from: 1800, to: 1890 }]
+  await open({ ...story, swings })
+  const marks = [...target.querySelectorAll<HTMLElement>('.story .chart .num')]
+  expect(marks.map((n) => [n.textContent, n.style.getPropertyValue('--row')])).toEqual([['1', '0'], ['2', '1'], ['3', '0']])
+})
+
+it('says what needs the draft model, and still draws the curve', async () => {
+  await open({ ...story, loser: null, swings: null, biggest: null })
+  expect(text('.story > p')).toEqual(['The sentence about the losing team and the biggest swings need the draft model. Run cargo setup.'])
+  expect(text('.story > p code')).toEqual(['cargo setup'])
+  expect(text('.story .said')).toEqual(['At 15:00: Cloud9 1,900 ahead'])
+  expect(panel()!.querySelectorAll('[role="img"] path')).toHaveLength(2)
+  expect(panel()!.querySelectorAll('ol, .num, .span')).toHaveLength(0)
 })
 
 it('says so when no swing stood out', async () => {

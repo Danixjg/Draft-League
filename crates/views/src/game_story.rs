@@ -21,15 +21,17 @@ const NEARLY_ALL: f32 = 0.95;
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
 pub struct GameStory {
     pub length: u32,
-    /// Blue's gold less red's, every 10 seconds from 0:00.
+    /// Blue's gold less red's, every 10 seconds from 0:00. The last entry is the end of the
+    /// game, not a full 10 seconds after the one before.
     pub lead: Vec<i32>,
-    /// `None` without a result, or for a game that ended before 10:00.
+    /// `None` without a result, for a game that ended before 10:00, or without a trained
+    /// model.
     pub loser: Option<Loser>,
     /// Blue's lead at 15:00; `None` if the game had ended.
     pub at_15: Option<i32>,
-    /// In time order.
-    pub swings: Vec<SwingStory>,
-    /// The one in `swings` that was clearly the biggest.
+    /// In time order; `None` without a trained model.
+    pub swings: Option<Vec<SwingStory>>,
+    /// The one in `swings` that was clearly the biggest; `None` also without a trained model.
     pub biggest: Option<u32>,
 }
 
@@ -77,8 +79,13 @@ pub struct FirstDeath {
     pub name: String,
 }
 
-/// `None` for a game without gold.
-pub fn game_story(g: &GameRecord, weights: &Weights, champions: &Champions) -> Option<GameStory> {
+/// `None` for a game without gold. `weights` is `None` without a trained model: then only
+/// what the data itself shows is told, the length, the lead and `at_15`.
+pub fn game_story(
+    g: &GameRecord,
+    weights: Option<&Weights>,
+    champions: &Champions,
+) -> Option<GameStory> {
     let gold = g.course.gold();
     if gold.is_empty() {
         return None;
@@ -88,27 +95,30 @@ pub fn game_story(g: &GameRecord, weights: &Weights, champions: &Champions) -> O
         .iter()
         .map(|&[blue, red]| blue as i32 - red as i32)
         .collect();
-    let chances = weights.game_chances(&gold);
-    let loser = g
-        .winner
-        .filter(|_| length >= LOSER_FROM_S)
-        .map(|winner| loser(winner.opponent(), &lead, &chances, length));
+    let chances = weights.map(|w| w.game_chances(&gold));
+    let loser = chances
+        .as_ref()
+        .zip(g.winner.filter(|_| length >= LOSER_FROM_S))
+        .map(|(chances, winner)| loser(winner.opponent(), &lead, chances, length));
     let at_15 = lead
         .get((EARLY_END_S / COURSE_STEP_S) as usize)
         .filter(|_| length >= EARLY_END_S)
         .map(|&l| hundreds(l));
-    let found = swings(&chances);
-    let shown = &found.shown;
-    let swings = (0..shown.len())
-        .map(|i| swing_story(g, champions, &lead, shown, i))
-        .collect();
+    let found = chances.as_deref().map(swings);
+    let told = found.as_ref().map(|found| {
+        (0..found.shown.len())
+            .map(|i| swing_story(g, champions, &lead, &found.shown, i))
+            .collect()
+    });
     Some(GameStory {
         length,
         lead,
         loser,
         at_15,
-        swings,
-        biggest: found.biggest.and_then(|i| u32::try_from(i).ok()),
+        swings: told,
+        biggest: found
+            .and_then(|f| f.biggest)
+            .and_then(|i| u32::try_from(i).ok()),
     })
 }
 
@@ -242,7 +252,11 @@ mod tests {
     }
 
     fn story(g: &GameRecord) -> GameStory {
-        game_story(g, &Weights::default(), &champs()).unwrap()
+        game_story(g, Some(&Weights::default()), &champs()).unwrap()
+    }
+
+    fn swings_of(s: &GameStory) -> &[SwingStory] {
+        s.swings.as_deref().unwrap()
     }
 
     /// Half an hour that red won.
@@ -285,7 +299,7 @@ mod tests {
             lead: [4100, -300],
             first_death: None,
         };
-        assert_eq!((s.swings, s.biggest), (vec![swing], Some(0)));
+        assert_eq!((s.swings, s.biggest), (Some(vec![swing]), Some(0)));
     }
 
     #[test]
@@ -315,6 +329,17 @@ mod tests {
             lost_by_blue(|t| if t < 600 { 1000 } else { -1000 }).best,
             None
         );
+    }
+
+    #[test]
+    fn the_loser_counts_as_ahead_from_exactly_ten_minutes_and_50_gold() {
+        let s = story(&game(
+            course(1800, |t| if t == 600 { 50 } else { 0 }),
+            Some(Red),
+        ));
+        assert_eq!(s.lead[60], 50);
+        let best = s.loser.unwrap().best.unwrap();
+        assert_eq!((best.at, best.gold), (600, 100));
     }
 
     #[test]
@@ -376,7 +401,7 @@ mod tests {
     #[test]
     fn a_swing_has_what_happened_in_it() {
         let s = story(&swung());
-        let [swing] = s.swings.as_slice() else {
+        let [swing] = swings_of(&s) else {
             panic!("{:?}", s.swings);
         };
         assert_eq!((swing.from, swing.to, swing.gained), (1200, 1260, Red));
@@ -404,7 +429,8 @@ mod tests {
         let mut no_champion = swung();
         no_champion.participants[1].champion = core_model::ChampionId("Newchamp".into());
         for g in [no_player, no_champion] {
-            let swing = &story(&g).swings[0];
+            let s = story(&g);
+            let swing = &swings_of(&s)[0];
             assert_eq!((swing.deaths, &swing.first_death), ([1, 1], &None));
         }
     }
@@ -420,7 +446,7 @@ mod tests {
         c.deaths = vec![died(1258, Blue, 1), died(1260, Red, 5), died(1262, Blue, 2)];
         c.objectives = vec![took(1260, Blue, Taken::Baron)];
         let s = story(&game(c, None));
-        let [first, second] = s.swings.as_slice() else {
+        let [first, second] = swings_of(&s) else {
             panic!("{:?}", s.swings);
         };
         assert_eq!((first.from, first.to, second.from), (1200, 1260, 1260));
@@ -441,7 +467,7 @@ mod tests {
     fn a_swing_ends_no_later_than_the_game() {
         let lead = |t: u32| -(t.saturating_sub(1200) as i32) * 60;
         let s = story(&game(course(1255, lead), Some(Red)));
-        let swing = s.swings.last().unwrap();
+        let swing = swings_of(&s).last().unwrap();
         assert_eq!((swing.to, swing.lead[1]), (1255, -3300));
     }
 
@@ -455,14 +481,20 @@ mod tests {
     }
 
     #[test]
+    fn a_game_of_exactly_15_minutes_says_who_led_then() {
+        let s = story(&game(course(900, |t| t as i32), Some(Red)));
+        assert_eq!(s.at_15, Some(900));
+    }
+
+    #[test]
     fn without_a_result_there_is_no_loser() {
         let s = story(&game(course(1800, thrown), None));
-        assert_eq!((s.loser, s.swings.len()), (None, 1));
+        assert_eq!((&s.loser, swings_of(&s).len()), (&None, 1));
     }
 
     #[test]
     fn without_gold_there_is_no_story() {
         let g = game(Course::default(), Some(Red));
-        assert_eq!(game_story(&g, &Weights::default(), &champs()), None);
+        assert_eq!(game_story(&g, Some(&Weights::default()), &champs()), None);
     }
 }

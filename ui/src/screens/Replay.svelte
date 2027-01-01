@@ -75,9 +75,12 @@
     else playing = false
   }
 
+  // How the game went takes longer to read than a turn; after the last one nothing follows.
+  const wait = $derived(now && !now.choice && replay && step(replay.games, at, 1) ? 4 * SECONDS_A_TURN : SECONDS_A_TURN)
+
   $effect(() => {
     if (!playing) return
-    const timer = setInterval(() => untrack(() => go(1)), SECONDS_A_TURN * 1000)
+    const timer = setInterval(() => untrack(() => go(1)), wait * 1000)
     return () => clearInterval(timer)
   })
 

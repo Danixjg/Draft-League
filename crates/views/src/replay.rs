@@ -267,7 +267,13 @@ pub fn replay(
                 picks: TopFive::default(),
                 picks_in_role: TopFive::default(),
                 // No turn sees this: the draft is shown as it was before the game.
-                story: game_story(g, &then.models.draft.weights, champions),
+                story: game_story(
+                    g,
+                    then.models
+                        .draft_trained
+                        .then_some(&then.models.draft.weights),
+                    champions,
+                ),
             });
         }
         if let Some(game) = out.last_mut() {
@@ -595,8 +601,25 @@ mod tests {
         let stories: Vec<_> = told.games.iter_mut().map(|g| g.story.take()).collect();
         assert_eq!(told, replayed(&games()));
         let weights = models(&with).draft.weights;
-        assert_eq!(stories[0], game_story(&with[10], &weights, &champs()));
+        assert_eq!(stories[0], game_story(&with[10], Some(&weights), &champs()));
         assert!(stories[0].is_some() && stories[1].is_none(), "{stories:?}");
+    }
+
+    #[test]
+    fn without_a_trained_model_a_story_says_only_what_the_data_shows() {
+        let mut games = games();
+        games[10].course = course(1800, |t| t as i32);
+        let models = Models::untrained(&champs());
+        let r = replay(&games, &models, &champs(), "s", "C9").unwrap();
+        let story = r.games[0].story.as_ref().unwrap();
+        assert_eq!(
+            (story.length, story.lead.len(), story.at_15),
+            (1800, 181, Some(900))
+        );
+        assert_eq!(
+            (&story.loser, &story.swings, story.biggest),
+            (&None, &None, None)
+        );
     }
 
     fn ready() -> GamesStatus {

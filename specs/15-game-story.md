@@ -69,7 +69,7 @@ that point win about 8 of 10 games.                       At 15:00: Team Y 1,900
 
 | The losing team, from 10:00 on | Sentence | Share of games |
 |---|---|---|
-| Was never ahead | "Never ahead. Team Y was behind from 10:00 to the end." | 38% |
+| Was never ahead | "Never ahead after 10:00. Team Y was level or behind from then to the end." | 38% |
 | Was ahead, with a chance below 75% | "Was ahead at times. Team Y's best moment was 1,200 gold ahead at 17:30." | 38% |
 | Had a chance of 75% or more | "Lost from ahead. …", as above | 24% |
 
@@ -79,6 +79,7 @@ that point win about 8 of 10 games.                       At 15:00: Team Y 1,900
 - **The biggest one is marked only when it clearly was**, which is 1 game in 4. In the others several swings were about equally big, and the app doesn't choose one.
 - A game that had no big swing says so: "No single big swing." That is 3 games in 100.
 - A game without a result shows the curve and the swings, without the sentence. A game whose gold is missing shows neither, and says that it isn't in the match data.
+- Without a trained model there is no sentence about the losing team and there are no swings: the panel shows the curve and "At 15:00", and says that the rest needs the draft model.
 
 ### Rules
 - **The chance to win a game** comes from two things: the gold lead as a share of both teams' gold, and the minute. The same share counts for more later on. Two weights are learned from the training series, like the model's other weights, and kept in the model file, never in git.

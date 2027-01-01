@@ -6,8 +6,9 @@
 
   /** A mark on the curve every so many seconds. */
   const EVERY = 300
-  /** Numbers closer than this, in percent of the game, would cover each other in a narrow window. */
-  const NEAR = 5
+  /** Numbers closer than this, in percent of the game, would cover each other on a phone, where
+   *  this much of the curve is about as wide as a number. */
+  const NEAR = 8
 
   let { story, name }: { story: GameStory | null; name: (side: Side) => string } = $props()
 
@@ -53,7 +54,7 @@
         {/each}
       </div>
       <div class="plot">
-        {#each story.swings as s (s.from)}
+        {#each story.swings ?? [] as s (s.from)}
           <span class="span" style:left="{across(s.from)}%" style:width="{across(s.to - s.from)}%"></span>
         {/each}
         {#each ticks as t (t)}<span class="grid" style:left="{across(t)}%"></span>{/each}
@@ -68,7 +69,9 @@
       </div>
     </div>
 
-    {#if story.swings.length}
+    {#if !story.swings}
+      <p class="muted">The sentence about the losing team and the biggest swings need the draft model. Run <code>cargo setup</code>.</p>
+    {:else if story.swings.length}
       <ol>
         {#each story.swings as s, i (s.from)}
           <li>
@@ -102,6 +105,9 @@
 
   /* Only the areas stretch with the window; every text is laid over them. */
   .chart { display: grid; grid-template-columns: 150px minmax(0, 1fr); column-gap: 10px; font-size: 12px; }
+  @media (max-width: 700px) {
+    .chart { grid-template-columns: 72px minmax(0, 1fr); }
+  }
   .names { grid-column: 1; grid-row: 2; display: grid; grid-template-rows: 1fr auto 1fr; align-items: center; justify-items: end; min-width: 0; }
   .side { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .marks, .plot, .axis { grid-column: 2; position: relative; }

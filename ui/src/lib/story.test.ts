@@ -16,7 +16,7 @@ it('writes a time as a game clock', () => {
 
 it('says how the loser had been doing', () => {
   const line = (best: Best | null) => loserLine({ side: 'Blue', best }, name)
-  expect(line(null)).toBe('Never ahead. Team Y was behind from 10:00 to the end.')
+  expect(line(null)).toBe('Never ahead after 10:00. Team Y was level or behind from then to the end.')
   expect(line({ at: 1050, gold: 1200, wins_of_ten: null }))
     .toBe("Was ahead at times. Team Y's best moment was 1,200 gold ahead at 17:30.")
   expect(line({ at: 1450, gold: 4100, wins_of_ten: 8 }))
@@ -65,11 +65,10 @@ describe('curve', () => {
   const points = (path: string) => [...path.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
 
   it('keeps each side on its side of the line of 0', () => {
-    const { blue, red, zero } = curve([0, 100, -100], 200, 100)
-    expect(zero).toBe(50)
+    const { blue, red } = curve([0, 100, -100], 200, 100)
     expect(blue.endsWith('Z') && red.endsWith('Z')).toBe(true)
-    expect(points(blue).every(([, y]) => y <= zero)).toBe(true)
-    expect(points(red).every(([, y]) => y >= zero)).toBe(true)
+    expect(points(blue).every(([, y]) => y <= 50)).toBe(true)
+    expect(points(red).every(([, y]) => y >= 50)).toBe(true)
     // Where the lead changes hands, halfway between the last two readings.
     expect(points(blue)).toContainEqual([150, 50])
     expect(points(red)).toContainEqual([150, 50])
