@@ -22,7 +22,7 @@ const NEARLY_ALL: f32 = 0.95;
 pub struct GameStory {
     pub length: u32,
     /// Blue's gold less red's, every 10 seconds from 0:00. The last entry is the end of the
-    /// game, not a full 10 seconds after the one before.
+    /// game, which can be less than 10 seconds after the one before.
     pub lead: Vec<i32>,
     /// `None` without a result, for a game that ended before 10:00, or without a trained
     /// model.

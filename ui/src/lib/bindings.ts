@@ -210,7 +210,7 @@ export type GameStory = {
 	length: number,
 	/**
 	 *  Blue's gold less red's, every 10 seconds from 0:00. The last entry is the end of the
-	 *  game, not a full 10 seconds after the one before.
+	 *  game, which can be less than 10 seconds after the one before.
 	 */
 	lead: number[],
 	/**
