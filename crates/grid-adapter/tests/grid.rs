@@ -336,6 +336,15 @@ fn every_finished_game_has_its_course() {
             c.earned.len(),
             c.length
         );
+        // A feed whose gold stopped early would still have every step, all at the last value.
+        let gold = c.gold();
+        let earlier = gold[(c.length.saturating_sub(60) / COURSE_STEP_S) as usize];
+        let end = gold[gold.len() - 1];
+        assert!(
+            end[0] + end[1] > earlier[0] + earlier[1],
+            "{}: no gold in the last minute",
+            g.game.game_id
+        );
         n += 1;
         deaths += c.deaths.len();
         objectives += c.objectives.len();

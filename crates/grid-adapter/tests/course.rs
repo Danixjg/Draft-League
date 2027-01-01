@@ -121,7 +121,9 @@ fn a_clock_that_steps_back_writes_no_step_twice() {
         gold(60, 3000, 2700),
     ];
     let c = course(body, 60);
-    assert_eq!(c.gold().len(), 7);
+    let mut kept = vec![[2500, 2500]; 5];
+    kept.extend([[2900, 2600], [3000, 2700]]);
+    assert_eq!(c.gold(), kept);
     assert_eq!(death_times(&c), [32, 48]);
 }
 
