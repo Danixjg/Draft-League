@@ -85,13 +85,14 @@ pub fn swings(chances: &[f32]) -> Swings {
     }
     // Stable, so of equal ones the earlier stays first.
     rises.sort_by(|a, b| b.by.total_cmp(&a.by));
-    // The biggest, then the biggest that shares no moment with those taken, and so on.
+    // The biggest, then the biggest that overlaps none of those taken, and so on. One may
+    // start where another ended: a lead can be lost as soon as it is won.
     let mut taken: Vec<Swing> = Vec::new();
     for rise in rises {
         if taken.len() == SHOWN {
             break;
         }
-        if taken.iter().all(|t| rise.to < t.from || rise.from > t.to) {
+        if taken.iter().all(|t| rise.to <= t.from || rise.from >= t.to) {
             taken.push(rise);
         }
     }
@@ -192,6 +193,28 @@ mod tests {
     }
 
     #[test]
+    fn a_swing_back_at_once_counts() {
+        let s = swings(&steps(&[(0, 0.5), (610, 0.9), (620, 0.5)]));
+        assert_eq!(found(&s), [(600, 610, Side::Blue), (610, 620, Side::Red)]);
+        assert_eq!(s.biggest, None);
+    }
+
+    #[test]
+    fn a_fall_that_starts_at_the_peak_counts() {
+        let s = swings(&steps(&[
+            (0, 0.5),
+            (610, 0.6),
+            (620, 0.7),
+            (630, 0.8),
+            (640, 0.7),
+            (650, 0.6),
+            (660, 0.5),
+        ]));
+        assert_eq!(found(&s), [(600, 630, Side::Blue), (630, 660, Side::Red)]);
+        assert_eq!(s.biggest, None);
+    }
+
+    #[test]
     fn a_slow_rise_is_cut_into_swings_that_do_not_overlap() {
         let rise: Vec<_> = (0..=30)
             .map(|i| (600 + i * 10, 0.3 + 0.02 * i as f32))
@@ -199,7 +222,7 @@ mod tests {
         let s = swings(&steps(&[&[(0, 0.3)][..], &rise].concat()));
         assert!(s.shown.len() > 1, "{s:?}");
         for pair in s.shown.windows(2) {
-            assert!(pair[1].from > pair[0].to, "{s:?}");
+            assert!(pair[1].from >= pair[0].to, "{s:?}");
         }
         // About equally big, so none is chosen.
         assert_eq!(s.biggest, None);
