@@ -24,6 +24,7 @@ const game = (number: number, over: Partial<GameForm> = {}): GameForm => ({
   game: number,
   side: 'Blue',
   we_won: true,
+  decided_by: null,
   ours: picks(['Gnar', 'Vi', 'Azir', 'Ashe', 'Neeko'], ['Player A', 'Player B', 'Player C', 'Player D', 'Player E']),
   theirs: picks(['Rumble', 'Sejuani', 'Ahri', 'Jinx', 'Rakan']),
   note: '',

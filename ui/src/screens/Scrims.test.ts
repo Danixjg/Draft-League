@@ -21,7 +21,7 @@ const row = (id: string, over: Partial<ScrimRow> = {}): ScrimRow => ({
   ours: form.ours, by: 'Coach A', text: `Sentence of ${id}.`, ...over,
 })
 const list = (over: Partial<ScrimsView> = {}): ScrimsView => ({
-  total: 4, games: 4, wins: 2, known_results: 3,
+  total: 4, games: 4, wins: 2, known_results: 3, lost: [],
   rows: [row('a'), row('b', { them: 'Team Z', we_won: false, text: 'Sentence of b.' })],
   opponents: ['Team X', 'Team Z'], patches: ['16.24'], players: ['Player A', 'Player C'],
   champions: [{ id: 'Azir', name: 'Azir' }], folder: 'C:\\app\\scrims', unreadable: [], ...over,
@@ -105,6 +105,44 @@ it('keeps the filters on a line of their own, so they stay in place when the cou
   expect([...lines][0]!.querySelectorAll(':scope > :not(label)')).toHaveLength(0)
 })
 
+it('narrows by what decided a game, offering all four choices whatever the games have', async () => {
+  const target = await open()
+  const label = [...target.querySelectorAll('label')].find((l) => l.textContent!.trim().startsWith('Decided by'))!
+  expect([...label.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'The draft', 'The early game', 'A team fight', 'One mistake'])
+  choose(target, 'Decided by', 'Draft')
+  await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: null, patch: null, player: null, champion: null, decided_by: 'Draft' }))
+  choose(target, 'Decided by', '')
+  await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(3))
+  expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: null, patch: null, player: null, champion: null, decided_by: null })
+})
+
+it('says how the games were lost, between the filters and the games', async () => {
+  backend.scrimsIndex.mockResolvedValue(list({ lost: [{ by: 'Fight', games: 1 }, { by: null, games: 2 }] }))
+  const target = await open()
+  const line = [...target.querySelectorAll('p')].find((p) => text(p).startsWith('Lost '))!
+  expect(text(line)).toBe('Lost 3: a team fight 1 · not entered 2')
+  const after = Node.DOCUMENT_POSITION_FOLLOWING
+  expect(target.querySelector('.filters')!.compareDocumentPosition(line) & after).toBeTruthy()
+  expect(target.querySelector('.filters')!.contains(line)).toBe(false)
+  expect(line.compareDocumentPosition(target.querySelector('.games')!) & after).toBeTruthy()
+})
+
+it('says nothing about lost games when none says why', async () => {
+  const target = await open()
+  expect([...target.querySelectorAll('*')].filter((el) => text(el).trim().startsWith('Lost '))).toEqual([])
+})
+
+it('says beside the result what decided an opened game', async () => {
+  const fought = opened('a', { we_won: false })
+  fought.edit.form.games[0] = { ...fought.edit.form.games[0], decided_by: 'Fight' }
+  backend.scrimOpen.mockResolvedValueOnce(fought)
+  const target = await open()
+  const game = await openGame(target)
+  expect(text(game.querySelector('.heading .muted')!)).toBe('Blue side · Lost · Decided by a team fight · Patch 16.24')
+  rows(target)[1].click()
+  await vi.waitFor(() => expect(text(panel(target)!.querySelector('.heading .muted')!)).toBe('Blue side · Won · Patch 16.24'))
+})
+
 it('asks again with what is chosen, and an older answer never replaces a newer one', async () => {
   const target = await open()
   const answers: ((v: ScrimsView) => void)[] = []
@@ -113,7 +151,7 @@ it('asks again with what is chosen, and an older answer never replaces a newer o
   await vi.waitFor(() => expect(answers).toHaveLength(1))
   choose(target, 'Champion', 'Azir')
   await vi.waitFor(() => expect(answers).toHaveLength(2))
-  expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: null, patch: null, player: 'Player C', champion: 'Azir' })
+  expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: null, patch: null, player: 'Player C', champion: 'Azir', decided_by: null })
   answers[1](list({ rows: [row('new', { text: 'Newer.' })] }))
   await vi.waitFor(() => expect(text(target)).toContain('Newer.'))
   answers[0](list({ rows: [row('old', { text: 'Older.' })] }))
@@ -136,7 +174,7 @@ it('puts a filter back to All when its value is gone', async () => {
   await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(3))
   await vi.waitFor(() => expect(rows(target)).toHaveLength(1))
   expect(select.value).toBe('')
-  expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: null, patch: null, player: null, champion: null })
+  expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: null, patch: null, player: null, champion: null, decided_by: null })
 })
 
 it('names unreadable files, also when there are no games', async () => {
@@ -213,7 +251,7 @@ it('corrects a game, keeps the form when saving fails, then shows the answer', a
   expect([id, sent.games[0].note]).toEqual(['a', 'Corrected.'])
   expect(now).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/)
   await vi.waitFor(() => expect(backend.scrimsIndex).toHaveBeenCalledTimes(4))
-  expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: 'Team X', patch: null, player: null, champion: null })
+  expect(backend.scrimsIndex).toHaveBeenLastCalledWith({ them: 'Team X', patch: null, player: null, champion: null, decided_by: null })
 })
 
 it('deletes only after asking, then loads the list again', async () => {

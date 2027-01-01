@@ -4,7 +4,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import type { PickForm, ScrimForm as ScrimFormData, ScrimFormView } from './bindings'
-  import { swapChampion, today } from './scrims'
+  import { DECIDED, swapChampion, today } from './scrims'
 
   let {
     title,
@@ -68,6 +68,15 @@
             <option value={true}>Won</option>
             <option value={false}>Lost</option>
             <option value={null}>Not entered</option>
+          </select>
+        </label>
+        <label>
+          <span>Decided by</span>
+          <select bind:value={game.decided_by}>
+            <option value={null}>Not entered</option>
+            {#each Object.entries(DECIDED) as [value, words] (value)}
+              <option {value}>{words}</option>
+            {/each}
           </select>
         </label>
         {#each game.ours as row (row.role)}

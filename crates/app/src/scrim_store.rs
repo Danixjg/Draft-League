@@ -226,7 +226,7 @@ mod tests {
             }
         }
         Scrim {
-            format: FORMAT,
+            format: scrims::format_of(None),
             id: scrims::id(block, game),
             block: block.into(),
             game,
@@ -238,6 +238,7 @@ mod tests {
             draft,
             picks,
             we_won: Some(true),
+            decided_by: None,
             note: String::new(),
             log: vec![Entry {
                 by: "Coach A".into(),
@@ -299,7 +300,8 @@ mod tests {
         store.save(&[scrim("2026-12-29", "b1", 1)]).unwrap();
         let put = |name: &str, text: &str| std::fs::write(store.dir().join(name), text).unwrap();
         put("a.scrim.json", "{broken");
-        put("b.scrim.json", r#"{"format": 2}"#);
+        let newer = format!(r#"{{"format": {}}}"#, FORMAT + 1);
+        put("b.scrim.json", &newer);
         put("notes.txt", "not a game");
         let read = store.read();
         assert_eq!(read.scrims.len(), 1);
@@ -311,7 +313,7 @@ mod tests {
         );
         let text = |name: &str| std::fs::read_to_string(store.dir().join(name)).unwrap();
         assert_eq!(text("a.scrim.json"), "{broken");
-        assert_eq!(text("b.scrim.json"), r#"{"format": 2}"#);
+        assert_eq!(text("b.scrim.json"), newer);
     }
 
     #[test]

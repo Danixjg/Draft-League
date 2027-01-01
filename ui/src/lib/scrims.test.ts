@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { PickForm, SeriesView } from './bindings'
-import { saveLabel, swapChampion, today, unsavedText } from './scrims'
+import { lostLine, saveLabel, swapChampion, today, unsavedText } from './scrims'
 
 const series = (over: Partial<SeriesView>): SeriesView => ({
   game: 4, best_of: 5, wins: 2, losses: 1, locked: [], can_next: false, over: false, we_choose: null, chance: null,
@@ -34,6 +34,12 @@ it('asks about an ordinary series only once a game of it is saved', () => {
   expect(unsavedText(series({ saved: true, unsaved: [], game: 2, can_next: true }))).toContain('Game 2 has no result yet.')
   expect(unsavedText(series({ saved: true, unsaved: [] }))).toBeNull()
   expect(unsavedText(series({ saved: false, unsaved: [1], game: 2, can_next: true }))).toBeNull()
+})
+
+it('says how the games were lost', () => {
+  expect(lostLine([{ by: 'Draft', games: 2 }, { by: 'Mistake', games: 1 }, { by: null, games: 2 }]))
+    .toBe('Lost 5: the draft 2 · one mistake 1 · not entered 2')
+  expect(lostLine([])).toBeNull()
 })
 
 it("takes today from the coach's own calendar", () => {

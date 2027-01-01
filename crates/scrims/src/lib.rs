@@ -6,8 +6,9 @@ use core_model::{day, ActionKind, ChampionId, Role, Side};
 use draft_engine::{DraftError, DraftState, NO_BAN, ROLES};
 use serde::{Deserialize, Serialize};
 
-/// The format of the text. A higher number was written by a newer version of the app.
-pub const FORMAT: u32 = 1;
+/// The highest format of the text this app reads. A higher number was written by a newer
+/// version of the app.
+pub const FORMAT: u32 = 2;
 /// What every scrim file's name ends with: git and the check scripts keep these out.
 pub const EXTENSION: &str = ".scrim.json";
 
@@ -33,9 +34,24 @@ pub struct Scrim {
     pub picks: Vec<Played>,
     /// `None` when the result wasn't entered.
     pub we_won: Option<bool>,
+    /// `None` when it wasn't entered; then the file doesn't mention it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_by: Option<DecidedBy>,
     pub note: String,
     /// Who entered the game, then every change.
     pub log: Vec<Entry>,
+}
+
+/// What decided a game, not who (specs/15-game-story.md).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum DecidedBy {
+    Draft,
+    EarlyGame,
+    /// A team fight.
+    Fight,
+    /// One mistake.
+    Mistake,
 }
 
 /// One ban or pick.
@@ -86,6 +102,16 @@ pub enum ScrimError {
     NoPlayer(Role),
     #[error("it doesn't say who entered it")]
     NoEntry,
+}
+
+/// The format number of a game's file. Only a file with the choice gets the higher one,
+/// so that an older app calls it newer instead of losing the choice at the next
+/// correction; a file without it reads as before.
+pub fn format_of(decided_by: Option<DecidedBy>) -> u32 {
+    match decided_by {
+        Some(_) => 2,
+        None => 1,
+    }
 }
 
 /// The id of game `game` of `block`.
