@@ -1,8 +1,8 @@
 //! Invented games for tests.
 
 use core_model::{
-    ActionKind, ChampionId, Draft, DraftAction, GameId, GameRecord, GameRef, Participant, PlayerId,
-    SeriesId, Side, TeamId,
+    ActionKind, ChampionId, Course, Draft, DraftAction, GameId, GameRecord, GameRef, Participant,
+    PlayerId, SeriesId, Side, TeamId,
 };
 
 /// One game between two teams, won by `winner`, with a ban and a pick each: blue bans
@@ -52,6 +52,7 @@ pub fn game(n: u8, event: &str, date: &str, blue: &str, red: &str, winner: Side)
         ],
         winner: Some(winner),
         firsts: vec![],
+        course: Course::default(),
     }
 }
 

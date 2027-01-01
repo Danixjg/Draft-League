@@ -3,8 +3,8 @@
 
 use core_model::split::is_test;
 use core_model::{
-    ActionKind, ChampionId, Draft, DraftAction, GameId, GameRecord, GameRef, Participant, PlayerId,
-    Role, SeriesId, Side, TeamId,
+    ActionKind, ChampionId, Course, Draft, DraftAction, GameId, GameRecord, GameRef, Participant,
+    PlayerId, Role, SeriesId, Side, TeamId,
 };
 
 pub const ROLES: [Role; 5] = [Role::Top, Role::Jungle, Role::Mid, Role::Bot, Role::Support];
@@ -224,6 +224,7 @@ pub fn game(
         participants,
         winner: Some(winner),
         firsts: Vec::new(),
+        course: Course::default(),
     }
 }
 
@@ -355,5 +356,6 @@ pub fn exact_game(
         participants,
         winner,
         firsts: Vec::new(),
+        course: Course::default(),
     }
 }

@@ -13,8 +13,8 @@ use crate::firsts::{parse_side, Firsts};
 use crate::roles::{apart, assign, RoleEvidence, LANING_WINDOW};
 use champions::Champions;
 use core_model::{
-    ActionKind, ChampionId, Draft, DraftAction, GameId, GameRecord, GameRef, Participant, PlayerId,
-    SeriesId, Side, TeamId,
+    ActionKind, ChampionId, Course, Draft, DraftAction, GameId, GameRecord, GameRef, Participant,
+    PlayerId, SeriesId, Side, TeamId,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -411,6 +411,7 @@ impl Builder<'_> {
             teams,
             participants,
             winner,
+            course: Course::default(),
         })
     }
 }
