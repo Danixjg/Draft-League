@@ -18,12 +18,28 @@ Computer: Intel Core Ultra 7 270K Plus, 32 GB of memory.
 
 | # | Step | Result | Time |
 |---|---|---|---|
-| 1 | **Set up and run** | Trained, built and started the app. What the window shows is not confirmed yet. The match data was already there, so **the download is not tested**. | About 1 min 45 s, from file and process times. The Rust packages may have been on this computer already. |
+| 1 | **Set up and run** | Trained, built and started the app, and its window shows the teams. The match data was already there, so **the download is not tested**. | About 1 min 45 s, from file and process times. The Rust packages may have been on this computer already. |
 | 2 | **All tests** | Passed: 264 passed, 11 ignored | 1 min, of which 17 s testing |
 | 3 | `scripts/check.ps1` | Failed the first time (problem 1). Green after the fix. | 1 min 33 s |
 | 4 | Inspections | No real problem. See below. | Not timed |
-| 5 | Window list | Not tried yet | |
+| 5 | Window list | Four of nine tried, and they match. See below. | Not timed |
 | 6 | Installer | Not tried yet | |
+
+### The window list
+
+What the person at the computer reported. Claude Code can't see the window.
+
+| Check | Result |
+|---|---|
+| **Start** | Matches: no error, and teams show. How long they took was not noted, and a second start is not tried yet. |
+| **Draft** | Matches: the win chance against LYON says 31% for Cloud9. |
+| **Next games** | Matches: **Game 2** shows five champions for each player. |
+| **A whole game** | Matches: ten champions lock, and the chance goes up. |
+| **Restart** | Not tried yet |
+| **Pictures** | Not tried yet |
+| **Scout** and **Replay** | Not tried yet |
+| **Settings** | Not tried yet |
+| **Size** | Not tried yet |
 
 ## Problems
 
@@ -63,5 +79,5 @@ All were weak warnings.
 
 ## Still open
 
-- Steps 5 and 6, and what the window showed in step 1.
+- The rest of step 5, and step 6.
 - The download of the match data on Windows.
