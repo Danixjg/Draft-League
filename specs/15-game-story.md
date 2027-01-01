@@ -121,7 +121,7 @@ Both must hold before it is merged:
 - The gold is kept every 10 seconds, with the kills and objectives. The games kept on disk and the web version's data file may each grow by 1.5 MB at most.
 - Reading all matches, which happens at the first start, may take a quarter longer at most (now about 11 seconds).
 - Opening a series stays as fast as it is.
-- **Measured:** the web version's data file grew by 1.18 MB. Reading all matches on 4 threads takes 6.5 seconds instead of 6.2. Opening one of the latest 40 series takes 27 ms, as it does without the new data.
+- **Measured:** the games kept on disk and the web version's data file each grew by 1.18 MB, to 2.5 MB. Reading all matches on 4 threads takes 6.5 seconds instead of 6.2. Opening one of the latest 40 series takes 27 ms, as it does without the new data.
 - The first start after the update reads all matches again and needs a newly trained model. `cargo setup` does both.
 
 **The web version has it too.** Its data file then also holds gold, kills and objectives, so the rules for who may open the site stay as they are ([12](12-web.md#publishing-it)).
