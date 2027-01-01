@@ -110,7 +110,7 @@ On all 1,697 valid games, with the weights learned on 1,347 of them and checked 
 ### It has to earn its place
 Both must hold before it is merged:
 1. On the held-out games, the chance given and the share won differ by at most 5 points in each row of the table above.
-2. **A coach opens ten games they remember.** In at least eight, the sentence is right and the swings include the moment they would name. If not, part A is left out and the result is written here.
+2. **A coach opens ten games they remember.** In at least nine, the sentence is right and the swings include the moment they would name. If not, part A is left out and the result is written here. (The approved design said eight; raised to nine on January 1, 2027, before any result was reported.)
 
 ### Limits to say out loud
 - Gold doesn't show everything. Baron's and the Elder Dragon's strength, a dragon soul and stronger late-game champions aren't in it.
