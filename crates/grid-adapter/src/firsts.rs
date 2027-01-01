@@ -4,60 +4,53 @@
 //! `*-destroyed-tower`. GRID also sends `*-completed-slay*` and
 //! `*-completed-destroyTower` for the same monster or tower; those are not read.
 
-use crate::envelope::Event;
+use crate::clock::Clock;
+use crate::envelope::{Entity, Event};
 use core_model::{FirstObjective, ObjectiveKind, Participant, Side, TeamId};
 use serde::Deserialize;
 
-/// Largest step forward the clock takes on the word of one envelope.
-const MAX_CLOCK_JUMP_S: f64 = 300.0;
-
-/// The game clock in seconds, without pauses.
-///
-/// GRID sometimes sends a wild value (seen: 1619 s, then 35,302,736 s, then 1623 s, in
-/// an envelope stamped a year later), so a big jump forward needs a second envelope.
-#[derive(Default)]
-struct Clock {
-    now: f64,
-    /// A jump not confirmed yet, and the envelope it came in.
-    jump: Option<(f64, u64)>,
-}
-
-impl Clock {
-    fn set(&mut self, seconds: f64, envelope: u64) {
-        if seconds > self.now + MAX_CLOCK_JUMP_S {
-            let confirmed = self.jump.is_some_and(|(to, sent)| {
-                sent != envelope && (seconds - to).abs() <= MAX_CLOCK_JUMP_S
-            });
-            if !confirmed {
-                if self.jump.is_none_or(|(_, sent)| sent != envelope) {
-                    self.jump = Some((seconds, envelope));
-                }
-                return;
-            }
-        }
-        self.jump = None;
-        self.now = seconds;
-    }
-
-    /// Whole seconds; 0 before the game starts.
-    fn seconds(&self) -> u32 {
-        self.now.max(0.0) as u32
-    }
-}
-
 /// What a kill or objective event says about who did it.
-struct Taker {
+pub(crate) struct Taker {
     kind: String,
     id: String,
     side: Option<Side>,
+    /// Whose tower or inhibitor was taken.
+    owner: Option<Side>,
+}
+
+impl Taker {
+    pub(crate) fn of(e: &Event) -> Self {
+        Taker {
+            kind: e.actor.kind.clone(),
+            id: e.actor.id.clone(),
+            side: state_side(&e.actor),
+            // "blue-turret-mid-1"
+            owner: e.target.id.split('-').next().and_then(parse_side),
+        }
+    }
+
+    /// Their side, once the game's teams and players are known.
+    pub(crate) fn side(
+        &self,
+        teams: &[(TeamId, String, Side)],
+        players: &[Participant],
+    ) -> Option<Side> {
+        self.side
+            .or_else(|| match self.kind.as_str() {
+                "team" => teams.iter().find(|t| t.0 .0 == self.id).map(|t| t.2),
+                _ => players
+                    .iter()
+                    .find(|p| p.player.0 == self.id)
+                    .map(|p| p.side),
+            })
+            .or_else(|| self.owner.map(Side::opponent))
+    }
 }
 
 struct Taken {
     what: ObjectiveKind,
     t: u32,
     by: Taker,
-    /// Whose tower it was.
-    owner: Option<Side>,
 }
 
 /// Collects a game's kills and objectives while its feed is read.
@@ -70,7 +63,7 @@ pub(crate) struct Firsts {
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
-struct ActorState {
+struct EntityState {
     side: Option<String>,
 }
 
@@ -80,6 +73,16 @@ pub(crate) fn parse_side(s: &str) -> Option<Side> {
         "red" => Some(Side::Red),
         _ => None,
     }
+}
+
+/// The side `entity`'s state says it is on.
+pub(crate) fn state_side(entity: &Entity) -> Option<Side> {
+    let state: EntityState = entity
+        .state
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s.get()).ok())
+        .unwrap_or_default();
+    state.side.as_deref().and_then(parse_side)
 }
 
 /// The objective `e` takes, if it is one worth tracking.
@@ -118,22 +121,10 @@ impl Firsts {
             self.won = Some(t);
         }
         let Some(what) = objective(e) else { return };
-        let state: ActorState = e
-            .actor
-            .state
-            .as_deref()
-            .and_then(|s| serde_json::from_str(s.get()).ok())
-            .unwrap_or_default();
         self.taken.push(Taken {
             what,
             t,
-            by: Taker {
-                kind: e.actor.kind.clone(),
-                id: e.actor.id.clone(),
-                side: state.side.as_deref().and_then(parse_side),
-            },
-            // "blue-turret-mid-1"
-            owner: e.target.id.split('-').next().and_then(parse_side),
+            by: Taker::of(e),
         });
     }
 
@@ -143,18 +134,11 @@ impl Firsts {
         teams: &[(TeamId, String, Side)],
         players: &[Participant],
     ) -> Vec<FirstObjective> {
-        let side_of = |taken: &Taken| {
-            let by = &taken.by;
-            by.side
-                .or_else(|| match by.kind.as_str() {
-                    "team" => teams.iter().find(|t| t.0 .0 == by.id).map(|t| t.2),
-                    _ => players.iter().find(|p| p.player.0 == by.id).map(|p| p.side),
-                })
-                .or_else(|| taken.owner.map(Side::opponent))
-        };
         let mut firsts: Vec<FirstObjective> = Vec::new();
         for taken in &self.taken {
-            let Some(side) = side_of(taken) else { continue };
+            let Some(side) = taken.by.side(teams, players) else {
+                continue;
+            };
             let (kind, t) = (taken.what, taken.t);
             match firsts.iter_mut().find(|f| f.kind == kind) {
                 Some(first) if first.t <= t => {}

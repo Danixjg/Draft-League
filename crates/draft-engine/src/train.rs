@@ -2,6 +2,7 @@
 //! cache directory. Used by `cargo setup`.
 
 use crate::chance::leads;
+use crate::course::{lead_reasons, FROM_S};
 use crate::evaluate::{evaluate, Decision, Replay, Results};
 use crate::logit::{self, Choice};
 use crate::model::{is_last_bans, is_last_picks, DraftModel, Weights};
@@ -9,7 +10,7 @@ use crate::state::DraftState;
 use crate::store::{write_atomic, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT};
 use champions::Champions;
 use core_model::split::is_test;
-use core_model::{ActionKind, GameRecord, Role, Side};
+use core_model::{ActionKind, GameRecord, Role, Side, COURSE_STEP_S};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -45,6 +46,9 @@ pub struct DraftReport {
     /// How good it is on the held-out series.
     pub results: Results,
 }
+
+/// A game under way is looked at this often: moments closer together say nearly the same.
+const LOOK_EVERY_S: u32 = 120;
 
 /// Drafts from before the model knew this many games teach it nothing.
 const MIN_GAMES: u32 = 50;
@@ -115,13 +119,35 @@ pub fn learn_weights(games: &[GameRecord], champions: &Champions) -> Weights {
             }
         },
     );
+    let course: Vec<Choice<2>> = training
+        .iter()
+        .filter(|g| g.game.valid)
+        .flat_map(under_way)
+        .collect();
     let default = Weights::default();
     Weights {
         pick: std::array::from_fn(|i| logit::fit(&picks[i]).unwrap_or(default.pick[i])),
         ban: std::array::from_fn(|i| logit::fit(&bans[i]).unwrap_or(default.ban[i])),
         next: logit::fit(&next).unwrap_or(default.next),
         win: logit::fit(&wins).unwrap_or(default.win),
+        course: logit::fit(&course).unwrap_or(default.course),
     }
+}
+
+/// Who won, as a choice made at moments of the game from the gold lead then.
+fn under_way(game: &GameRecord) -> Vec<Choice<2>> {
+    let Some(winner) = game.winner else {
+        return Vec::new();
+    };
+    let gold = game.course.gold();
+    (FROM_S..)
+        .step_by(LOOK_EVERY_S as usize)
+        .map_while(|t| Some((t, *gold.get((t / COURSE_STEP_S) as usize)?)))
+        .map(|(t, gold)| Choice {
+            options: vec![lead_reasons(gold, t), [0.0; 2]],
+            taken: usize::from(winner == Side::Red),
+        })
+        .collect()
 }
 
 /// The same pick as a choice made before the draft, when nothing but Fearless ruled

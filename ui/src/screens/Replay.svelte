@@ -2,9 +2,10 @@
      shown that day; the real choice is marked in it (specs/13-replay.md). -->
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
+  import GameStory from '../lib/GameStory.svelte'
   import Icon from '../lib/Icon.svelte'
   import Score from '../lib/Score.svelte'
-  import { commands, events, type Replay, type ReplayIndex } from '../lib/bindings'
+  import { commands, events, type Replay, type ReplayIndex, type Side } from '../lib/bindings'
   import { nav } from '../lib/nav.svelte'
   import { choiceLine, mark, optionLabel, seriesOf, step, type Position } from '../lib/replay'
   import { resultClass } from '../lib/result'
@@ -29,6 +30,8 @@
   const game = $derived(replay?.games[at.game])
   const now = $derived(game?.turns[at.turn])
   const names = $derived({ us: replay?.us.name ?? '', them: replay?.them.name ?? '' })
+  // Who is blue changes from game to game.
+  const nameOf = (side: Side) => (now?.view.our_side === side ? names.us : names.them)
 
   function loadIndex() {
     commands
@@ -72,9 +75,12 @@
     else playing = false
   }
 
+  // How the game went takes longer to read than a turn; after the last one nothing follows.
+  const wait = $derived(now && !now.choice && replay && step(replay.games, at, 1) ? 4 * SECONDS_A_TURN : SECONDS_A_TURN)
+
   $effect(() => {
     if (!playing) return
-    const timer = setInterval(() => untrack(() => go(1)), SECONDS_A_TURN * 1000)
+    const timer = setInterval(() => untrack(() => go(1)), wait * 1000)
     return () => clearInterval(timer)
   })
 
@@ -162,6 +168,14 @@
                   <span class="mark" class:five={mark(t.choice) === 'five'} aria-hidden="true">{how.sign || '·'}</span>
                 </button>
               </li>
+            {:else}
+              <li>
+                <button
+                  class="turn went"
+                  aria-current={i === at.turn ? 'step' : undefined}
+                  onclick={() => ((playing = false), (at = { game: at.game, turn: i }))}
+                >How it went</button>
+              </li>
             {/if}
           {/each}
         </ol>
@@ -184,8 +198,10 @@
       {/if}
     </p>
 
+    {#if !now.choice}<GameStory story={game.story} name={nameOf} />{/if}
+
     <div class="board">
-      <TeamColumn team={now.view.blue} name={now.view.our_side === 'Blue' ? names.us : names.them} />
+      <TeamColumn team={now.view.blue} name={nameOf('Blue')} />
       <div class="center">
         {#if now.choice}
           <Suggestions view={now.view} chosen={now.choice.champion} />
@@ -203,7 +219,7 @@
           <div class="panel"><h2>Locked by Fearless</h2><Locked series={now.view.series} /></div>
         {/if}
       </div>
-      <TeamColumn team={now.view.red} name={now.view.our_side === 'Red' ? names.us : names.them} />
+      <TeamColumn team={now.view.red} name={nameOf('Red')} />
     </div>
     {#if now.view.opponent?.players.length}
       <div class="panel"><h2>What {names.them} had been playing</h2><Players team={now.view.opponent} /></div>
@@ -229,6 +245,8 @@
     background: none; border: 1px solid transparent; border-top: 2px solid var(--blue-side);
   }
   .turn.red { border-top-color: var(--red-side); }
+  /* Not a turn, so no side's colour; as tall as the turns beside it. */
+  .went { height: 100%; justify-content: center; margin-left: 6px; border-color: var(--frame-strong); font-size: 12px; }
   .turn[aria-current] { background: var(--panel-2); border-color: var(--gold); }
   .mark { font-size: 13px; line-height: 16px; color: var(--muted); }
   .mark.five { color: var(--gold-bright); font-weight: 700; }

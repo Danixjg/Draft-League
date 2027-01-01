@@ -23,6 +23,9 @@ mod series;
 
 pub use series::{Series, SeriesError, SeriesGame, UsedChampion};
 mod chance;
+mod course;
+
+pub use course::{swings, Swing, Swings};
 mod evaluate;
 
 pub use evaluate::{evaluate, Compared, HitRate, Results, Scores, SeriesScores};

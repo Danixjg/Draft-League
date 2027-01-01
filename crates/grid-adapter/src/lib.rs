@@ -6,11 +6,14 @@
 //! - [`envelope`] — envelopes and events, split into feed sessions ([`FeedReader`]).
 //! - [`record`] — drafts, teams, participants and winner per game ([`read_series`]).
 //! - `firsts` — who takes the first of each objective, and when.
+//! - `course` — gold, deaths and objectives over the game.
 //! - [`roles`] — role inference for `Participant::role`.
 //! - [`index`] — `lol/series.csv`.
 //! - [`source`] — [`GridSource`], every game of the data folder.
 //! - [`parallel`] — reading many feeds at once.
 
+mod clock;
+mod course;
 pub mod envelope;
 pub mod error;
 mod firsts;

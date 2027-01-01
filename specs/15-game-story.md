@@ -1,6 +1,6 @@
 # 15 — How the game went
 
-**Status:** approved December 30, 2026. Part B (scrims) is built, as designed here. Part A (Replay) isn't yet.
+**Status:** approved December 30, 2026. Both parts are built, as designed here. Part A (Replay) passed its last test, ten games that a coach remembers, on January 1, 2027 ([below](#it-has-to-earn-its-place)).
 
 ## Why
 A lost game says little about the draft if the team was winning and threw it away. The user's words: *"Suppose that someone made a fatal mistake, it wouldn't be in the draft selection's fault but rather the player."*
@@ -63,14 +63,14 @@ that point win about 8 of 10 games.                       At 15:00: Team Y 1,900
 ② 28:00 to 29:20  Team X gains   …
 ```
 
-- It appears once the draft of a game is complete, between the result line and the two teams. A last step **How it went**, after the 20 turns, leads straight to it. The buttons, the arrow keys and **Play** reach it too.
+- It appears once the draft of a game is complete, between the result line and the two teams. A last step **How it went**, after the 20 turns, leads straight to it. The buttons, the arrow keys and **Play** reach it too. Play stays there for 10 seconds instead of 2.5.
 - **The curve** is the gold lead, with the leading team's side of the line in its colour.
 - **The first sentence** is about the team that lost. It has three forms:
 
 | The losing team, from 10:00 on | Sentence | Share of games |
 |---|---|---|
-| Was never ahead | "Never ahead. Team Y was behind from 10:00 to the end." | 38% |
-| Was ahead, with a chance below 75% | "Was ahead at times. Team Y's best moment was 1,200 gold ahead at 17:30." | 38% |
+| Was never ahead | "Never ahead after 10:00. Team Y was level or behind from then to the end." | 38% |
+| Was ahead, with a chance below 75% | "Was ahead at times. Team Y's best chance after 10:00 was a lead of 1,200 gold at 17:30." | 38% |
 | Had a chance of 75% or more | "Lost from ahead. …", as above | 24% |
 
 - **"8 of 10"** is the chance at that moment, rounded. From 95% on it says "nearly every game".
@@ -79,11 +79,12 @@ that point win about 8 of 10 games.                       At 15:00: Team Y 1,900
 - **The biggest one is marked only when it clearly was**, which is 1 game in 4. In the others several swings were about equally big, and the app doesn't choose one.
 - A game that had no big swing says so: "No single big swing." That is 3 games in 100.
 - A game without a result shows the curve and the swings, without the sentence. A game whose gold is missing shows neither, and says that it isn't in the match data.
+- Without a trained model there is no sentence about the losing team and there are no swings: the panel shows the curve and "At 15:00", and says that the rest needs the draft model.
 
 ### Rules
 - **The chance to win a game** comes from two things: the gold lead as a share of both teams' gold, and the minute. The same share counts for more later on. Two weights are learned from the training series, like the model's other weights, and kept in the model file, never in git.
-- **A swing** is the largest change of that chance within 90 seconds, from 5:00 on. It counts from 15 points. Swings of one game don't overlap. It is clearly the biggest if it is at least 10 points larger than the next.
-- **What belongs to a swing:** kills and objectives from 3 seconds before to 3 seconds after it. Objectives shown: Baron, dragons with the Elder Dragon, Atakhan, Rift Herald, towers and inhibitors. Towers are counted, not listed.
+- **A swing** is the largest change of that chance within 90 seconds, from 5:00 on. It counts from 15 points. Swings of one game don't overlap, but one may start at the moment another ended: a lead can be lost as soon as it is won. It is clearly the biggest if it is at least 10 points larger than the next.
+- **What belongs to a swing:** kills and objectives from 3 seconds before to 3 seconds after it. Where two swings touch, what happened up to that moment counts in the earlier one, and the rest in the later one. Objectives shown: Baron, dragons with the Elder Dragon, Atakhan, Rift Herald, towers and inhibitors. Towers are counted, not listed.
 - **Champions, not player names.** Who played what is on the same screen. The app names who died first, not whose fault it was.
 - **Only after the draft.** The suggestions and the series chance for a turn never see anything of that game, as today.
 - Only the wording and the drawing are in the interface. The sentence, the swings and their facts are worked out in Rust.
@@ -104,10 +105,12 @@ On all 1,697 valid games, with the weights learned on 1,347 of them and checked 
 - Gold is complete: all ten players are in every reading, never more than 25 seconds apart.
 - Before 5:00 the chance moves by a lot for little gold, so swings start there.
 
+**Measured again with the finished code**, on 1 January 2027, on the same held-out games: 55% won 53%, 65% won 65%, 75% won 73%, 85% won 86% and 95% won 97%. The biggest swing is marked in 24% of all games, and 4% have no swing. The three sentences come to 40%, 37% and 23%.
+
 ### It has to earn its place
 Both must hold before it is merged:
 1. On the held-out games, the chance given and the share won differ by at most 5 points in each row of the table above.
-2. **A coach opens ten games they remember.** In at least eight, the sentence is right and the swings include the moment they would name. If not, part A is left out and the result is written here.
+2. **A coach opens ten games they remember.** In at least nine, the sentence is right and the swings include the moment they would name. If not, part A is left out and the result is written here. (The approved design said eight; raised to nine on January 1, 2027, before any result was reported.) **Passed on January 1, 2027:** nine or more of the ten were right, as reported by the person who checked them. Which games they were wasn't written down.
 
 ### Limits to say out loud
 - Gold doesn't show everything. Baron's and the Elder Dragon's strength, a dragon soul and stronger late-game champions aren't in it.
@@ -118,6 +121,7 @@ Both must hold before it is merged:
 - The gold is kept every 10 seconds, with the kills and objectives. The games kept on disk and the web version's data file may each grow by 1.5 MB at most.
 - Reading all matches, which happens at the first start, may take a quarter longer at most (now about 11 seconds).
 - Opening a series stays as fast as it is.
+- **Measured:** the games kept on disk and the web version's data file each grew by 1.18 MB, to 2.5 MB. Reading all matches on 4 threads takes 6.5 seconds instead of 6.2. Opening one of the latest 40 series takes 27 ms, as it does without the new data.
 - The first start after the update reads all matches again and needs a newly trained model. `cargo setup` does both.
 
 **The web version has it too.** Its data file then also holds gold, kills and objectives, so the rules for who may open the site stay as they are ([12](12-web.md#publishing-it)).

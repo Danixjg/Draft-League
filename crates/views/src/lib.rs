@@ -3,6 +3,7 @@
 //! for `load`. The desktop app (`crates/app`) and the web version (`crates/web`) both run on this.
 
 pub mod draft_view;
+pub mod game_story;
 pub mod icons;
 #[cfg(feature = "grid")]
 pub mod load;
