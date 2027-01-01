@@ -166,7 +166,11 @@
   .role.other { background: none; box-shadow: inset 0 0 0 1px #1e2a44; color: var(--muted); }
   .cell { position: relative; min-width: 0; }
   .label { display: none; font-size: 11px; color: var(--muted); }
-  .figure { display: flex; flex-direction: column; gap: 4px; }
+  /* As high as a number with its bar, which goes to the bottom: so the numbers of a row
+     are in one line and its bars in another, also where there is no number. */
+  .figure { display: flex; flex-direction: column; gap: 4px; min-height: 27px; }
+  .figure > :global(.meter) { margin-top: auto; }
+  .figure > :global(.wins) { line-height: 1.1; }
   b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
   small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
   .matchup, .player { display: flex; align-items: center; gap: 6px; }
@@ -176,7 +180,7 @@
   /* Too narrow for columns: the figures under the name, each with its label. */
   @container (max-width: 600px) {
     .head { display: none; }
-    .row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; padding-block: 8px; }
+    .row { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; row-gap: 8px; padding-block: 8px; }
     .who { grid-column: 1 / -1; }
     /* The players' names need the room. */
     .cell:last-child:not(:nth-child(4)) { grid-column: span 2; }

@@ -87,7 +87,9 @@
     align-self: center; margin-left: auto; color: var(--muted); font-size: 12px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
   }
-  main { flex: 1; padding: 22px 28px; overflow: auto; }
+  /* Relative, or the sentences for screen readers far down a screen would make the window
+     scroll as well. */
+  main { position: relative; flex: 1; padding: 22px 28px; overflow: auto; }
   .model-banner {
     margin: 0; padding: 8px 28px; font-size: 12px; color: var(--gold);
     border-bottom: 1px solid var(--frame); background: rgba(200, 155, 60, 0.08);

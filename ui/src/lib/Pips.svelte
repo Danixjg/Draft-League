@@ -1,4 +1,5 @@
-<!-- A record of a few games: a filled dot for each win, a ring for each other one. -->
+<!-- A record of a few games: a filled green dot for each win, an orange ring for each other
+     one. -->
 <script lang="ts" module>
   /** More games than this are better as a number. */
   export const MOST = 10
@@ -16,6 +17,6 @@
 
 <style>
   .pips { display: inline-flex; flex: none; gap: 2px; }
-  .pips > span { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--gold); }
-  .pips > .won { background: var(--gold); }
+  .pips > span { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--lost); }
+  .pips > .won { background: var(--won); box-shadow: none; }
 </style>

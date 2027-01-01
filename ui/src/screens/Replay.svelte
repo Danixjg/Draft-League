@@ -7,6 +7,7 @@
   import { commands, events, type Replay, type ReplayIndex } from '../lib/bindings'
   import { nav } from '../lib/nav.svelte'
   import { choiceLine, mark, optionLabel, seriesOf, step, type Position } from '../lib/replay'
+  import { resultClass } from '../lib/result'
   import { statusText } from '../lib/scout'
   import Chance from './draft/Chance.svelte'
   import Locked from './draft/Locked.svelte'
@@ -132,7 +133,7 @@
     <div class="panel player">
       <div class="controls">
         {#each replay.games as g, i (g.number)}
-          <button class="chip" aria-pressed={i === at.game} onclick={() => ((playing = false), (at = { game: i, turn: 0 }))}>Game {g.number} · {result(g.won)}</button>
+          <button class="chip" aria-pressed={i === at.game} onclick={() => ((playing = false), (at = { game: i, turn: 0 }))}>Game {g.number} · <span class={resultClass(g.won)}>{result(g.won)}</span></button>
         {/each}
         <span class="spacer"></span>
         <span class="muted small">Or use the arrow keys</span>

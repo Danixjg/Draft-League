@@ -137,3 +137,9 @@ it('asks before ending an ordinary series with a saved and an unsaved game', () 
   expect(onend).not.toHaveBeenCalled()
   expect(button(bar.querySelector('.ask')!, 'Save')).toBeDefined()
 })
+
+it('keeps the buttons that end a game together, and colours winning and losing', () => {
+  const buttons = [...render({ can_next: true }).querySelectorAll('.finish button')]
+  expect(buttons.map(text)).toEqual(['We won', 'We lost', 'Next game', 'End series'])
+  expect(buttons.map((b) => b.className.match(/result-\w+/)?.[0])).toEqual(['result-won', 'result-lost', undefined, undefined])
+})

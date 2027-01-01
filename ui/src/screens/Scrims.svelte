@@ -6,6 +6,7 @@
   import ScrimForm from '../lib/ScrimForm.svelte'
   import Wins from '../lib/Wins.svelte'
   import { commands, type DecidedBy, type ScrimForm as ScrimFormData, type ScrimView, type ScrimsView, type SideView } from '../lib/bindings'
+  import { resultClass } from '../lib/result'
   import { DECIDED, inSentence, lostLine, when } from '../lib/scrims'
   import TeamColumn from './draft/TeamColumn.svelte'
 
@@ -140,7 +141,7 @@
   <div class="opened panel" role="group" aria-labelledby="opened-title">
     <div class="heading">
       <h2 id="opened-title" tabindex="-1" use:focus>{row.date} · {row.them} · Game {row.game}</h2>
-      <span class="muted">{row.side} side · {result(row.we_won)}{entered.decided_by && ` · Decided by ${inSentence(entered.decided_by)}`}{view.edit.form.patch && ` · Patch ${view.edit.form.patch}`}</span>
+      <span class="muted">{row.side} side · <span class={resultClass(row.we_won)}>{result(row.we_won)}</span>{entered.decided_by && ` · Decided by ${inSentence(entered.decided_by)}`}{view.edit.form.patch && ` · Patch ${view.edit.form.patch}`}</span>
       <button disabled={busy} onclick={close}>Close</button>
     </div>
     <div class="detail">
@@ -245,7 +246,7 @@
                 <span class="them">{row.them}</span>
                 <span>G{row.game}</span>
                 <span class={row.side.toLowerCase()}>{row.side}</span>
-                <span>{result(row.we_won)}</span>
+                <span class={resultClass(row.we_won)}>{result(row.we_won)}</span>
                 <span class="picks">{#each row.ours as p (p.role)}<Icon name={p.champion} size={28} />{/each}</span>
                 <span class="by muted">entered by {row.by}</span>
               </span>
@@ -278,7 +279,8 @@
   .topbar, .filters { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; }
   .counts { display: flex; align-items: baseline; gap: 14px; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; min-width: 0; }
-  select { max-width: 220px; }
+  /* Narrow enough for the five to share a line in the smallest window. */
+  select { max-width: 180px; }
   ul { list-style: none; margin: 0; padding: 0; }
   p { margin: 0; }
   .games { display: flex; flex-direction: column; gap: 6px; }
