@@ -7,6 +7,7 @@ The desktop app in a browser tab, for judges and anyone else who won't compile i
 - **The interface is the desktop app's too.** `vite build --mode web` swaps the two Tauri modules it imports for `ui/src/web/core.ts` and `event.ts`. The generated bindings stay as they are: `crates/web` takes the same command names and arguments. A test fails if the interface can send a command the web version doesn't know.
 - **No server.** The result is a folder of files. Everything runs in the tab, and nothing the user enters leaves it. The draft is kept in the browser's own storage.
 - **The boundary** is four functions that pass JSON through the module's memory (`crates/web/src/exports.rs`, `ui/src/web/backend.ts`). That takes no binding generator and no extra dependency.
+- **The notices about the match data** are the desktop app's (specs/06-app.md). The data file keeps the names of unknown champions. The age counts to the visitor's own date, so a page left online starts to warn two weeks after its latest match.
 
 ## What differs
 | | Desktop | Web |

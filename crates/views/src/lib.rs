@@ -6,6 +6,7 @@ pub mod draft_view;
 pub mod icons;
 #[cfg(feature = "grid")]
 pub mod load;
+pub mod match_data;
 pub mod metrics;
 pub mod models;
 pub mod reasons;

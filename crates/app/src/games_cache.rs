@@ -3,8 +3,9 @@
 //! folder, which is never committed.
 
 use crate::files::write_atomic;
-use core_model::{split::fnv1a64, GameRecord};
+use core_model::split::fnv1a64;
 use std::path::{Path, PathBuf};
+use views::match_data::MatchData;
 
 /// The file, relative to the cache directory.
 pub const GAMES_CACHE_FILE: &str = "games/scout.bin";
@@ -33,8 +34,26 @@ impl GamesCache {
         }
     }
 
+    /// The kept games, or the ones `read` finds, which are then kept for the next start.
+    pub fn load_or_read(
+        &self,
+        read: impl FnOnce() -> Result<(MatchData, Vec<String>), String>,
+    ) -> Result<(MatchData, Vec<String>), String> {
+        if let Some(data) = self.load() {
+            return Ok((data, Vec::new()));
+        }
+        let (data, errors) = read()?;
+        // Files that couldn't be read this time may be readable next time.
+        if errors.is_empty() {
+            if let Err(e) = self.save(&data) {
+                eprintln!("games not kept for the next start: {e}");
+            }
+        }
+        Ok((data, errors))
+    }
+
     /// The saved games, if they were made from the same data by the same build.
-    pub fn load(&self) -> Option<Vec<GameRecord>> {
+    pub fn load(&self) -> Option<MatchData> {
         let bytes = std::fs::read(&self.path).ok()?;
         let config = bincode::config::standard();
         let (key, read): (String, usize) =
@@ -42,15 +61,15 @@ impl GamesCache {
         if key != self.key {
             return None;
         }
-        let (games, _) = bincode::serde::decode_from_slice(bytes.get(read..)?, config).ok()?;
-        Some(games)
+        let (data, _) = bincode::serde::decode_from_slice(bytes.get(read..)?, config).ok()?;
+        Some(data)
     }
 
-    pub fn save(&self, games: &[GameRecord]) -> Result<(), String> {
+    pub fn save(&self, data: &MatchData) -> Result<(), String> {
         let config = bincode::config::standard();
         let mut bytes =
             bincode::serde::encode_to_vec(&self.key, config).map_err(|e| e.to_string())?;
-        bytes.extend(bincode::serde::encode_to_vec(games, config).map_err(|e| e.to_string())?);
+        bytes.extend(bincode::serde::encode_to_vec(data, config).map_err(|e| e.to_string())?);
         write_atomic(&self.path, &bytes)
     }
 }
@@ -74,6 +93,7 @@ fn stamp(path: &Path) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::games::GameStore;
     use crate::test_support::temp_dir;
     use core_model::Side;
     use views::testing::game;
@@ -89,11 +109,14 @@ mod tests {
         (root.join("cache"), data)
     }
 
-    fn games() -> Vec<GameRecord> {
-        vec![
-            game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
-            game(2, "LCS", "2026-01-11", "C9", "TL", Side::Red),
-        ]
+    fn games() -> MatchData {
+        MatchData {
+            games: vec![
+                game(1, "LCS", "2026-01-10", "C9", "TL", Side::Blue),
+                game(2, "LCS", "2026-01-11", "C9", "TL", Side::Red),
+            ],
+            unknown_champions: [("Newchamp".into(), 2)].into(),
+        }
     }
 
     #[test]
@@ -103,6 +126,32 @@ mod tests {
         assert_eq!(c.load(), None, "nothing saved yet");
         c.save(&games()).unwrap();
         assert_eq!(GamesCache::new(&cache, &data, "1").load(), Some(games()));
+    }
+
+    #[test]
+    fn only_the_first_start_reads_the_feeds_and_every_start_tells_what_is_missing() {
+        let (cache, data) = data("games-cache-starts");
+        let c = GamesCache::new(&cache, &data, "1");
+        let told = |read: Result<(MatchData, Vec<String>), String>| {
+            let store = GameStore::default();
+            let status = store.finish(store.begin(true), read).unwrap();
+            assert_eq!(status.games, 2);
+            status.message.unwrap()
+        };
+        let first = told(c.load_or_read(|| Ok((games(), vec![]))));
+        assert!(first.contains("Newchamp (2 games)"), "{first}");
+        let second = told(c.load_or_read(|| panic!("the feeds are read again")));
+        assert_eq!(second, first);
+    }
+
+    #[test]
+    fn what_could_not_be_read_this_time_is_tried_again() {
+        let (cache, data) = data("games-cache-unreadable");
+        let c = GamesCache::new(&cache, &data, "1");
+        let some = (games(), vec!["s9: in use".to_string()]);
+        assert_eq!(c.load_or_read(|| Ok(some.clone())), Ok(some));
+        assert_eq!(c.load(), None);
+        assert!(c.load_or_read(|| Err("no series.csv".into())).is_err());
     }
 
     #[test]

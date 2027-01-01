@@ -9,8 +9,10 @@ GRID event feeds → one `GameRecord` per game. The only crate that knows GRID's
 1. **Sessions:** a feed restarts at `grid-started-feed`. A game rolled back with `series-!started-game` is dropped.
 2. **Drafts:** `team-picked-character` and `team-banned-character` in event order; their `!` forms undo the latest matching action until the game starts.
 3. **Teams, line-ups, winner:** from the last full `seriesState` of the session.
-4. **Roles** (GRID's field is always empty): the five players get the five roles that fit best, from the jungle and support items, minion and monster shares, positions from 2:00 to 8:00, and who stays with the support, because pro teams swap lanes (`src/roles.rs`).
+4. **Roles** (GRID's field is always empty): the five players get the five roles that fit best, from the jungle and support items, minion and monster shares, positions from 2:00 to 8:00, and who stays with the support, because pro teams swap lanes (`src/roles.rs`). None of these depends on the champion.
 5. **First objectives** (`src/firsts.rs`): the first blood, void grub, dragon, herald, tower and Baron, with the time and the side that took it. A clock that jumps more than 5 minutes needs a second envelope to confirm it: GRID sometimes sends a wild value.
+
+**A champion the bundled list doesn't have** (`crates/champions/data/champion.json`), such as one released since: its picks and bans are left out, and so is the player who had it. The rest of the game stays, and the other four players keep their roles, because the fifth still takes one. `SeriesData::unresolved_champions` says which names, and in how many games. The app shows them (specs/06-app.md).
 
 ## Tests
 - Synthetic feeds with invented values for every rule above.

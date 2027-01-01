@@ -7,6 +7,7 @@
   import { iconStore } from '../lib/iconStore.svelte'
   import { statusText } from '../lib/scout'
   import ChampionGrid from './draft/ChampionGrid.svelte'
+  import DataNotice from './draft/DataNotice.svelte'
   import SeriesBar from './draft/SeriesBar.svelte'
   import Suggestions from './draft/Suggestions.svelte'
   import TeamBar from './draft/TeamBar.svelte'
@@ -119,6 +120,7 @@
     <div class="board">
       <TeamColumn team={view.blue} />
       <div class="center">
+        <DataNotice latest={view.latest_game} status={scout?.status} />
         <Suggestions {view} onpick={add} onrole={(role) => run(commands.draftSuggest(role))} />
         {#if !view.complete}
           <div class="panel">

@@ -5,7 +5,8 @@ use champions::Champions;
 use core_model::{GameRecord, Side};
 use draft_engine::DraftModel;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use views::match_data::MatchData;
 use views::testing::game;
 use web::{Page, SiteData};
 
@@ -25,12 +26,20 @@ fn games() -> Vec<GameRecord> {
 }
 
 fn site() -> Vec<u8> {
+    site_without(BTreeMap::new())
+}
+
+/// The site's data file, when the champion list lacked `unknown_champions`.
+fn site_without(unknown_champions: BTreeMap<String, u32>) -> Vec<u8> {
     let champions = Champions::load_bundled().unwrap();
     let model = DraftModel::train(&games(), &champions);
     SiteData {
         model: model.to_bytes().unwrap(),
         metrics: Vec::new(),
-        games: games(),
+        matches: MatchData {
+            games: games(),
+            unknown_champions,
+        },
     }
     .to_bytes()
     .unwrap()
@@ -65,6 +74,19 @@ fn it_opens_on_a_series_against_the_team_cloud9_played_last() {
     let index = ask(&mut page, "scout_index", json!({})).unwrap();
     assert_eq!(index["status"]["games"], 2);
     assert_eq!(index["open_on"], "LYON");
+}
+
+#[test]
+fn champions_missing_from_the_list_are_named() {
+    let told = |site: Vec<u8>| {
+        let mut page = Page::default();
+        page.open(&site);
+        let index = ask(&mut page, "scout_index", json!({})).unwrap();
+        index["status"]["message"].as_str().map(str::to_string)
+    };
+    assert_eq!(told(site()), None);
+    let message = told(site_without([("Newchamp".into(), 2)].into())).unwrap();
+    assert!(message.contains("Newchamp (2 games)"), "{message}");
 }
 
 #[test]

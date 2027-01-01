@@ -185,6 +185,20 @@ fn knows_every_valid_game_held_out_or_not() {
 }
 
 #[test]
+fn knows_the_day_of_its_latest_game() {
+    assert_eq!(DraftModel::train(&[], &base()).latest_game(), None);
+    let mut all = games(3, 3, &meta());
+    // Not in playing order, and the last one was called off.
+    let dates = ["2026-10-12", "2026-10-03", "2026-10-20"];
+    for (g, date) in all.iter_mut().zip(dates) {
+        g.date = date.into();
+    }
+    all[2].game.valid = false;
+    let known = DraftModel::train(&all, &base());
+    assert_eq!(known.latest_game(), core_model::day("2026-10-12"));
+}
+
+#[test]
 fn skipped_bans_are_not_champions() {
     let mut g = games(40, 3, &meta());
     for x in g.iter_mut() {
