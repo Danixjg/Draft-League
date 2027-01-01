@@ -187,13 +187,27 @@ fn second_session_is_separate_and_keeps_its_own_valid_flag() {
 }
 
 #[test]
-fn unresolved_names_are_reported_not_dropped_silently() {
-    let mut ev = vec![started_feed(), started_game("g1")];
-    ev.push(draft_action("g1", BLUE, false, "Notachampion"));
-    ev.push(full_state(&[("g1", true, 100, Some(BLUE))], true));
-    let series = read_series(SERIES, FeedReader::new(Cursor::new(feed(ev))), &champs()).unwrap();
-    assert!(series.unresolved_champions.contains_key("Notachampion"));
-    assert!(series.sessions[0].games[0].draft.actions.is_empty());
+fn an_unknown_champion_is_reported_with_the_number_of_games_it_was_in() {
+    let mut ev = vec![started_feed()];
+    for game in ["g1", "g2"] {
+        ev.push(started_game(game));
+        ev.push(draft_action(game, BLUE, true, "Lux"));
+    }
+    ev.push(draft_action("g2", RED, false, "Otherchamp"));
+    ev.push(full_state(
+        &[("g1", true, 100, Some(BLUE)), ("g2", true, 100, Some(RED))],
+        true,
+    ));
+    // Blue's mid now plays Newchamp in both games. Each names it in the draft and in the
+    // line-up, and still counts once.
+    let text = feed(ev).replace("\"Lux\"", "\"Newchamp\"");
+    let series = read_series(SERIES, FeedReader::new(Cursor::new(text)), &champs()).unwrap();
+    for g in series.games() {
+        assert!(g.draft.actions.is_empty(), "left out");
+        assert_eq!(g.participants.len(), 9);
+    }
+    let unknown: Vec<_> = series.unresolved_champions.into_iter().collect();
+    assert_eq!(unknown, [("Newchamp".into(), 2), ("Otherchamp".into(), 1)]);
 }
 
 #[test]

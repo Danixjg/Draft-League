@@ -5,6 +5,7 @@
   import { nav, SCREENS } from './lib/nav.svelte'
   import Draft from './screens/Draft.svelte'
   import Scout from './screens/Scout.svelte'
+  import Scrims from './screens/Scrims.svelte'
   import Replay from './screens/Replay.svelte'
   import Settings from './screens/Settings.svelte'
   import About from './screens/About.svelte'
@@ -49,6 +50,8 @@
       <Draft />
     {:else if nav.screen === 'scout'}
       <Scout />
+    {:else if nav.screen === 'scrims'}
+      <Scrims />
     {:else if nav.screen === 'replay'}
       <Replay />
     {:else if nav.screen === 'about'}
@@ -84,7 +87,9 @@
     align-self: center; margin-left: auto; color: var(--muted); font-size: 12px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
   }
-  main { flex: 1; padding: 22px 28px; overflow: auto; }
+  /* Relative, or the sentences for screen readers far down a screen would make the window
+     scroll as well. */
+  main { position: relative; flex: 1; padding: 22px 28px; overflow: auto; }
   .model-banner {
     margin: 0; padding: 8px 28px; font-size: 12px; color: var(--gold);
     border-bottom: 1px solid var(--frame); background: rgba(200, 155, 60, 0.08);

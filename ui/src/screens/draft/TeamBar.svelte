@@ -66,7 +66,7 @@
       {#if right !== null}<span class="muted legend" title="How often the real pick was one of the five we named for that player">Right for {right}% of picks in tests</span>{/if}
     {:else if shown}
       <span class="muted">{shown.games} games, latest {shown.latest}</span>
-      <span class="muted legend">● won ○ lost</span>
+      <span class="muted legend"><span class="result-won">●</span> won <span class="result-lost">○</span> lost</span>
     {:else if !teams.length}
       <span class="muted">{status}</span>
     {:else}

@@ -345,6 +345,11 @@ impl History {
         self.games
     }
 
+    /// Day number of the latest game, from which the others fade.
+    pub(crate) fn day(&self) -> Option<i32> {
+        self.day
+    }
+
     pub(crate) fn stats(&self, c: usize) -> &ChampStats {
         &self.stats[c]
     }

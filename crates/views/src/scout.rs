@@ -116,7 +116,8 @@ pub enum GamesState {
 pub struct GamesStatus {
     pub state: GamesState,
     pub games: u32,
-    /// What went wrong, or how many series could not be read.
+    /// What went wrong, or what the games lack: series that could not be read, and
+    /// champions that this app doesn't know.
     pub message: Option<String>,
 }
 

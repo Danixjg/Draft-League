@@ -8,7 +8,7 @@
 mod common;
 
 use common::meta::Meta;
-use core_model::{ObjectiveKind, SeriesId, Side};
+use core_model::{ObjectiveKind, SeriesId, Side, COURSE_STEP_S};
 use grid_adapter::GridSource;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -319,4 +319,39 @@ fn rolled_back_game_2877305_is_dropped() {
     let first = s.games().next().unwrap();
     assert_eq!(first.game.game_number, 1);
     assert_eq!(first.draft.actions.len(), 20);
+}
+
+#[test]
+#[ignore = "needs GRID data; run with --release"]
+fn every_finished_game_has_its_course() {
+    let games = source().games(4, &|_, _| {}).unwrap();
+    let (mut n, mut deaths, mut objectives) = (0, 0, 0);
+    for g in games.iter().filter(|g| g.game.valid && g.winner.is_some()) {
+        let c = &g.course;
+        let steps = c.length.div_ceil(COURSE_STEP_S) as usize + 1;
+        assert!(
+            c.length > 0 && c.earned.len().abs_diff(steps) <= 1,
+            "{}: {} steps of gold for {} s",
+            g.game.game_id,
+            c.earned.len(),
+            c.length
+        );
+        // A feed whose gold stopped early would still have every step, all at the last value.
+        let gold = c.gold();
+        let earlier = gold[(c.length.saturating_sub(60) / COURSE_STEP_S) as usize];
+        let end = gold[gold.len() - 1];
+        assert!(
+            end[0] + end[1] > earlier[0] + earlier[1],
+            "{}: no gold in the last minute",
+            g.game.game_id
+        );
+        n += 1;
+        deaths += c.deaths.len();
+        objectives += c.objectives.len();
+    }
+    let per_game = |total: usize| total as f64 / f64::from(n);
+    let (deaths, objectives) = (per_game(deaths), per_game(objectives));
+    println!("{n} games, {deaths:.1} deaths and {objectives:.1} objectives per game");
+    assert!((25.0..=31.0).contains(&deaths), "{deaths}");
+    assert!((17.0..=25.0).contains(&objectives), "{objectives}");
 }

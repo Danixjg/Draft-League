@@ -20,7 +20,7 @@ export function createSettingsStore(api: SettingsApi) {
   // The banner belongs to the app. Each mounted Settings screen owns its edits.
   function form() {
     let view = $state<SettingsView | null>(null)
-    const draft = $state({ dataDir: '', cacheDir: '' })
+    const draft = $state({ dataDir: '', cacheDir: '', name: '' })
     let assetId = 0
     let lastApplied = 0
 
@@ -28,6 +28,7 @@ export function createSettingsStore(api: SettingsApi) {
       view = next
       draft.dataDir = next.saved.data_dir ?? ''
       draft.cacheDir = next.saved.cache_dir ?? ''
+      draft.name = next.saved.name ?? ''
     }
 
     async function refreshAssets() {
@@ -43,6 +44,7 @@ export function createSettingsStore(api: SettingsApi) {
       const next = await api.settingsSave({
         data_dir: draft.dataDir || null,
         cache_dir: draft.cacheDir || null,
+        name: draft.name || null,
       })
       lastApplied = ++assetId
       populate(next)

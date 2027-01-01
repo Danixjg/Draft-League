@@ -95,8 +95,32 @@ fn game_record_round_trips() {
             t: 369,
             side: Side::Red,
         }],
+        course: Course {
+            length: 1_934,
+            earned: vec![[250, 250], [40, 31]],
+            deaths: vec![Death {
+                t: 201,
+                side: Side::Red,
+                who: Some(0),
+            }],
+            objectives: vec![Objective {
+                t: 369,
+                side: Side::Red,
+                what: Taken::Dragon,
+            }],
+        },
     };
     round_trip(&record);
+}
+
+#[test]
+fn gold_adds_up_what_was_earned() {
+    let course = Course {
+        earned: vec![[250, 250], [0, 0], [40, 31]],
+        ..Course::default()
+    };
+    assert_eq!(course.gold(), [[2500, 2500], [2500, 2500], [2900, 2810]]);
+    assert!(Course::default().gold().is_empty());
 }
 
 #[test]

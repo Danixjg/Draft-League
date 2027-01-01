@@ -70,6 +70,8 @@ describe('TeamBar', () => {
     expect(ahri.classList.contains('gone')).toBe(false)
     expect(jinx.querySelectorAll('.pips > span')).toHaveLength(3)
     expect(jinx.querySelectorAll('.pips .won')).toHaveLength(1)
+    // Under the name, so that they all start in the same place whatever it is.
+    for (const pick of [ahri, azir, jinx]) expect(pick.querySelector('.about > .champion + *')).not.toBeNull()
     // What is gone says since when instead.
     expect(seen(azir)).toMatch(/Azir Game 1$/)
     expect(azir.classList.contains('gone')).toBe(true)

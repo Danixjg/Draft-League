@@ -105,6 +105,8 @@ pub struct Weights {
     pub next: [f32; 2],
     /// For winning a game: better results, and from game 2 a deeper champion pool.
     pub win: [f32; 2],
+    /// For winning a game under way: the gold lead, and the lead × time.
+    pub course: [f32; 2],
 }
 
 /// Everything counts, the latest games most. For a model that wasn't fitted.
@@ -118,6 +120,7 @@ impl Default for Weights {
             ],
             next: [0.5, 0.5],
             win: [1.0, 0.0],
+            course: [2.0, 2.0],
         }
     }
 }
@@ -162,6 +165,12 @@ impl DraftModel {
     /// Number of games it knows.
     pub fn games(&self) -> u32 {
         self.history.games()
+    }
+
+    /// Day number of the latest game it knows (see [`core_model::day`]). Older games count
+    /// for less from that day on, not from today.
+    pub fn latest_game(&self) -> Option<i32> {
+        self.history.day()
     }
 
     /// Every champion it can suggest.

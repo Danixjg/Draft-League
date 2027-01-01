@@ -1,12 +1,13 @@
 # 12 — Web version (`crates/web`, `ui/src/web/`)
 
-The desktop app in a browser tab, for judges and anyone else who won't compile it. Same screens, same Rust code, same suggestions.
+The desktop app in a browser tab, for judges and anyone else who won't compile it. Same screens except Scrims, same Rust code, same suggestions.
 
 ## How it works
 - **The logic is the desktop app's.** `crates/views` holds everything the screens show. `crates/app` runs it behind Tauri; `crates/web` compiles it to WebAssembly.
-- **The interface is the desktop app's too.** `vite build --mode web` swaps the two Tauri modules it imports for `ui/src/web/core.ts` and `event.ts`. The generated bindings stay as they are: `crates/web` takes the same command names and arguments. A test fails if the interface can send a command the web version doesn't know.
+- **The interface is the desktop app's too.** `vite build --mode web` swaps the two Tauri modules it imports for `ui/src/web/core.ts` and `event.ts`. The generated bindings stay as they are: `crates/web` takes the same command names and arguments. A test fails if the interface can send a command the web version doesn't know, unless the test lists it as desktop only.
 - **No server.** The result is a folder of files. Everything runs in the tab, and nothing the user enters leaves it. The draft is kept in the browser's own storage.
 - **The boundary** is four functions that pass JSON through the module's memory (`crates/web/src/exports.rs`, `ui/src/web/backend.ts`). That takes no binding generator and no extra dependency.
+- **The notices about the match data** are the desktop app's (specs/06-app.md). The data file keeps the names of unknown champions. The age counts to the visitor's own date, so a page left online starts to warn two weeks after its latest match.
 
 ## What differs
 | | Desktop | Web |
@@ -14,15 +15,16 @@ The desktop app in a browser tab, for judges and anyone else who won't compile i
 | Opens on | Game 1 of a best of 3 | The same, against the team Cloud9 played last |
 | Match data and model | Read from folders on the computer | One file next to the page, made by `cargo setup --web` |
 | Icons | Downloaded to the cache | Straight from Riot's Data Dragon |
-| Third screen | Settings | About: what this is, how good the suggestions are, whose data it shows |
+| Scrims | Saved as files on the computer (specs/14-scrims.md) | No screen, option or button |
+| Last screen | Settings | About: what this is, how good the suggestions are, whose data it shows |
 
 Below 1,000 pixels the suggestions come first and the teams below them; below 700 the page is laid out for a phone.
 
 ## Making it
-`cargo setup --web` writes `target/web` and opens it from this computer. `--no-launch` only makes it. It needs neither WebKit nor the desktop build. On 24 December 2026 the folder was 2.4 MB, and the first suggestions showed 0.2 s after opening it locally.
+`cargo setup --web` writes `target/web` and opens it from this computer. `--no-launch` only makes it. It needs neither WebKit nor the desktop build. On 24 December 2026 the folder was 2.4 MB, and the first suggestions showed 0.2 s after opening it locally. Since 1 January 2027, with how every game went in it, it is 3.9 MB, 2.5 MB of that in the data file.
 
 ## Publishing it
-**The folder contains match data:** `breaking-league.data` holds the draft, line-up, winner and first objectives of every game. So:
+**The folder contains match data:** `breaking-league.data` holds the draft, line-up, winner, first objectives, gold, deaths and objectives of every game. So:
 
 - It is made in `target/`, which git ignores. Never commit it or build it on GitHub's machines.
 - The data licence (4b) lets us show the project to the judges and organisers. It forbids making the data available to others (3a). Unless the organisers say more is allowed, put the site only where we choose who can open it, and give the judges access in the submission.

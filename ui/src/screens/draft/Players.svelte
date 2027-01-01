@@ -22,7 +22,7 @@
               <span class="sr">{c.text}.</span>
               <span class="figure" aria-hidden="true">
                 <Icon name={c.champion} size={24} />
-                <span class="next"><span class="champion">{c.name}</span><Meter percent={c.likely} strong /></span>
+                <span class="about"><span class="champion">{c.name}</span><Meter percent={c.likely} strong /></span>
               </span>
             </span>
           {/each}
@@ -31,8 +31,10 @@
               <span class="sr">{c.text}.</span>
               <span class="figure" aria-hidden="true">
                 <Icon name={c.champion} size={24} banned={c.gone !== null} />
-                <span class="champion">{c.name}</span>
-                {#if c.gone}<span class="tag">{c.gone}</span>{:else if c.picks > MOST}<Wins won={c.wins} games={c.picks} />{:else}<Pips wins={c.wins} games={c.picks} />{/if}
+                <span class="about">
+                  <span class="champion">{c.name}</span>
+                  {#if c.gone}<span class="tag">{c.gone}</span>{:else if c.picks > MOST}<Wins won={c.wins} games={c.picks} />{:else}<Pips wins={c.wins} games={c.picks} />{/if}
+                </span>
               </span>
             </span>
           {/each}
@@ -51,14 +53,16 @@
   .player { display: grid; grid-template-columns: 158px 1fr 84px; align-items: center; gap: 12px; font-size: 12px; }
   .role { color: var(--muted); display: inline-block; min-width: 52px; }
   .name { font-weight: 600; }
-  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 4px 10px; }
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); align-items: start; gap: 4px 10px; }
   .pick { position: relative; min-width: 0; }
-  .figure { display: flex; align-items: center; gap: 6px; }
+  /* From the top: what stands under a name isn't always as high. */
+  .figure { display: flex; align-items: flex-start; gap: 6px; }
   .champion { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .next { flex: 1; min-width: 0; max-width: 104px; display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
-  .next :global(.meter) { height: 4px; }
+  .about { flex: 1; min-width: 0; max-width: 104px; display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+  .about :global(.meter) { height: 4px; }
+  .about :global(b) { font-size: 12px; }
   .gone .champion { color: var(--muted); }
-  .tag { padding: 0 6px; border-radius: 8px; background: #1e2a44; color: var(--muted); font-size: 11px; line-height: 16px; white-space: nowrap; }
+  .tag { align-self: flex-start; padding: 0 6px; border-radius: 8px; background: #1e2a44; color: var(--muted); font-size: 10px; line-height: 13px; white-space: nowrap; }
   .left { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .left b { color: var(--text); font-weight: 600; }
   @media (max-width: 700px) {

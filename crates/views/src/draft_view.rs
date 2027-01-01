@@ -59,6 +59,9 @@ pub struct DraftView {
     pub complete: bool,
     /// No trained draft model is loaded: suggestions carry no statistics.
     pub stub: bool,
+    /// The day of the latest game behind the suggestions, in days since 1970-01-01; `None`
+    /// without games.
+    pub latest_game: Option<i32>,
     /// The series this draft belongs to.
     pub series: Option<SeriesView>,
     /// Our team, once there is one in the match data or one was chosen.
@@ -80,13 +83,19 @@ pub struct SeriesView {
     pub locked: Vec<LockedView>,
     /// The draft is complete and the series isn't decided: "Next game" works.
     pub can_next: bool,
-    /// A team has won the majority, or every game was played.
+    /// Every game was played, or, outside a scrim, a team has won the majority.
     pub over: bool,
     /// Before the first ban of a later game: whether we choose a side or the draft order
-    /// (we lost the last game) or they do. `None` otherwise.
+    /// (we lost the last game) or they do. `None` otherwise, and in a scrim.
     pub we_choose: Option<bool>,
     /// How likely we are to win it from here, when both teams are known.
     pub chance: Option<ChanceView>,
+    /// Practice games: all `best_of` of them are played.
+    pub scrim: bool,
+    /// Finished games that aren't saved as scrims, or were changed since.
+    pub unsaved: Vec<u8>,
+    /// At least one game of it was saved.
+    pub saved: bool,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
@@ -117,7 +126,12 @@ pub(crate) fn name_of(champions: &Champions, id: &ChampionId) -> String {
         .map_or_else(|| id.0.clone(), |c| c.name.clone())
 }
 
-fn side_view(s: &DraftState, next: Option<Turn>, side: Side, champions: &Champions) -> SideView {
+pub(crate) fn side_view(
+    s: &DraftState,
+    next: Option<Turn>,
+    side: Side,
+    champions: &Champions,
+) -> SideView {
     let ours = side == s.our_side;
     let of = |kind: ActionKind| -> Vec<&DraftAction> {
         s.actions
@@ -222,6 +236,7 @@ pub fn draft_view(
         can_undo: !s.actions.is_empty(),
         complete: turn.is_none(),
         stub,
+        latest_game: model.latest_game(),
         series: None,
         us: None,
         opponent: None,
@@ -272,6 +287,17 @@ mod tests {
         assert_eq!(v.suggestions.len(), SUGGESTIONS);
         assert_eq!(v.suggestions_for, Some(Side::Blue));
         assert!(!v.can_undo && !v.complete && v.stub);
+    }
+
+    #[test]
+    fn the_day_of_the_latest_game_behind_the_suggestions_is_told() {
+        let empty = DraftState::new(S::Blue);
+        assert_eq!(view(&empty).latest_game, None, "no games behind them");
+        let games = ["2026-10-03", "2026-10-12"]
+            .map(|date| crate::testing::game(1, "LCS", date, "A", "B", S::Blue));
+        let model = DraftModel::train(&games, &champs());
+        let v = view_with(&model, &empty, None);
+        assert_eq!(v.latest_game, core_model::day("2026-10-12"));
     }
 
     #[test]

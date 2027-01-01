@@ -1,7 +1,7 @@
 # 01 — Shared types, champions, checks
 
 ## `core-model`
-Pure types, no I/O: ids, `Draft`, `GameRecord` (event, date, teams, draft, line-ups with roles, winner, first objectives) and the held-out split. All are `Serialize + Deserialize + Clone + Debug + PartialEq`. The `specta` feature adds TypeScript types for the app. Every other crate builds on it, so change it in a PR of its own.
+Pure types, no I/O: ids, `Draft`, `GameRecord` (event, date, teams, draft, line-ups with roles, winner, first objectives, and its course: gold every 10 seconds, deaths and objectives) and the held-out split. All are `Serialize + Deserialize + Clone + Debug + PartialEq`. The `specta` feature adds TypeScript types for the app. Every other crate builds on it, so change it in a PR of its own.
 
 **Tests:** serde round-trip for every type; `is_test` is stable (golden values) and selects about 20% of the series.
 
@@ -15,7 +15,7 @@ Maps every spelling of a champion ("Wukong", "K'Sante", "Nunu & Willump") to its
 
 ## Checks
 - `scripts/check.sh` and `scripts/check.ps1` define "green"; CI runs the same on Windows and Linux, plus the smoke test and the installer on Windows.
-- `scripts/check-no-data.sh` / `.ps1` refuse to commit match data, caches and videos.
+- `scripts/check-no-data.sh` / `.ps1` refuse to commit match data, caches, videos and scrim files.
 
 ## Golden fixtures
 `tools/fixtures/make_expected.py` is an independent Python reading of three real series, checked against Cloud9's own `meta/` tables:

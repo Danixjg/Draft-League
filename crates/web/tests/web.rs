@@ -5,8 +5,11 @@ use champions::Champions;
 use core_model::{GameRecord, Side};
 use draft_engine::DraftModel;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
-use views::testing::game;
+use std::collections::{BTreeMap, BTreeSet};
+use views::match_data::MatchData;
+use views::models::Models;
+use views::replay::replay;
+use views::testing::{course, drafted_game, game};
 use web::{Page, SiteData};
 
 fn games() -> Vec<GameRecord> {
@@ -25,12 +28,20 @@ fn games() -> Vec<GameRecord> {
 }
 
 fn site() -> Vec<u8> {
+    site_without(BTreeMap::new())
+}
+
+/// The site's data file, when the champion list lacked `unknown_champions`.
+fn site_without(unknown_champions: BTreeMap<String, u32>) -> Vec<u8> {
     let champions = Champions::load_bundled().unwrap();
     let model = DraftModel::train(&games(), &champions);
     SiteData {
         model: model.to_bytes().unwrap(),
         metrics: Vec::new(),
-        games: games(),
+        matches: MatchData {
+            games: games(),
+            unknown_champions,
+        },
     }
     .to_bytes()
     .unwrap()
@@ -68,6 +79,19 @@ fn it_opens_on_a_series_against_the_team_cloud9_played_last() {
 }
 
 #[test]
+fn champions_missing_from_the_list_are_named() {
+    let told = |site: Vec<u8>| {
+        let mut page = Page::default();
+        page.open(&site);
+        let index = ask(&mut page, "scout_index", json!({})).unwrap();
+        index["status"]["message"].as_str().map(str::to_string)
+    };
+    assert_eq!(told(site()), None);
+    let message = told(site_without([("Newchamp".into(), 2)].into())).unwrap();
+    assert!(message.contains("Newchamp (2 games)"), "{message}");
+}
+
+#[test]
 fn a_draft_is_played_with_the_names_the_interface_sends() {
     let mut page = opened();
     let args = json!({ "ourSide": "Red", "weDraftFirst": true });
@@ -84,16 +108,30 @@ fn a_draft_is_played_with_the_names_the_interface_sends() {
     let view = ask(&mut page, "draft_undo", json!({})).unwrap();
     assert_eq!(view["turn"]["seq"], 1);
     ask(&mut page, "draft_reset", json!({})).unwrap();
-    ask(&mut page, "draft_series_start", json!({ "bestOf": 5 })).unwrap();
+    ask(
+        &mut page,
+        "draft_series_start",
+        json!({ "bestOf": 5, "scrim": false }),
+    )
+    .unwrap();
     let unfinished = ask(&mut page, "draft_series_next", json!({ "weWon": null }));
     assert!(unfinished.is_err());
     let view = ask(&mut page, "draft_series_end", json!({})).unwrap();
     assert_eq!(view["series"], Value::Null);
+    let scrim = json!({ "bestOf": 3, "scrim": true });
+    let view = ask(&mut page, "draft_series_start", scrim).unwrap();
+    assert_eq!(view["series"]["scrim"], true);
+    ask(&mut page, "draft_series_end", json!({})).unwrap();
     let team = json!({ "team": { "id": "TL", "name": "TL" } });
     let view = ask(&mut page, "draft_set_opponent", team).unwrap();
     assert_eq!(view["opponent"]["team"]["name"], "TL");
     assert_eq!(view["us"]["team"]["id"], "C9", "the home team");
-    ask(&mut page, "draft_series_start", json!({ "bestOf": 3 })).unwrap();
+    ask(
+        &mut page,
+        "draft_series_start",
+        json!({ "bestOf": 3, "scrim": false }),
+    )
+    .unwrap();
     let view = ask(&mut page, "draft_suggest", json!({ "role": null })).unwrap();
     assert!(view["series"]["chance"]["percent"].is_u64());
     ask(&mut page, "draft_series_end", json!({})).unwrap();
@@ -135,6 +173,36 @@ fn an_edited_draft_is_handed_back_to_keep_and_can_be_restored() {
 }
 
 #[test]
+fn replay_shows_the_same_as_the_desktop() {
+    let picks = [
+        ["Aatrox", "Vi", "Ahri", "Jinx", "Rell"],
+        ["Gnar", "Sejuani", "Azir", "Varus", "Nautilus"],
+    ];
+    let winner = Some(Side::Red);
+    let teams = ["C9", "TL"];
+    let mut g = drafted_game(("s", 1), "2026-01-10", teams, picks, Side::Blue, winner);
+    g.course = course(1800, |t| t as i32);
+    let champions = Champions::load_bundled().unwrap();
+    let model = DraftModel::train(std::slice::from_ref(&g), &champions);
+    let site = SiteData {
+        model: model.to_bytes().unwrap(),
+        metrics: Vec::new(),
+        matches: MatchData {
+            games: vec![g.clone()],
+            unknown_champions: BTreeMap::new(),
+        },
+    };
+    let mut page = Page::default();
+    page.open(&site.to_bytes().unwrap());
+    let args = json!({ "series": "s", "team": "C9" });
+    let web = ask(&mut page, "replay_series", args).unwrap();
+    let models = Models::trained(model);
+    let desktop = replay(&[g], &models, &champions, "s", "C9").unwrap();
+    assert_eq!(web, serde_json::to_value(desktop).unwrap());
+    assert_eq!(web["games"][0]["story"]["loser"]["side"], "Blue");
+}
+
+#[test]
 fn bad_input_is_an_error_and_never_a_crash() {
     let mut page = Page::default();
     let early = ask(&mut page, "app_info", json!({}));
@@ -151,8 +219,18 @@ fn bad_input_is_an_error_and_never_a_crash() {
 }
 
 /// The commands only the desktop app has: its Settings screen, which the web version
-/// replaces with About.
-const DESKTOP_ONLY: [&str; 3] = ["settings_view", "settings_save", "assets_download"];
+/// replaces with About, and the scrims, which are files on the coach's computer.
+const DESKTOP_ONLY: [&str; 9] = [
+    "settings_view",
+    "settings_save",
+    "assets_download",
+    "scrims_form",
+    "scrims_save",
+    "scrims_index",
+    "scrim_open",
+    "scrim_change",
+    "scrim_delete",
+];
 
 #[test]
 fn it_knows_every_command_the_interface_can_send() {

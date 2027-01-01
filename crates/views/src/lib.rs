@@ -3,9 +3,11 @@
 //! for `load`. The desktop app (`crates/app`) and the web version (`crates/web`) both run on this.
 
 pub mod draft_view;
+pub mod game_story;
 pub mod icons;
 #[cfg(feature = "grid")]
 pub mod load;
+pub mod match_data;
 pub mod metrics;
 pub mod models;
 pub mod reasons;
@@ -13,6 +15,8 @@ pub mod replay;
 pub mod sandbox;
 pub mod saved_draft;
 pub mod scout;
+pub mod scrim_form;
+pub mod scrims;
 pub mod stages;
 pub mod team_view;
 #[cfg(any(test, feature = "test-games"))]

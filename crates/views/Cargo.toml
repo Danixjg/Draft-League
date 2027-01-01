@@ -17,10 +17,15 @@ core-model = { workspace = true, features = ["specta"] }
 champions.workspace = true
 draft-engine = { path = "../draft-engine" }
 grid-adapter = { path = "../grid-adapter", optional = true }
+scrims = { workspace = true, features = ["specta"] }
 serde.workspace = true
 serde_json.workspace = true
 # TypeScript types for the interface; same pin as the app's tauri-specta stack.
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+
+[dev-dependencies]
+# Packs invented feeds, as `grid-adapter` reads them.
+zstd = "0.13"
 
 [lints]
 workspace = true

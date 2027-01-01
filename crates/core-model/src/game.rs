@@ -1,5 +1,6 @@
 //! One game (map) and its outcome.
 
+use crate::course::Course;
 use crate::draft::Draft;
 use crate::ids::{ChampionId, GameId, PlayerId, Role, SeriesId, Side, TeamId};
 use serde::{Deserialize, Serialize};
@@ -68,4 +69,6 @@ pub struct GameRecord {
     pub winner: Option<Side>,
     /// The first of each kind taken in the game, in [`ObjectiveKind`] order.
     pub firsts: Vec<FirstObjective>,
+    /// How it went after the draft.
+    pub course: Course,
 }

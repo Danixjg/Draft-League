@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 core-model = { path = "crates/core-model" }
 champions = { path = "crates/champions" }
+scrims = { path = "crates/scrims" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
