@@ -2,7 +2,7 @@
 
 use core_model::{
     ActionKind, ChampionId, Course, Draft, DraftAction, GameId, GameRecord, GameRef, Participant,
-    PlayerId, SeriesId, Side, TeamId,
+    PlayerId, SeriesId, Side, TeamId, COURSE_STEP_S,
 };
 
 /// One game between two teams, won by `winner`, with a ban and a pick each: blue bans
@@ -53,6 +53,30 @@ pub fn game(n: u8, event: &str, date: &str, blue: &str, red: &str, winner: Side)
         winner: Some(winner),
         firsts: vec![],
         course: Course::default(),
+    }
+}
+
+/// A course of `length` seconds in which, at second `t`, each team has `2500 + 30·t` gold,
+/// blue half of `lead(t)` more and red half of it less. No deaths or objectives.
+pub fn course(length: u32, lead: impl Fn(u32) -> i32) -> Course {
+    let mut written = [0i32; 2];
+    let earned = (0..=length.div_ceil(COURSE_STEP_S))
+        .map(|step| {
+            let t = (step * COURSE_STEP_S).min(length);
+            let (base, half) = (2500 + 30 * t as i32, lead(t) / 2);
+            let gold = [base + half, base - half];
+            std::array::from_fn(|side| {
+                // Rounded to tens as the feed's is, and earned gold never goes down.
+                let more = ((gold[side] + 5) / 10 - written[side]).max(0);
+                written[side] += more;
+                u16::try_from(more).unwrap_or(u16::MAX)
+            })
+        })
+        .collect();
+    Course {
+        length,
+        earned,
+        ..Course::default()
     }
 }
 

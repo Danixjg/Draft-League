@@ -7,7 +7,9 @@ use draft_engine::DraftModel;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use views::match_data::MatchData;
-use views::testing::game;
+use views::models::Models;
+use views::replay::replay;
+use views::testing::{course, drafted_game, game};
 use web::{Page, SiteData};
 
 fn games() -> Vec<GameRecord> {
@@ -168,6 +170,36 @@ fn an_edited_draft_is_handed_back_to_keep_and_can_be_restored() {
     assert!(ask(&mut again, "restore", json!({ "saved": "{broken" })).is_err());
     let view = ask(&mut again, "draft_suggest", json!({ "role": null })).unwrap();
     assert_eq!(view["blue"]["bans"][0]["champion"], "Ahri");
+}
+
+#[test]
+fn replay_shows_the_same_as_the_desktop() {
+    let picks = [
+        ["Aatrox", "Vi", "Ahri", "Jinx", "Rell"],
+        ["Gnar", "Sejuani", "Azir", "Varus", "Nautilus"],
+    ];
+    let winner = Some(Side::Red);
+    let teams = ["C9", "TL"];
+    let mut g = drafted_game(("s", 1), "2026-01-10", teams, picks, Side::Blue, winner);
+    g.course = course(1800, |t| t as i32);
+    let champions = Champions::load_bundled().unwrap();
+    let model = DraftModel::train(std::slice::from_ref(&g), &champions);
+    let site = SiteData {
+        model: model.to_bytes().unwrap(),
+        metrics: Vec::new(),
+        matches: MatchData {
+            games: vec![g.clone()],
+            unknown_champions: BTreeMap::new(),
+        },
+    };
+    let mut page = Page::default();
+    page.open(&site.to_bytes().unwrap());
+    let args = json!({ "series": "s", "team": "C9" });
+    let web = ask(&mut page, "replay_series", args).unwrap();
+    let models = Models::trained(model);
+    let desktop = replay(&[g], &models, &champions, "s", "C9").unwrap();
+    assert_eq!(web, serde_json::to_value(desktop).unwrap());
+    assert_eq!(web["games"][0]["story"]["loser"]["side"], "Blue");
 }
 
 #[test]

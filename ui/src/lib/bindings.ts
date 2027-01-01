@@ -108,6 +108,13 @@ export type BannedBeforeView = {
 	text: string,
 };
 
+export type Best = {
+	at: number,
+	gold: number,
+	/**  From a chance of 75% on, how many of 10 games such a team wins; 10 from 95% on. */
+	wins_of_ten: number | null,
+};
+
 export type ChampionCount = {
 	champion: string,
 	name: string,
@@ -182,6 +189,12 @@ export type DraftView = {
 	opponent: TeamView | null,
 };
 
+/**  The champion that died first. */
+export type FirstDeath = {
+	side: Side,
+	name: string,
+};
+
 export type GameForm = {
 	game: number,
 	side: Side,
@@ -190,6 +203,21 @@ export type GameForm = {
 	ours: PickForm[],
 	theirs: PickForm[],
 	note: string,
+};
+
+/**  Gold other than `lead` is rounded to hundreds. */
+export type GameStory = {
+	length: number,
+	/**  Blue's gold less red's, every 10 seconds from 0:00. */
+	lead: number[],
+	/**  `None` without a result, or for a game that ended before 10:00. */
+	loser: Loser | null,
+	/**  Blue's lead at 15:00; `None` if the game had ended. */
+	at_15: number | null,
+	/**  In time order. */
+	swings: SwingStory[],
+	/**  The one in `swings` that was clearly the biggest. */
+	biggest: number | null,
 };
 
 /**  Sent when a load of the games finishes (or fails); screens reload. */
@@ -253,6 +281,12 @@ export type LogLine = {
 	what: string,
 	by: string,
 	at: string,
+};
+
+export type Loser = {
+	side: Side,
+	/**  When their chance was highest, of the times they led from 10:00 on; `None` if never. */
+	best: Best | null,
 };
 
 /**  The lost games that one thing decided. */
@@ -413,6 +447,8 @@ export type ReplayGame = {
 	picks: TopFive,
 	/**  Picks against the list for the role they were for. */
 	picks_in_role: TopFive,
+	/**  How the game went after the draft; `None` without its gold. */
+	story: GameStory | null,
 };
 
 /**  The series to choose from. */
@@ -745,6 +781,29 @@ export type SuggestionView = {
 	bans_against: RecentView | null,
 	/**  The banning team banned it earlier in the series. */
 	banned_before: BannedBeforeView | null,
+};
+
+export type SwingStory = {
+	from: number,
+	to: number,
+	gained: Side,
+	/**  Deaths of blue and red. */
+	deaths: [number, number],
+	/**  The gaining side's first, then in the order of [`Taken`]. */
+	objectives: TakenCount[],
+	/**  Blue's lead before and after. */
+	lead: [number, number],
+	/**  `None` also when the app can't tell who it was. */
+	first_death: FirstDeath | null,
+};
+
+/**  Something a side takes on the map, in the order a list shows them. */
+export type Taken = "Baron" | "ElderDragon" | "Dragon" | "Atakhan" | "RiftHerald" | "Inhibitor" | "Tower";
+
+export type TakenCount = {
+	side: Side,
+	what: Taken,
+	count: number,
 };
 
 export type TeamOption = {

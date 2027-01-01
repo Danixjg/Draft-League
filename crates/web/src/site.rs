@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use views::match_data::MatchData;
 
 /// First bytes of the file. Change the digit when the layout changes.
-const MAGIC: &[u8; 8] = b"BLSITE_3";
+const MAGIC: &[u8; 8] = b"BLSITE_4";
 
 #[derive(Serialize, Deserialize)]
 pub struct SiteData {
