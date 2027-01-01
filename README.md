@@ -4,7 +4,7 @@ A desktop app that prepares a League of Legends team for a Fearless series again
 
 - **Scout:** what a team picks, bans and gets banned, and which objectives it takes first, by event and date. **Through a series** shows how its drafts change from game 1 to games 3–5, next to the average of all teams.
 - **Draft the series:** a best of 1, 3 or 5 in which every pick locks for both teams. Side and draft order are set separately, as the 2026 rules allow. Choose both teams (yours is Cloud9 to start with) and see each player's champions, and what is left of them after every game. See what each player is likely to pick in the games to come, and how likely each team is to win the series.
-- **Replay a real series:** step through any series in the data and see what the app would have shown that day next to what the teams did, misses included. It opens on Cloud9's latest one.
+- **Replay a real series:** step through any series in the data and see what the app would have shown that day next to what the teams did, misses included, and then how each game went. It opens on Cloud9's latest one.
 - **Suggestions with reasons:** five bans or picks each turn, with the reasons as figures side by side: how likely each is, how often it was taken lately, how often it wins, what it is good into or next to, and how the player did on it. Hover over a figure for the sentence behind it.
 - **Keep your scrims:** draft a block that plays every game, save each game with one form, and find, correct or delete them on the Scrims screen. Desktop only, on one computer. They don't change the suggestions.
 
@@ -84,7 +84,7 @@ These say how well it predicts what pros do, not that following it wins games. T
 |---|---|
 | `crates/core-model` | Shared types and the held-out split |
 | `crates/champions` | Champion names and icons from Riot's Data Dragon |
-| `crates/grid-adapter` | Reads the GRID files: drafts, line-ups, inferred roles, first objectives |
+| `crates/grid-adapter` | Reads the GRID files: drafts, line-ups, inferred roles, objectives, gold and deaths |
 | `crates/draft-engine` | Suggestions, Fearless series, opponents, training |
 | `crates/scrims` | One saved scrim: its data, its text and its checks |
 | `crates/views` | What each screen shows, for the desktop app and the web version |

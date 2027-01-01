@@ -4,7 +4,7 @@
 Breaking League prepares a team for a Fearless series against a known opponent. It never touches the running game and never talks to the League client.
 
 - **Scout:** what a team picks, bans and gets banned, how that changes through a series, and which objectives it takes first.
-- **Replay:** a real series turn by turn, with what the app would have shown that day.
+- **Replay:** a real series turn by turn, with what the app would have shown that day, and how each game went after its draft.
 - **Draft:** a best-of series in which picks lock game by game, with ban and pick suggestions that know the players of both teams.
 - **Scrims:** a team's own practice games, saved from Draft, then found, corrected and deleted. Desktop only, on one computer.
 
@@ -18,8 +18,8 @@ The hackathon build uses GRID pro match data (LCK, LEC, LTA and LCS, 2025–26).
 |---|---|---|
 | `core-model` | Shared types and the held-out split | 01 |
 | `champions` | Champion names and icons from Data Dragon | 01 |
-| `grid-adapter` | GRID feeds → games: draft, line-ups, roles, first objectives | 02 |
-| `draft-engine` | Suggestions, series, teams, training | 03, 10 |
+| `grid-adapter` | GRID feeds → games: draft, line-ups, roles, first objectives, and how each game went | 02 |
+| `draft-engine` | Suggestions, series, teams, training, the chance to win a game under way | 03, 10, 15 |
 | `scrims` | One saved scrim: its data, text and checks | 14 |
 | `views` | What each screen shows | 06 |
 | `app` | Desktop app: Tauri commands, files, downloads | 06 |
@@ -52,7 +52,7 @@ In December 2026 the app was cut to what earns its place. The code is in git bef
 | Item builds | No better than the champion's most-bought items: 80.2% against 79.7% |
 | Pick-order plan | Worse than the plain list. Of the five champions it planned, teams picked 14.9%; of the top five suggestions, 18.6% (294 held-out drafts) |
 | Map habits | Too thin to act on: a jungle start in 81% of games, a lane swap known in 47%, an invade in 20% |
-| Post-game review, video lessons, puzzles, next-minute predictions | Another job, for players after a game. Right about half the time (54%) |
+| Post-game review, video lessons, puzzles, next-minute predictions | Another job, for players after a game. Right about half the time (54%). What Replay says about a game ([15](15-game-story.md)) isn't this review: it shows gold, deaths and objectives, and judges nobody's play |
 | Live champ select, Ranked Solo | Never tried in a real client. The suggestions come from pro drafts, and it knew neither opponent nor series |
 | Champion and item library | Data Dragon and every wiki have it |
 | Typed-in champion pools | A chore. The match data has the players' real pools |
