@@ -328,7 +328,7 @@ mod tests {
             at: "2026-12-30T09:00:00.000Z".into(),
         });
         let copy = store.dir().join("x.scrim.json");
-        std::fs::write(&copy, scrims::to_text(&later).unwrap()).unwrap();
+        std::fs::write(&copy, to_text(&later).unwrap()).unwrap();
         assert_eq!(store.read().scrims, std::slice::from_ref(&later));
         assert_eq!(names(store.dir()).len(), 2);
 
@@ -337,7 +337,7 @@ mod tests {
         store.save(std::slice::from_ref(&later)).unwrap();
         assert_eq!(
             std::fs::read_to_string(&copy).unwrap(),
-            scrims::to_text(&later).unwrap()
+            to_text(&later).unwrap()
         );
 
         store.delete(&game.id).unwrap();
@@ -356,7 +356,7 @@ mod tests {
         let store = store("scrims-marks");
         std::fs::create_dir_all(store.dir()).unwrap();
         for (name, number) in marks.iter().zip(1u8..) {
-            let text = scrims::to_text(&scrim("2026-12-29", "b1", number)).unwrap();
+            let text = to_text(&scrim("2026-12-29", "b1", number)).unwrap();
             std::fs::write(store.dir().join(name), text).unwrap();
         }
         for name in [

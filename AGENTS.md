@@ -37,6 +37,8 @@ git worktree add ../Breaking-League-<lane> -b agent/<lane>-<topic> origin/main
 | Smoke test | `npm --prefix e2e ci` then `npm --prefix e2e test` (needs `tauri-driver`; see `e2e/run.mjs`) |
 | Pre-commit check | `scripts/check-no-data.sh` or `scripts/check-no-data.ps1` |
 
+Windows blocks PowerShell scripts by default, `npx` included. Run `Set-ExecutionPolicy -Scope Process Bypass` first: it lasts until you close the window.
+
 A PR that adds a command adds a row here.
 
 ## Rules (all agents)
