@@ -75,6 +75,15 @@ it('asks what decided a game, and takes no answer for one', () => {
   expect(onsave.mock.calls[0][0].games.map((g) => g.decided_by)).toEqual([null, 'Mistake'])
 })
 
+it('shows what was already chosen, and hands it on untouched', () => {
+  const view = scrimForm()
+  view.form.games[0].decided_by = 'Fight'
+  const { target, onsave } = show(view)
+  expect(chosen(field(games(target)[0], 'Decided by'))).toBe('A team fight')
+  button(target, 'Save 2 games').click()
+  expect(onsave.mock.calls[0][0].games[0].decided_by).toBe('Fight')
+})
+
 it('hands on what was chosen and typed, and leaves the given form alone', () => {
   const view = scrimForm()
   const { target, onsave } = show(view)

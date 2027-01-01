@@ -155,7 +155,8 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// The lost ones of `games` by what decided them, without those nothing decided.
+/// The lost ones of `games` by what decided them, last those that don't say. Counts of
+/// zero are left out; empty while none of them says.
 fn lost_games(games: &[&Scrim]) -> Vec<LostBy> {
     use DecidedBy::{Draft, EarlyGame, Fight, Mistake};
     let lost = || games.iter().filter(|s| s.we_won == Some(false));
@@ -466,23 +467,27 @@ mod tests {
 
     #[test]
     fn lost_games_are_counted_by_what_decided_them() {
-        let mut games: Vec<Scrim> = (1..=5).map(|n| scrim("a", n, "2026-12-01")).collect();
+        let mut games: Vec<Scrim> = (1..=7).map(|n| scrim("a", n, "2026-12-01")).collect();
         let how = [
             Some(DecidedBy::Mistake),
             None,
+            Some(DecidedBy::Fight),
             Some(DecidedBy::Draft),
             Some(DecidedBy::Draft),
+            Some(DecidedBy::EarlyGame),
         ];
         for (game, by) in games.iter_mut().zip(how) {
             (game.we_won, game.decided_by) = (Some(false), by);
         }
         // A win doesn't count here, whatever decided it.
-        games[4].decided_by = Some(DecidedBy::Fight);
+        games[6].decided_by = Some(DecidedBy::Fight);
         let lost = |v: &ScrimsView| v.lost.iter().map(|l| (l.by, l.games)).collect::<Vec<_>>();
         assert_eq!(
             lost(&all(&games)),
             [
                 (Some(DecidedBy::Draft), 2),
+                (Some(DecidedBy::EarlyGame), 1),
+                (Some(DecidedBy::Fight), 1),
                 (Some(DecidedBy::Mistake), 1),
                 (None, 1)
             ]
@@ -494,7 +499,7 @@ mod tests {
         let v = view(&games, &filter);
         assert_eq!(
             (ids(&v), lost(&v)),
-            (vec!["a-4", "a-3"], vec![(Some(DecidedBy::Draft), 2)])
+            (vec!["a-5", "a-4"], vec![(Some(DecidedBy::Draft), 2)])
         );
     }
 
@@ -504,6 +509,13 @@ mod tests {
             all(&four()).lost.is_empty(),
             "one is lost, without the choice"
         );
+    }
+
+    #[test]
+    fn a_won_game_says_nothing_about_lost_ones() {
+        let mut games = [scrim("a", 1, "2026-12-01"), scrim("a", 2, "2026-12-01")];
+        games[0].decided_by = Some(DecidedBy::Fight);
+        assert!(all(&games).lost.is_empty());
     }
 
     #[test]
