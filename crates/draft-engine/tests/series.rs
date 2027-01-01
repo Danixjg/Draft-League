@@ -325,3 +325,33 @@ fn earlier_bans_stay_with_their_team_when_the_sides_are_changed() {
     g2.arrange(Side::Red, false);
     assert_eq!(banned_before(&g2, Side::Red), ours);
 }
+
+#[test]
+fn a_scrim_goes_on_until_every_game_is_played() {
+    let mut s = Series::scrim(3).unwrap();
+    for n in 1..=3 {
+        assert!(!s.is_over(), "game {n}");
+        let g = complete(s.next_game(Side::Blue), &format!("S{n}x"));
+        s.finish_game(&g, Some(true)).unwrap();
+    }
+    assert!(s.is_over() && s.every_game());
+    assert_eq!(s.score(), (3, 0));
+    assert_eq!(Series::scrim(2), Err(SeriesError::BestOf(2)));
+}
+
+#[test]
+fn a_series_saved_before_scrims_existed_is_an_ordinary_one() {
+    let s: Series = serde_json::from_str(r#"{"best_of":3,"games":[]}"#).unwrap();
+    assert!(!s.every_game());
+}
+
+#[test]
+fn a_saved_scrim_keeps_the_games_after_two_nil() {
+    let mut s = Series::scrim(3).unwrap();
+    for g in ["g1-", "g2-", "g3-"] {
+        s.finish_game(&complete(s.next_game(Side::Blue), g), Some(true))
+            .unwrap();
+    }
+    let json = serde_json::to_string(&s).unwrap();
+    assert_eq!(serde_json::from_str::<Series>(&json).unwrap(), s);
+}

@@ -1,10 +1,10 @@
 # 12 — Web version (`crates/web`, `ui/src/web/`)
 
-The desktop app in a browser tab, for judges and anyone else who won't compile it. Same screens, same Rust code, same suggestions.
+The desktop app in a browser tab, for judges and anyone else who won't compile it. Same screens except Scrims, same Rust code, same suggestions.
 
 ## How it works
 - **The logic is the desktop app's.** `crates/views` holds everything the screens show. `crates/app` runs it behind Tauri; `crates/web` compiles it to WebAssembly.
-- **The interface is the desktop app's too.** `vite build --mode web` swaps the two Tauri modules it imports for `ui/src/web/core.ts` and `event.ts`. The generated bindings stay as they are: `crates/web` takes the same command names and arguments. A test fails if the interface can send a command the web version doesn't know.
+- **The interface is the desktop app's too.** `vite build --mode web` swaps the two Tauri modules it imports for `ui/src/web/core.ts` and `event.ts`. The generated bindings stay as they are: `crates/web` takes the same command names and arguments. A test fails if the interface can send a command the web version doesn't know, unless the test lists it as desktop only.
 - **No server.** The result is a folder of files. Everything runs in the tab, and nothing the user enters leaves it. The draft is kept in the browser's own storage.
 - **The boundary** is four functions that pass JSON through the module's memory (`crates/web/src/exports.rs`, `ui/src/web/backend.ts`). That takes no binding generator and no extra dependency.
 - **The notices about the match data** are the desktop app's (specs/06-app.md). The data file keeps the names of unknown champions. The age counts to the visitor's own date, so a page left online starts to warn two weeks after its latest match.
@@ -15,7 +15,8 @@ The desktop app in a browser tab, for judges and anyone else who won't compile i
 | Opens on | Game 1 of a best of 3 | The same, against the team Cloud9 played last |
 | Match data and model | Read from folders on the computer | One file next to the page, made by `cargo setup --web` |
 | Icons | Downloaded to the cache | Straight from Riot's Data Dragon |
-| Third screen | Settings | About: what this is, how good the suggestions are, whose data it shows |
+| Scrims | Saved as files on the computer (specs/14-scrims.md) | No screen, option or button |
+| Last screen | Settings | About: what this is, how good the suggestions are, whose data it shows |
 
 Below 1,000 pixels the suggestions come first and the teams below them; below 700 the page is laid out for a phone.
 

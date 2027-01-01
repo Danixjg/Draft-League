@@ -10,9 +10,10 @@ export function takenChampions(blue: SideView, red: SideView, series: SeriesView
   return out
 }
 
-/** "Game 2 of 3 · 1–0", or "Series over · …" once decided. */
+/** "Game 2 of 3 · 1–0", or "Series over · …" once decided. A scrim says it is one. */
 export function seriesLabel(s: SeriesView): string {
-  const head = s.over ? 'Series over' : `Game ${s.game} of ${s.best_of}`
+  const game = `${s.scrim ? 'Scrim game' : 'Game'} ${s.game} of ${s.best_of}`
+  const head = s.over ? `${s.scrim ? 'Scrim' : 'Series'} over` : game
   return `${head} · ${s.wins}–${s.losses}`
 }
 

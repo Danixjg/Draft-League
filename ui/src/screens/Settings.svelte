@@ -1,4 +1,4 @@
-<!-- Settings: match data path, cache path, the draft model and champion data. -->
+<!-- Settings: match data path, cache path, your name, the draft model and champion data. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { commands, events } from '../lib/bindings'
@@ -50,7 +50,7 @@
 
   {#if view}
     <div class="panel">
-      <h2>Paths</h2>
+      <h2>Folders and your name</h2>
       <label>
         GRID data (STL_DATA_DIR)
         <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.dataDir} placeholder={view.data_dir.path || 'Path to stl-hackathon-2026-grid-starter'} />
@@ -63,10 +63,14 @@
         <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.cacheDir} placeholder={view.cache_dir.path} />
       </label>
       <p class="hint">{view.cache_dir.path} · {view.cache_dir.explain}{#if !view.cache_dir.ok} · will be created{/if}</p>
+      <label>
+        Your name (for the scrims you enter)
+        <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.name} />
+      </label>
       <div class="row">
         <button disabled={saving} onclick={save}>Save</button>
         {#if saved}<span class="muted small">Saved. The model was read again.</span>{/if}
-        <span class="muted small">Leave a field blank to use the default.</span>
+        <span class="muted small">Leave a folder blank to use the default.</span>
       </div>
     </div>
 

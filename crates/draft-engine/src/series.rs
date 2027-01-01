@@ -38,13 +38,15 @@ pub struct UsedChampion {
 }
 
 /// Fields are private so every `Series`, built or deserialised, has a valid
-/// `best_of` ([`Series::new`]) and no game stored after it was decided. Stored
+/// `best_of` ([`Series::new`]) and no game stored after it was over. Stored
 /// drafts themselves aren't re-checked.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(try_from = "SeriesData")]
 pub struct Series {
     best_of: u8,
     games: Vec<SeriesGame>,
+    /// A scrim block: wins don't end it, only the last game does.
+    every_game: bool,
 }
 
 /// `Series` as stored, before validation.
@@ -52,6 +54,9 @@ pub struct Series {
 struct SeriesData {
     best_of: u8,
     games: Vec<SeriesGame>,
+    /// Series saved before scrims existed don't say.
+    #[serde(default)]
+    every_game: bool,
 }
 
 impl TryFrom<SeriesData> for Series {
@@ -59,6 +64,8 @@ impl TryFrom<SeriesData> for Series {
 
     fn try_from(d: SeriesData) -> Result<Self, SeriesError> {
         let mut s = Series::new(d.best_of)?;
+        // Before the games go in: it decides which of them come too late.
+        s.every_game = d.every_game;
         for game in d.games {
             if s.is_over() {
                 return Err(SeriesError::Over);
@@ -77,7 +84,21 @@ impl Series {
         Ok(Self {
             best_of,
             games: Vec::new(),
+            every_game: false,
         })
+    }
+
+    /// Practice games: all `games` (1, 3 or 5) are played, whoever wins them.
+    pub fn scrim(games: u8) -> Result<Self, SeriesError> {
+        Ok(Self {
+            every_game: true,
+            ..Self::new(games)?
+        })
+    }
+
+    /// Whether this is a scrim, which goes on after a team has won the majority.
+    pub fn every_game(&self) -> bool {
+        self.every_game
     }
 
     /// 1, 3 or 5.
@@ -104,11 +125,12 @@ impl Series {
         (count(true), count(false))
     }
 
-    /// A team has won the majority, or every game has been played.
+    /// Every game has been played, or, outside a scrim, a team has won the majority.
     pub fn is_over(&self) -> bool {
         let needed = self.best_of / 2 + 1;
         let (us, them) = self.score();
-        us >= needed || them >= needed || self.games.len() >= usize::from(self.best_of)
+        let won = !self.every_game && (us >= needed || them >= needed);
+        won || self.games.len() >= usize::from(self.best_of)
     }
 
     /// Whether we choose a side or the draft order for the next game: the loser of the

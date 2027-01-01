@@ -1,11 +1,15 @@
 <!-- Draft: two team columns and suggestions with evidence, for one draft or a best-of
-     series with Fearless locks, against a chosen opponent. -->
+     series with Fearless locks, against a chosen opponent. A scrim's games are saved
+     from here. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { commands, events, type DraftView, type ScoutIndex, type Side } from '../lib/bindings'
+  import { commands, events, type DraftView, type ScoutIndex, type ScrimForm as ScrimFormData, type ScrimFormView, type Side } from '../lib/bindings'
   import { takenChampions } from '../lib/draft'
   import { iconStore } from '../lib/iconStore.svelte'
   import { statusText } from '../lib/scout'
+  import ScrimForm from '../lib/ScrimForm.svelte'
+  import { saveLabel, unsavedText } from '../lib/scrims'
+  import { WEB } from '../lib/web'
   import ChampionGrid from './draft/ChampionGrid.svelte'
   import DataNotice from './draft/DataNotice.svelte'
   import SeriesBar from './draft/SeriesBar.svelte'
@@ -20,12 +24,14 @@
   let view = $state<DraftView | null>(null)
   let error = $state<string | null>(null)
 
-  async function run(p: Promise<DraftView>) {
+  async function run(p: Promise<DraftView>): Promise<boolean> {
     try {
       view = await p
       error = null
+      return true
     } catch (e) {
       error = String(e)
+      return false
     }
   }
   run(commands.draftSuggest(null))
@@ -53,10 +59,68 @@
     .catch((e) => (error = String(e)))
 
   const taken = $derived(view ? takenChampions(view.blue, view.red, view.series) : new Set<string>())
-  const add = (champion: string) => run(commands.draftApply(champion))
-  const arrange = (side: Side, first: boolean) => run(commands.draftArrange(side, first))
+  const add = (champion: string) => change(commands.draftApply(champion))
+  const arrange = (side: Side, first: boolean) => change(commands.draftArrange(side, first))
   /** A decided series shows its last game as it was played. */
   const fixed = $derived(view?.series?.over ?? false)
+
+  // Saving scrims: the form under the series bar, and the question before games are lost.
+  // Both are about the draft as it was, so any change to it closes them.
+  let form = $state.raw<ScrimFormView | null>(null)
+  let formError = $state<string | null>(null)
+  let saving = $state(false)
+  let asking = $state<'end' | 'reset' | null>(null)
+  let changes = 0
+
+  /** Run a command that changes the draft. New match data or another role doesn't. */
+  async function change(p: Promise<DraftView>) {
+    if (!(await run(p))) return
+    changes++
+    form = null
+    asking = null
+  }
+
+  async function openForm() {
+    if (form) return
+    const before = changes
+    try {
+      const filled = await commands.scrimsForm()
+      // The draft may have changed while we waited, or a second press answered after
+      // the first one's form was typed into.
+      if (before !== changes || form) return
+      error = null
+      formError = null
+      form = filled
+    } catch (e) {
+      error = String(e)
+    }
+  }
+
+  async function save(filled: ScrimFormData) {
+    const saved = form
+    saving = true
+    formError = null
+    try {
+      view = await commands.scrimsSave(filled, new Date().toISOString())
+      error = null
+      asking = null
+      if (form === saved) form = null
+    } catch (e) {
+      // A form that was closed meanwhile can't show why.
+      if (form === saved) formError = String(e)
+      else error = String(e)
+    } finally {
+      saving = false
+    }
+  }
+
+  const reset = () => change(commands.draftReset())
+  /** Reset ends a finished series, so it asks what ending it asks. */
+  function pressReset() {
+    const series = view?.series
+    if (!WEB && series?.over && unsavedText(series)) asking = 'reset'
+    else reset()
+  }
 </script>
 
 <section class="draft">
@@ -69,7 +133,7 @@
           team={view.us?.team ?? null}
           teams={scout?.teams ?? []}
           not={view.opponent?.team.id}
-          onchoose={(team) => team && run(commands.draftSetUs(team))}
+          onchoose={(team) => team && change(commands.draftSetUs(team))}
         />
       </label>
       <label>
@@ -87,8 +151,8 @@
         </select>
       </label>
       <span class="spacer"></span>
-      <button onclick={() => run(commands.draftUndo())} disabled={!view.can_undo}>Undo</button>
-      <button onclick={() => run(commands.draftReset())} disabled={!view.can_undo}>Reset</button>
+      <button onclick={() => change(commands.draftUndo())} disabled={!view.can_undo}>Undo</button>
+      <button onclick={pressReset} disabled={!view.can_undo}>Reset</button>
     {/if}
   </div>
 
@@ -99,22 +163,38 @@
       series={view.series}
       us={view.us?.team.name}
       them={view.opponent?.team.name}
-      onstart={(bestOf) => run(commands.draftSeriesStart(bestOf))}
-      onnext={(weWon) => run(commands.draftSeriesNext(weWon))}
-      onend={() => run(commands.draftSeriesEnd())}
+      bind:asking
+      onstart={(bestOf, scrim) => change(commands.draftSeriesStart(bestOf, scrim))}
+      onnext={(weWon) => change(commands.draftSeriesNext(weWon))}
+      onend={() => change(commands.draftSeriesEnd())}
+      onreset={reset}
+      onscrim={openForm}
     />
+    {#if form}
+      {#key form}
+        <ScrimForm
+          title={(view.series && saveLabel(view.series)) || 'Save as scrim'}
+          view={form}
+          busy={saving}
+          error={formError}
+          save="Save {form.form.games.length} {form.form.games.length === 1 ? 'game' : 'games'}"
+          onsave={save}
+          oncancel={() => (form = null)}
+        />
+      {/key}
+    {/if}
     <TeamBar
       us={view.us}
       opponent={view.opponent}
       teams={scout?.teams ?? []}
       {hits}
       status={scout ? statusText(scout.status) : ''}
-      onchoose={(team) => run(commands.draftSetOpponent(team))}
+      onchoose={(team) => change(commands.draftSetOpponent(team))}
     />
     <div class="turn {view.turn?.side.toLowerCase() ?? ''}">
       {view.turn?.text ?? 'Draft complete'}
       {#if view.turn?.kind === 'Ban'}
-        <button class="chip" onclick={() => run(commands.draftSkipBan())} title="They ran out of time, or lost the ban to a penalty">No ban</button>
+        <button class="chip" onclick={() => change(commands.draftSkipBan())} title="They ran out of time, or lost the ban to a penalty">No ban</button>
       {/if}
     </div>
     <div class="board">

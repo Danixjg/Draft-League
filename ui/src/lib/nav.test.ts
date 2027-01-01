@@ -30,4 +30,13 @@ describe('nav', () => {
     expect(await last('test')).toBe('settings')
     expect(await last('web')).toBe('about')
   })
+
+  it('has Scrims on the desktop only', async () => {
+    const desktop = await fresh('#scrims')
+    expect(desktop.SCREENS.map((s) => s.label)).toEqual(['Draft', 'Scout', 'Scrims', 'Replay', 'Settings'])
+    expect(desktop.nav.screen).toBe('scrims')
+    const web = await fresh('#scrims', 'web')
+    expect(web.SCREENS.map((s) => s.label)).not.toContain('Scrims')
+    expect(web.nav.screen).toBe('draft')
+  })
 })

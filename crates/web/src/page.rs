@@ -51,6 +51,7 @@ enum Command {
     DraftReset {},
     DraftSeriesStart {
         best_of: u8,
+        scrim: bool,
     },
     DraftSeriesNext {
         we_won: Option<bool>,
@@ -197,7 +198,13 @@ impl Open {
                 we_draft_first,
             } => draft.arrange(our_side, we_draft_first)?,
             Command::DraftReset {} => draft.reset(),
-            Command::DraftSeriesStart { best_of } => draft.start_series(best_of)?,
+            Command::DraftSeriesStart { best_of, scrim } => {
+                if scrim {
+                    draft.start_scrim(best_of)?;
+                } else {
+                    draft.start_series(best_of)?;
+                }
+            }
             Command::DraftSeriesNext { we_won } => draft.next_game(we_won)?,
             Command::DraftSeriesEnd {} => draft.end_series(),
             Command::DraftSetUs { team } => draft.set_us(team)?,

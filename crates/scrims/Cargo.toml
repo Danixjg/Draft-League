@@ -1,0 +1,17 @@
+[package]
+name = "scrims"
+description = "One saved scrim: its data, its text and its checks (specs/14-scrims.md)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+core-model.workspace = true
+draft-engine = { path = "../draft-engine" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -14,6 +14,8 @@ pub mod replay;
 pub mod sandbox;
 pub mod saved_draft;
 pub mod scout;
+pub mod scrim_form;
+pub mod scrims;
 pub mod stages;
 pub mod team_view;
 #[cfg(any(test, feature = "test-games"))]

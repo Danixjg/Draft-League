@@ -106,16 +106,30 @@ fn a_draft_is_played_with_the_names_the_interface_sends() {
     let view = ask(&mut page, "draft_undo", json!({})).unwrap();
     assert_eq!(view["turn"]["seq"], 1);
     ask(&mut page, "draft_reset", json!({})).unwrap();
-    ask(&mut page, "draft_series_start", json!({ "bestOf": 5 })).unwrap();
+    ask(
+        &mut page,
+        "draft_series_start",
+        json!({ "bestOf": 5, "scrim": false }),
+    )
+    .unwrap();
     let unfinished = ask(&mut page, "draft_series_next", json!({ "weWon": null }));
     assert!(unfinished.is_err());
     let view = ask(&mut page, "draft_series_end", json!({})).unwrap();
     assert_eq!(view["series"], Value::Null);
+    let scrim = json!({ "bestOf": 3, "scrim": true });
+    let view = ask(&mut page, "draft_series_start", scrim).unwrap();
+    assert_eq!(view["series"]["scrim"], true);
+    ask(&mut page, "draft_series_end", json!({})).unwrap();
     let team = json!({ "team": { "id": "TL", "name": "TL" } });
     let view = ask(&mut page, "draft_set_opponent", team).unwrap();
     assert_eq!(view["opponent"]["team"]["name"], "TL");
     assert_eq!(view["us"]["team"]["id"], "C9", "the home team");
-    ask(&mut page, "draft_series_start", json!({ "bestOf": 3 })).unwrap();
+    ask(
+        &mut page,
+        "draft_series_start",
+        json!({ "bestOf": 3, "scrim": false }),
+    )
+    .unwrap();
     let view = ask(&mut page, "draft_suggest", json!({ "role": null })).unwrap();
     assert!(view["series"]["chance"]["percent"].is_u64());
     ask(&mut page, "draft_series_end", json!({})).unwrap();
@@ -173,8 +187,18 @@ fn bad_input_is_an_error_and_never_a_crash() {
 }
 
 /// The commands only the desktop app has: its Settings screen, which the web version
-/// replaces with About.
-const DESKTOP_ONLY: [&str; 3] = ["settings_view", "settings_save", "assets_download"];
+/// replaces with About, and the scrims, which are files on the coach's computer.
+const DESKTOP_ONLY: [&str; 9] = [
+    "settings_view",
+    "settings_save",
+    "assets_download",
+    "scrims_form",
+    "scrims_save",
+    "scrims_index",
+    "scrim_open",
+    "scrim_change",
+    "scrim_delete",
+];
 
 #[test]
 fn it_knows_every_command_the_interface_can_send() {

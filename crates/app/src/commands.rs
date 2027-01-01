@@ -11,6 +11,8 @@ use views::models::ModelStatus;
 use views::replay::{self, Replay, ReplayIndex};
 use views::sandbox::Sandbox;
 use views::scout::{self, ScoutFilter, ScoutIndex, ScoutView};
+use views::scrim_form::{ScrimForm, ScrimFormView};
+use views::scrims::{ScrimFilter, ScrimView, ScrimsView};
 use views::team_view::TeamRef;
 use views::AppInfo;
 
@@ -97,11 +99,21 @@ pub fn draft_reset(state: State<'_, AppState>) -> Result<DraftView, String> {
     sandbox_view(&state, None)
 }
 
-/// Start a best-of series (1, 3 or 5) from an empty game 1.
+/// Start a best-of series (1, 3 or 5) from an empty game 1; a `scrim` plays every game.
 #[tauri::command]
 #[specta::specta]
-pub fn draft_series_start(state: State<'_, AppState>, best_of: u8) -> Result<DraftView, String> {
-    state.edit_sandbox(|s| s.start_series(best_of))??;
+pub fn draft_series_start(
+    state: State<'_, AppState>,
+    best_of: u8,
+    scrim: bool,
+) -> Result<DraftView, String> {
+    state.edit_sandbox(|s| {
+        if scrim {
+            s.start_scrim(best_of)
+        } else {
+            s.start_series(best_of)
+        }
+    })??;
     sandbox_view(&state, None)
 }
 
@@ -144,6 +156,58 @@ pub fn draft_series_end(state: State<'_, AppState>) -> Result<DraftView, String>
     sandbox_view(&state, None)
 }
 
+/// The form for the finished games of the series that aren't saved as scrims.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrims_form(state: State<'_, AppState>) -> Result<ScrimFormView, String> {
+    state.scrim_form()
+}
+
+/// Save the games of the filled-in form; `now` is the time in UTC.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrims_save(
+    state: State<'_, AppState>,
+    form: ScrimForm,
+    now: String,
+) -> Result<DraftView, String> {
+    state.save_scrims(&form, &now)?;
+    sandbox_view(&state, None)
+}
+
+/// The saved scrims that `filter` keeps.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrims_index(state: State<'_, AppState>, filter: ScrimFilter) -> Result<ScrimsView, String> {
+    state.scrims_index(&filter)
+}
+
+/// One saved scrim, opened.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrim_open(state: State<'_, AppState>, id: String) -> Result<ScrimView, String> {
+    state.scrim_open(&id)
+}
+
+/// Correct a saved scrim with the filled-in form; `now` is the time in UTC.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrim_change(
+    state: State<'_, AppState>,
+    id: String,
+    form: ScrimForm,
+    now: String,
+) -> Result<ScrimView, String> {
+    state.change_scrim(&id, &form, &now)
+}
+
+/// Move a saved scrim to the folder of the deleted ones.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn scrim_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.delete_scrim(&id)
+}
+
 /// Whether the draft model is loaded, and if not, why.
 #[tauri::command]
 #[specta::specta]
@@ -176,7 +240,7 @@ pub fn settings_view(state: State<'_, AppState>) -> Result<SettingsView, String>
 
 /// Save the data and cache paths (blank = default), then reload the model and
 /// let the webview read images from the new cache.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn settings_save(
     app: tauri::AppHandle,

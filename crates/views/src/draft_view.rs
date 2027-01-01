@@ -83,13 +83,19 @@ pub struct SeriesView {
     pub locked: Vec<LockedView>,
     /// The draft is complete and the series isn't decided: "Next game" works.
     pub can_next: bool,
-    /// A team has won the majority, or every game was played.
+    /// Every game was played, or, outside a scrim, a team has won the majority.
     pub over: bool,
     /// Before the first ban of a later game: whether we choose a side or the draft order
-    /// (we lost the last game) or they do. `None` otherwise.
+    /// (we lost the last game) or they do. `None` otherwise, and in a scrim.
     pub we_choose: Option<bool>,
     /// How likely we are to win it from here, when both teams are known.
     pub chance: Option<ChanceView>,
+    /// Practice games: all `best_of` of them are played.
+    pub scrim: bool,
+    /// Finished games that aren't saved as scrims, or were changed since.
+    pub unsaved: Vec<u8>,
+    /// At least one game of it was saved.
+    pub saved: bool,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq, Eq)]
@@ -120,7 +126,12 @@ pub(crate) fn name_of(champions: &Champions, id: &ChampionId) -> String {
         .map_or_else(|| id.0.clone(), |c| c.name.clone())
 }
 
-fn side_view(s: &DraftState, next: Option<Turn>, side: Side, champions: &Champions) -> SideView {
+pub(crate) fn side_view(
+    s: &DraftState,
+    next: Option<Turn>,
+    side: Side,
+    champions: &Champions,
+) -> SideView {
     let ours = side == s.our_side;
     let of = |kind: ActionKind| -> Vec<&DraftAction> {
         s.actions

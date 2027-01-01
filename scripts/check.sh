@@ -21,8 +21,8 @@ done
 step() { printf '\n==> %s\n' "$*"; "$@"; }
 
 # No licensed data in git (tracked files and the index).
-bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$' || true)
-if [ -n "$bad" ]; then echo "Licensed data, caches or videos are tracked:"; echo "$bad"; exit 1; fi
+bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim[^/]*\.json$' || true)
+if [ -n "$bad" ]; then echo "Licensed data, caches, videos or scrims are tracked:"; echo "$bad"; exit 1; fi
 step scripts/check-no-data.sh
 
 # Frontend: tauri::generate_context! embeds ui/dist, so build it before any cargo step.
