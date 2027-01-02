@@ -28,6 +28,7 @@ git worktree add ../Breaking-League-<lane> -b agent/<lane>-<topic> origin/main
 |---|---|
 | Everything, from a clean clone (data, model, app) | `cargo setup` (`--no-launch`, `--retrain`) |
 | Web version, in `target/web` | `cargo setup --web` (contains match data: read specs/12-web.md before publishing) |
+| Web version in a container, at `http://localhost:8080` | `docker compose up --build` (needs the match data; the image holds none: specs/12-web.md) |
 | Desktop app (dev) | `npx --prefix ui tauri dev` |
 | **Green check** | `scripts/check.ps1` (Windows) or `scripts/check.sh`; `-Installer` / `--installer` adds the NSIS build |
 | Windows installer | `npm --prefix ui ci` then `npx --prefix ui tauri build` |

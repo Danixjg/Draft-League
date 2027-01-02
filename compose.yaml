@@ -1,0 +1,32 @@
+# The web version on this computer, with nothing to install but Docker:
+#   docker compose up --build     then open http://localhost:8080
+# It reads the match data next to this folder, or in STL_DATA_DIR. BL_PORT changes the port.
+name: breaking-league
+
+services:
+  web:
+    build: .
+    image: breaking-league-web
+    # Only this computer can open it: the page shows licensed match data (specs/12-web.md).
+    ports:
+      - "127.0.0.1:${BL_PORT:-8080}:8080"
+    # Only for the address it prints.
+    environment:
+      BL_PORT: ${BL_PORT:-8080}
+    volumes:
+      - type: bind
+        source: ${STL_DATA_DIR:-../stl-hackathon-2026-grid-starter}
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
+      # The trained model, so that only the first start trains it.
+      - cache:/cache
+    init: true
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  cache:

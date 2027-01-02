@@ -42,6 +42,8 @@ cargo setup
 
 **In the browser instead:** `cargo setup --web` makes the same app as a web page and opens it. It doesn't build the desktop app. The page contains match data, so read [Publishing it](specs/12-web.md#publishing-it) before putting it online.
 
+**With Docker instead:** `docker compose up --build` serves the web page at http://localhost:8080, with no Rust or Node.js to install. It needs the match data next to this folder ([how to get it](AGENTS.md#getting-the-data-once-per-machine)) or its folder in `STL_DATA_DIR`. [More about the container](specs/12-web.md#in-a-container).
+
 Use `cargo setup` to start the app the next time too: it skips what is already done. `cargo setup --help` lists its options.
 
 In **RustRover**, open the folder and run **Set up and run**.

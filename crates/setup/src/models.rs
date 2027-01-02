@@ -4,11 +4,38 @@ use champions::Champions;
 use draft_engine::{DraftModel, OutputPaths};
 use grid_adapter::GridSource;
 use std::path::Path;
+use std::time::Instant;
 
 /// Whether the app can load the model under `cache`: not when it isn't trained yet, is
 /// damaged, or was written by an older version.
 pub fn trained(cache: &Path) -> bool {
     DraftModel::load(&OutputPaths::under(cache).model).is_ok()
+}
+
+/// Train on `data`, showing how far it is, unless the model is there. `again`: even then.
+pub fn ensure(data: &Path, cache: &Path, again: bool) -> Result<(), String> {
+    if trained(cache) && !again {
+        println!("Already trained.");
+        return Ok(());
+    }
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    println!("Reading every match, then training on them…");
+    let start = Instant::now();
+    train(data, cache, threads, &|done, of| {
+        if done % 100 == 0 || done == of {
+            println!("  {done} of {of} ({})", minutes(start));
+        }
+    })?;
+    println!(
+        "Trained in {}. Settings in the app shows how good it is.",
+        minutes(start)
+    );
+    Ok(())
+}
+
+pub fn minutes(since: Instant) -> String {
+    let s = since.elapsed().as_secs();
+    format!("{} min {:02} s", s / 60, s % 60)
 }
 
 /// Read every match of `data`, train on them, and write the model under `cache`.

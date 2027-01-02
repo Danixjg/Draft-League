@@ -23,6 +23,16 @@ Below 1,000 pixels the suggestions come first and the teams below them; below 70
 ## Making it
 `cargo setup --web` writes `target/web` and opens it from this computer. `--no-launch` only makes it. It needs neither WebKit nor the desktop build. On 24 December 2026 the folder was 2.4 MB, and the first suggestions showed 0.2 s after opening it locally. Since 1 January 2027, with how every game went in it, it is 3.9 MB, 2.5 MB of that in the data file.
 
+## In a container
+`docker compose up --build` makes and serves the same page with nothing installed but Docker, at `http://localhost:8080`. `BL_PORT` changes the port.
+
+- **No match data goes into the image**, so the image itself may be shared. `.dockerignore` lets only the sources in.
+- **The data is read from this computer** when the container starts: the folder next to this one, or `STL_DATA_DIR`. It is mounted read-only. The container doesn't download it.
+- The first start trains the model and keeps it in the volume `cache`. Every start reads the matches again, so new ones show after `docker compose restart`. `docker compose down --volumes` removes the model.
+- **Only this computer can open the page**, because it shows match data. Opening it to others is publishing: see below.
+
+`crates/setup/src/container.rs` makes the data file, with the same code as `cargo setup --web`. The desktop app isn't in a container: it is a Windows program with a window of its own.
+
 ## Publishing it
 **The folder contains match data:** `breaking-league.data` holds the draft, line-up, winner, first objectives, gold, deaths and objectives of every game. So:
 
@@ -33,6 +43,7 @@ Below 1,000 pixels the suggestions come first and the teams below them; below 70
 ## Tests
 - `crates/web/tests/web.rs`: every command, bad input, keeping and restoring a draft.
 - `ui/src/web/backend.test.ts`: the browser's side of the boundary, with memory that grows in every call.
+- `crates/setup/src/container.rs`: what the container says without match data, what may go into the image, and who can open the page.
 - `npm --prefix ui run test:web`: the page builds, and the compiled program itself plays a draft on invented games. `scripts/check.sh` makes what it needs.
 
 On 24 December 2026 a best of 3 with the real data, 66 views in all, showed the same champions in the same order with the same reasons as the desktop build. Only the last binary digit of some scores differed.
