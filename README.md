@@ -14,6 +14,31 @@ Built with Rust and Tauri 2, with a thin Svelte interface. Windows is the primar
 
 > Breaking League isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
+## For the judges
+
+Sky's The Limit 2026, category **League of Legends macro scouting and draft management**.
+
+**Try it with Git and Docker only.** The match data comes from Cloud9's own repository and takes about 700 MB on disk. Building takes a minute or two, and the first start trains the model in seconds.
+
+```powershell
+git clone https://github.com/Danixjg/Draft-League.git
+git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
+git -C stl-hackathon-2026-grid-starter sparse-checkout set lol meta
+cd Draft-League
+docker compose up --build
+```
+
+Then open http://localhost:8080. For the Windows app, which also keeps a team's own scrims, follow the [quick start](#quick-start).
+
+**Five minutes in the app:**
+
+1. **Scout:** choose LYON and look at **Through a series**. Then click **Prepare against LYON**.
+2. **Draft:** hover over the figures of a suggestion for the reason behind it. Click the first suggestion until the draft is complete, then **We won**: ten champions lock, and the chance to win the series moves.
+3. **The next games:** click **Game 3** above LYON's players to see what each is likely to pick.
+4. **Replay:** it opens on Cloud9's latest series. Choose **Game 2**, step through the draft to see where the app was right and wrong, then click **How it went**.
+
+**More:** [how good the suggestions are](#how-good-the-suggestions-are), [how we used JetBrains tools](AI_SHOWCASE.md), [how the suggestions work](specs/03-draft.md).
+
 ## Quick start
 
 ### 1. Install the tools
@@ -97,7 +122,7 @@ These say how well it predicts what pros do, not that following it wins games. T
 | `ui/` | The Svelte interface |
 | `e2e/` | The smoke test that opens every screen of the real app |
 
-`specs/` holds the design: start with `specs/00-overview.md`. `docs/demo.md` is the script of the demo video.
+`specs/` holds the design: start with `specs/00-overview.md`. `docs/demo.md` is the script of the demo video. `AI_SHOWCASE.md` tells how it was built with JetBrains tools.
 
 ## Development
 
