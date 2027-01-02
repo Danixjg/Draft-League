@@ -1,7 +1,8 @@
-<!-- Settings: GRID data path, cache path, trained models and champion data. -->
+<!-- Settings: match data path, cache path, your name, the draft model and champion data. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { commands, events } from '../lib/bindings'
+  import Results from '../lib/Results.svelte'
   import { settings } from '../lib/settingsStore.svelte'
 
   const form = settings.form()
@@ -49,7 +50,7 @@
 
   {#if view}
     <div class="panel">
-      <h2>Paths</h2>
+      <h2>Folders and your name</h2>
       <label>
         GRID data (STL_DATA_DIR)
         <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.dataDir} placeholder={view.data_dir.path || 'Path to stl-hackathon-2026-grid-starter'} />
@@ -58,37 +59,30 @@
         {view.data_dir.path || 'Not set'} · {view.data_dir.explain}{#if view.data_dir.path && !view.data_dir.ok} · no lol/ folder here{/if}
       </p>
       <label>
-        Cache (images, models)
+        Cache (images, draft model)
         <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.cacheDir} placeholder={view.cache_dir.path} />
       </label>
       <p class="hint">{view.cache_dir.path} · {view.cache_dir.explain}{#if !view.cache_dir.ok} · will be created{/if}</p>
+      <label>
+        Your name (for the scrims you enter)
+        <input disabled={saving} oninput={() => (saved = false)} bind:value={form.draft.name} />
+      </label>
       <div class="row">
         <button disabled={saving} onclick={save}>Save</button>
-        {#if saved}<span class="muted small">Saved. Models reloaded from the cache.</span>{/if}
-        <span class="muted small">Leave a field blank to use the default.</span>
+        {#if saved}<span class="muted small">Saved. The model was read again.</span>{/if}
+        <span class="muted small">Leave a folder blank to use the default.</span>
       </div>
     </div>
 
     <div class="panel">
-      <h2>Models</h2>
-      <table>
-        <tbody>
-          {#each view.models as m (m.name)}
-            <tr>
-              <td>{m.name}</td>
-              <td class:ok={m.loaded} class:bad={!m.loaded}>{m.loaded ? 'Loaded' : m.problem}</td>
-              <td class="path">{m.path}</td>
-            </tr>
-            {#if !m.loaded}
-              <tr><td></td><td colspan="2"><code>{m.build}</code></td></tr>
-            {/if}
-            {#each m.metrics as line (line)}
-              <tr><td></td><td colspan="2" class="metric">{line}</td></tr>
-            {/each}
-          {/each}
-        </tbody>
-      </table>
-      <p class="muted small">Build a model from the repo root with <code>STL_DATA_DIR</code> set, then restart or press Save.</p>
+      <h2>Draft model</h2>
+      {#if view.model.problem}
+        <p class="bad">Not loaded: {view.model.problem}. Run <code>cargo setup</code> in the project folder{#if view.cache_dir.source === 'AppData'}, enter its <code>.cache</code> folder above{/if}, then press Save.</p>
+      {:else}
+        <p class="ok">Loaded</p>
+      {/if}
+      <p class="hint path">{view.model.path}</p>
+      {#if view.model.results}<Results results={view.model.results} />{/if}
     </div>
 
     <div class="panel">
@@ -97,7 +91,6 @@
       <div class="row">
         <button onclick={download} disabled={downloading}>{downloading ? 'Downloading…' : 'Download missing images'}</button>
       </div>
-      <p class="muted small">To move to a newer patch, a developer runs <code>{view.champion_data.snapshot_command}</code> and rebuilds the app.</p>
     </div>
   {:else if !error}
     <p class="muted">Loading…</p>
@@ -106,16 +99,14 @@
 
 <style>
   .settings { display: flex; flex-direction: column; gap: 14px; max-width: 900px; }
-  .metric { font-size: 13px; color: var(--text); }
   label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; margin-top: 8px; }
   input { width: 100%; }
+  p.ok, p.bad { margin: 6px 0 0; font-size: 13px; }
   .hint { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
   .bad { color: var(--red-side); }
   .ok { color: var(--gold); }
   .row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-  table { border-collapse: collapse; font-size: 13px; }
-  td { padding: 4px 12px 4px 0; vertical-align: top; }
-  .path { color: var(--muted); font-size: 12px; word-break: break-all; }
+  .path { word-break: break-all; }
   code { font-size: 12px; }
   .small { font-size: 12px; }
   .error { color: var(--red-side); }

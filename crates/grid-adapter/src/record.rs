@@ -2,23 +2,26 @@
 //!
 //! Drafts come from `team-picked-character` / `team-banned-character` in event
 //! order; `team-!picked-character` / `team-!banned-character` undo the latest
-//! matching action of a game that hasn't started. Teams, sides, participants,
-//! winner and final items come from the last full `seriesState` of the session.
-//! Roles are inferred per team ([`crate::roles`]). Games rolled back with
+//! matching action of a game that hasn't started. Teams, sides, participants and
+//! winner come from the last full `seriesState` of the session. Roles are inferred per
+//! team ([`crate::roles`]), first objectives read by [`crate::firsts`] and how the game went
+//! by [`crate::course`]. Games rolled back with
 //! `series-!started-game`, or missing from that final state, are dropped.
 
+use crate::course::{CourseLog, TeamGold};
 use crate::envelope::{Event, FeedReader};
 use crate::error::GridError;
+use crate::firsts::{parse_side, Firsts};
 use crate::roles::{apart, assign, RoleEvidence, LANING_WINDOW};
-use crate::timeline::{ItemNames, ItemRef};
 use champions::Champions;
 use core_model::{
-    ActionKind, ChampionId, Draft, DraftAction, DraftFormat, GameId, GameRecord, GameRef, ItemId,
-    Participant, PlayerId, SeriesId, Side, TeamId,
+    ActionKind, ChampionId, Draft, DraftAction, GameId, GameRecord, GameRef, Participant, PlayerId,
+    SeriesId, Side, TeamId,
 };
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::BufRead;
 
 /// Everything read from one series feed.
@@ -26,12 +29,9 @@ use std::io::BufRead;
 pub struct SeriesData {
     pub series_id: SeriesId,
     pub sessions: Vec<SessionData>,
-    /// Event type -> count, all sessions.
-    pub event_counts: BTreeMap<String, u64>,
-    /// GRID champion names `champions::resolve_name` didn't know -> occurrences.
-    pub unresolved_champions: BTreeMap<String, u64>,
-    /// GRID item names `champions::resolve_item_name` didn't know -> occurrences.
-    pub unresolved_items: BTreeMap<String, u64>,
+    /// GRID champion names `champions::resolve_name` didn't know -> how many of the games
+    /// have them. The games are without their picks, their bans and who played them.
+    pub unresolved_champions: BTreeMap<String, u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -40,16 +40,6 @@ pub struct SessionData {
     /// GRID's `valid` at the end of the session.
     pub valid: bool,
     pub games: Vec<GameRecord>,
-    /// How sure the role inference is, per game and team ([`crate::roles`]).
-    pub role_confidence: Vec<RoleConfidence>,
-}
-
-/// Confidence of one team's inferred roles in one game (0..1).
-#[derive(Clone, Debug, PartialEq)]
-pub struct RoleConfidence {
-    pub game: GameId,
-    pub side: Side,
-    pub confidence: f32,
 }
 
 impl SeriesData {
@@ -72,6 +62,7 @@ struct LightState {
 struct LightGame {
     id: Option<String>,
     clock: Option<LightClock>,
+    teams: Option<Vec<TeamGold>>,
 }
 
 #[derive(Deserialize)]
@@ -136,7 +127,8 @@ struct RawDraft {
 struct GameAcc {
     draft: Vec<RawDraft>,
     clock: u32,
-    won_t: Option<u32>,
+    firsts: Firsts,
+    course: CourseLog,
     won_team: Option<String>,
     roles: HashMap<String, RoleEvidence>,
     /// Player positions per event in the laning window.
@@ -150,10 +142,11 @@ struct SessionAcc {
     order: Vec<String>,
     games: HashMap<String, GameAcc>,
     rolled_back: HashSet<String>,
-    last_full: Option<Value>,
-    item_names: ItemNames,
-    /// Purchase / undo / sale events, named at the end of the session.
-    item_events: Vec<ItemRef>,
+    /// The game of the latest state: later events without a state belong to it.
+    on: Option<String>,
+    /// Kept as text: only the last one is needed, and parsing each full state took
+    /// about 40% of the reading time.
+    last_full: Option<Box<RawValue>>,
 }
 
 impl SessionAcc {
@@ -164,11 +157,11 @@ impl SessionAcc {
         self.games.entry(id.to_string()).or_default()
     }
 
-    fn apply(&mut self, e: &Event) -> Result<(), GridError> {
+    fn apply(&mut self, e: &Event, envelope: u64) -> Result<(), GridError> {
         let mut current: Option<String> = None;
         if let Some(raw) = &e.series_state {
             if e.includes_full_state {
-                self.last_full = Some(serde_json::from_str(raw.get()).map_err(GridError::State)?);
+                self.last_full = Some(raw.clone());
             }
             let light: LightState = serde_json::from_str(raw.get()).map_err(GridError::State)?;
             for g in light.games {
@@ -177,9 +170,17 @@ impl SessionAcc {
                 let acc = self.game(&id);
                 if let Some(s) = secs {
                     acc.clock = s.max(0.0) as u32;
+                    acc.firsts.set_clock(s, envelope);
+                    let teams = g.teams.as_deref().unwrap_or_default();
+                    acc.course.read(s, envelope, teams);
                 }
                 current = Some(id);
             }
+            self.on.clone_from(&current);
+        }
+        if let Some(game) = self.on.as_ref().and_then(|id| self.games.get_mut(id)) {
+            game.firsts.apply(e);
+            game.course.apply(e);
         }
         if let (Some(gid), Some(raw)) = (&current, &e.series_state) {
             let clock = self.games.get(gid).map_or(0, |g| g.clock);
@@ -214,9 +215,6 @@ impl SessionAcc {
                     acc.laning.push(snapshot);
                 }
             }
-        }
-        if let Some(item) = self.item_names.read(e) {
-            self.item_events.push(item);
         }
         match e.kind.as_str() {
             "series-started-game" => {
@@ -262,9 +260,7 @@ impl SessionAcc {
             }
             "team-won-game" => {
                 let gid = e.target.id.clone();
-                let acc = self.game(&gid);
-                acc.won_t = Some(acc.clock);
-                acc.won_team = Some(e.actor.id.clone());
+                self.game(&gid).won_team = Some(e.actor.id.clone());
             }
             _ => {}
         }
@@ -273,61 +269,37 @@ impl SessionAcc {
 }
 
 fn side(v: &Value) -> Option<Side> {
-    match v.as_str()?.to_ascii_lowercase().as_str() {
-        "blue" => Some(Side::Blue),
-        "red" => Some(Side::Red),
-        _ => None,
-    }
+    parse_side(v.as_str()?)
 }
 
 fn str_of(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
 
-fn bump(map: &mut BTreeMap<String, u64>, key: &str) {
-    *map.entry(key.to_string()).or_default() += 1;
-}
-
 struct Builder<'a> {
     series_id: SeriesId,
     champions: &'a Champions,
-    unresolved_champions: BTreeMap<String, u64>,
-    unresolved_items: BTreeMap<String, u64>,
+    unresolved_champions: BTreeMap<String, u32>,
 }
 
 impl Builder<'_> {
-    fn champion(&mut self, name: &str) -> Option<ChampionId> {
+    /// The champion GRID calls `name`; one the list doesn't have goes into `unknown`.
+    fn champion(&self, name: &str, unknown: &mut BTreeSet<String>) -> Option<ChampionId> {
         if name.is_empty() {
             return None;
         }
         let found = self.champions.resolve_name(name).map(|c| c.id.clone());
         if found.is_none() {
-            bump(&mut self.unresolved_champions, name);
+            unknown.insert(name.to_string());
         }
         found
     }
 
-    fn item(&mut self, name: &str) -> Option<ItemId> {
-        let found = self.champions.resolve_item_name(name).map(|i| i.id);
-        if found.is_none() {
-            bump(&mut self.unresolved_items, name);
-        }
-        found
-    }
-
-    fn session(&mut self, session: u8, acc: SessionAcc) -> SessionData {
-        for item in &acc.item_events {
-            match acc.item_names.name(item) {
-                Some(name) => {
-                    self.item(name);
-                }
-                None => bump(
-                    &mut self.unresolved_items,
-                    &format!("GRID item {}", item.grid_id),
-                ),
-            }
-        }
-        let final_state = acc.last_full.unwrap_or(Value::Null);
+    fn session(&mut self, session: u8, acc: SessionAcc) -> Result<SessionData, GridError> {
+        let final_state: Value = match &acc.last_full {
+            Some(raw) => serde_json::from_str(raw.get()).map_err(GridError::State)?,
+            None => Value::Null,
+        };
         let valid = final_state["valid"].as_bool().unwrap_or(false);
         let final_games: HashMap<&str, &Value> = final_state["games"]
             .as_array()
@@ -338,7 +310,6 @@ impl Builder<'_> {
             })
             .unwrap_or_default();
         let mut games = Vec::new();
-        let mut role_confidence = Vec::new();
         for gid in &acc.order {
             if acc.rolled_back.contains(gid) {
                 continue;
@@ -349,23 +320,16 @@ impl Builder<'_> {
             let number = u8::try_from(games.len() + 1).unwrap_or(u8::MAX);
             if let Some(mut record) = self.game(session, valid, number, gid, fg, ga) {
                 for side in [Side::Blue, Side::Red] {
-                    if let Some(confidence) = infer_roles(&mut record, side, fg, ga) {
-                        role_confidence.push(RoleConfidence {
-                            game: record.game.game_id.clone(),
-                            side,
-                            confidence,
-                        });
-                    }
+                    infer_roles(&mut record, side, fg, ga);
                 }
                 games.push(record);
             }
         }
-        SessionData {
+        Ok(SessionData {
             session,
             valid,
             games,
-            role_confidence,
-        }
+        })
     }
 
     fn game(
@@ -389,9 +353,10 @@ impl Builder<'_> {
         let teams: [(TeamId, String, Side); 2] = teams.try_into().ok()?;
         let side_of = |team: &str| teams.iter().find(|t| t.0 .0 == team).map(|t| t.2);
 
+        let mut unknown = BTreeSet::new();
         let mut actions = Vec::new();
         for (seq, a) in ga.draft.iter().enumerate() {
-            let Some(champion) = self.champion(&a.champion_name) else {
+            let Some(champion) = self.champion(&a.champion_name, &mut unknown) else {
                 continue;
             };
             let Some(side) = side_of(&a.team) else {
@@ -407,23 +372,13 @@ impl Builder<'_> {
         }
 
         let mut participants = Vec::new();
-        let mut final_items = Vec::new();
         for t in teams_json {
             let (Some(team_side), team) = (side(&t["side"]), TeamId(str_of(&t["id"]))) else {
                 continue;
             };
             for p in t["players"].as_array().into_iter().flatten() {
                 let player = PlayerId(str_of(&p["id"]));
-                let items: Vec<ItemId> = p["inventory"]["items"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|i| i["name"].as_str())
-                    .filter_map(|n| self.item(n))
-                    .collect();
-                final_items.push((player.clone(), items));
-                let Some(champion) = self.champion(p["character"]["name"].as_str().unwrap_or(""))
-                else {
+                let Some(champion) = self.champion(champion_name(p), &mut unknown) else {
                     continue;
                 };
                 participants.push(Participant {
@@ -437,17 +392,15 @@ impl Builder<'_> {
             }
         }
 
+        for name in unknown {
+            *self.unresolved_champions.entry(name).or_default() += 1;
+        }
+
         let winner = teams_json
             .iter()
             .find(|t| t["won"].as_bool() == Some(true))
             .and_then(|t| side(&t["side"]))
             .or_else(|| ga.won_team.as_deref().and_then(side_of));
-        let finished = fg["finished"].as_bool().unwrap_or(false);
-        let final_clock = fg["clock"]["currentSeconds"]
-            .as_f64()
-            .map(|s| s.max(0.0) as u32);
-        let duration_s = ga.won_t.or(if finished { final_clock } else { None });
-
         Some(GameRecord {
             game: GameRef {
                 series_id: self.series_id.clone(),
@@ -456,18 +409,23 @@ impl Builder<'_> {
                 session,
                 valid,
             },
+            // The feed doesn't say: `GridSource` adds them from the index.
+            event: String::new(),
+            date: String::new(),
             patch: fg["titleVersion"]["name"].as_str().map(str::to_string),
+            draft: Draft { actions },
+            firsts: ga.firsts.finish(&teams, &participants),
+            course: ga.course.finish(&teams, &participants),
             teams,
-            draft: Draft {
-                format: DraftFormat::Tournament,
-                actions,
-            },
             participants,
             winner,
-            final_items,
-            duration_s,
         })
     }
+}
+
+/// What a final-state player played, as GRID spells it; empty for one who didn't.
+fn champion_name(p: &Value) -> &str {
+    p["character"]["name"].as_str().unwrap_or_default()
 }
 
 /// `unitKills` count of `unit` for a final-state player.
@@ -481,46 +439,34 @@ fn unit_kills(p: &Value, unit: &str) -> f64 {
         .sum()
 }
 
-/// Fills `role` for `side`'s participants; returns the confidence, or `None`
-/// when the team doesn't have exactly five participants.
-fn infer_roles(record: &mut GameRecord, want: Side, fg: &Value, ga: &GameAcc) -> Option<f32> {
+/// Fills `role` for `side`'s participants; `None` when it didn't have exactly five players.
+/// Whoever played an unknown champion isn't a participant, but still takes a role: what
+/// tells the roles apart doesn't depend on the champion.
+fn infer_roles(record: &mut GameRecord, want: Side, fg: &Value, ga: &GameAcc) -> Option<()> {
     let team = fg["teams"]
         .as_array()?
         .iter()
         .find(|t| side(&t["side"]) == Some(want))?;
-    let finals: HashMap<&str, &Value> = team["players"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|p| Some((p["id"].as_str()?, p)))
-        .collect();
-    let total = |unit: &str| -> f64 { finals.values().map(|p| unit_kills(p, unit)).sum() };
+    let everyone: Vec<&Value> = team["players"].as_array().into_iter().flatten().collect();
+    let total = |unit: &str| -> f64 { everyone.iter().map(|p| unit_kills(p, unit)).sum() };
     let (neutral, minion) = (total("neutralMinion"), total("minion"));
     let share = |v: f64, t: f64| if t > 0.0 { v / t } else { 0.0 };
-    let idx: Vec<usize> = (0..record.participants.len())
-        .filter(|&i| record.participants[i].side == want)
-        .collect();
-    let evidence: Vec<RoleEvidence> = idx
+    let (ids, evidence): (Vec<&str>, Vec<RoleEvidence>) = everyone
         .iter()
-        .map(|&i| {
-            let id = record.participants[i].player.0.as_str();
+        .filter(|p| !champion_name(p).is_empty())
+        .map(|p| {
+            let id = p["id"].as_str().unwrap_or_default();
             let mut ev = ga.roles.get(id).cloned().unwrap_or_default();
-            if let Some(p) = finals.get(id) {
-                for item in p["inventory"]["items"].as_array().into_iter().flatten() {
-                    if let Some(name) = item["name"].as_str() {
-                        ev.add_item(name);
-                    }
+            for item in p["inventory"]["items"].as_array().into_iter().flatten() {
+                if let Some(name) = item["name"].as_str() {
+                    ev.add_item(name);
                 }
-                ev.neutral_share = share(unit_kills(p, "neutralMinion"), neutral);
-                ev.minion_share = share(unit_kills(p, "minion"), minion);
             }
-            ev
+            ev.neutral_share = share(unit_kills(p, "neutralMinion"), neutral);
+            ev.minion_share = share(unit_kills(p, "minion"), minion);
+            (id, ev)
         })
-        .collect();
-    let ids: Vec<&str> = idx
-        .iter()
-        .map(|&i| record.participants[i].player.0.as_str())
-        .collect();
+        .unzip();
     let snapshots: Vec<[Option<(f64, f64)>; 5]> = if ids.len() == 5 {
         ga.laning
             .iter()
@@ -529,11 +475,12 @@ fn infer_roles(record: &mut GameRecord, want: Side, fg: &Value, ga: &GameAcc) ->
     } else {
         Vec::new()
     };
-    let a = assign(&evidence, &apart(&snapshots))?;
-    for (&i, role) in idx.iter().zip(a.roles) {
-        record.participants[i].role = Some(role);
+    let roles = assign(&evidence, &apart(&snapshots))?;
+    for p in record.participants.iter_mut().filter(|p| p.side == want) {
+        let place = ids.iter().position(|id| *id == p.player.0);
+        p.role = place.map(|i| roles[i]);
     }
-    Some(a.confidence)
+    Some(())
 }
 
 /// Reads one series feed into games, per feed session.
@@ -542,7 +489,6 @@ pub fn read_series<R: BufRead>(
     reader: FeedReader<R>,
     champions: &Champions,
 ) -> Result<SeriesData, GridError> {
-    let mut event_counts = BTreeMap::new();
     let mut sessions: Vec<(u8, SessionAcc)> = Vec::new();
     for item in reader {
         let (session, env) = item?;
@@ -553,25 +499,21 @@ pub fn read_series<R: BufRead>(
             continue;
         };
         for e in &env.events {
-            bump(&mut event_counts, &e.kind);
-            acc.apply(e)?;
+            acc.apply(e, env.sequence_number)?;
         }
     }
     let mut b = Builder {
         series_id: SeriesId(series_id.to_string()),
         champions,
         unresolved_champions: BTreeMap::new(),
-        unresolved_items: BTreeMap::new(),
     };
     let sessions = sessions
         .into_iter()
         .map(|(n, acc)| b.session(n, acc))
-        .collect();
+        .collect::<Result<Vec<_>, GridError>>()?;
     Ok(SeriesData {
         series_id: b.series_id,
         sessions,
-        event_counts,
         unresolved_champions: b.unresolved_champions,
-        unresolved_items: b.unresolved_items,
     })
 }

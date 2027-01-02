@@ -1,6 +1,6 @@
 [package]
 name = "grid-adapter"
-description = "GRID event feeds -> GameRecord and Timeline (Data agent, specs/02-data.md)"
+description = "GRID event feeds -> GameRecord (specs/02-data.md)"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

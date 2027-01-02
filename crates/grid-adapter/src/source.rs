@@ -1,13 +1,14 @@
-//! `GridSource`: the GRID implementation of `core_model::MatchSource`.
+//! `GridSource`: a data folder of GRID feeds.
 
-use crate::envelope::{open_feed, FeedReader, ZstdLines};
+use crate::envelope::open_feed;
 use crate::error::GridError;
 use crate::index::SeriesIndex;
+use crate::parallel;
 use crate::record::{read_series, SeriesData};
-use crate::timeline::{read_timeline, read_timelines};
 use champions::Champions;
-use core_model::{GameRecord, GameRef, MatchSource, SeriesId, Timeline};
+use core_model::{GameRecord, SeriesId};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `STL_DATA_DIR`, or `../stl-hackathon-2026-grid-starter` when unset.
 pub fn data_dir_from_env() -> PathBuf {
@@ -52,47 +53,43 @@ impl GridSource {
 
     /// Reads one series feed (all sessions).
     pub fn series(&self, id: &SeriesId) -> Result<SeriesData, GridError> {
-        read_series(&id.0, self.open(id)?, &self.champions)
-    }
-
-    /// Timelines of several games of one series, reading its feed once.
-    pub fn timelines(&self, games: &[GameRef]) -> Result<Vec<Timeline>, GridError> {
-        let Some(first) = games.first() else {
-            return Ok(Vec::new());
-        };
-        if let Some(g) = games.iter().find(|g| g.series_id != first.series_id) {
-            return Err(GridError::UnknownGame(g.game_id.0.clone()));
-        }
-        read_timelines(self.open(&first.series_id)?, games, &self.champions)
-    }
-
-    fn open(&self, id: &SeriesId) -> Result<FeedReader<ZstdLines>, GridError> {
         let entry = self
             .index
             .get(id)
             .ok_or_else(|| GridError::UnknownSeries(id.0.clone()))?;
-        open_feed(&entry.path(&self.data_dir))
-    }
-}
-
-impl MatchSource for GridSource {
-    type Error = GridError;
-
-    /// Every game in `series.csv` order, then session and game order. Invalid
-    /// sessions are included (`GameRef::valid == false`); skip them in stats.
-    fn games(&self) -> Box<dyn Iterator<Item = Result<GameRecord, GridError>> + '_> {
-        Box::new(self.index.entries.iter().flat_map(move |e| {
-            let games: Box<dyn Iterator<Item = Result<GameRecord, GridError>>> =
-                match self.series(&e.series_id) {
-                    Ok(s) => Box::new(s.into_games().map(Ok)),
-                    Err(err) => Box::new(std::iter::once(Err(err))),
-                };
-            games
-        }))
+        let feed = open_feed(&entry.path(&self.data_dir))?;
+        let mut series = read_series(&id.0, feed, &self.champions)?;
+        for game in series.sessions.iter_mut().flat_map(|s| &mut s.games) {
+            game.event = entry.event.clone();
+            game.date = entry.date().into();
+        }
+        Ok(series)
     }
 
-    /// Reads the game's series feed and builds its timeline (see [`crate::timeline`]).
-    fn timeline(&self, game: &GameRef) -> Result<Timeline, GridError> {
-        read_timeline(self.open(&game.series_id)?, game, &self.champions)
+    /// Every series, in `series.csv` order, read on up to `threads` threads. Invalid
+    /// sessions are included (`GameRef::valid == false`); skip them in stats. `progress` is
+    /// told how many series are done, of how many.
+    pub fn each_series(
+        &self,
+        threads: usize,
+        progress: &(dyn Fn(usize, usize) + Sync),
+    ) -> Vec<Result<SeriesData, GridError>> {
+        let entries = &self.index.entries;
+        let done = AtomicUsize::new(0);
+        parallel::map(threads, entries, |e| {
+            let series = self.series(&e.series_id);
+            progress(done.fetch_add(1, Ordering::Relaxed) + 1, entries.len());
+            series
+        })
+    }
+
+    /// The games of [`Self::each_series`] as one list, or the first error.
+    pub fn games(
+        &self,
+        threads: usize,
+        progress: &(dyn Fn(usize, usize) + Sync),
+    ) -> Result<Vec<GameRecord>, GridError> {
+        let series: Result<Vec<_>, _> = self.each_series(threads, progress).into_iter().collect();
+        Ok(series?.into_iter().flat_map(|s| s.into_games()).collect())
     }
 }

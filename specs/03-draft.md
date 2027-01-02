@@ -1,110 +1,93 @@
-# 03 — Draft agent
+# 03 — Draft engine (`crates/draft-engine`)
 
-**Owns:** `crates/draft-engine` and `crates/itemization`.
-**Goal:** one scoring core and three views: bans, picks, and pick order/swaps. Live (via App/LCU) or sandbox.
+One scoring core with two views: bans and picks. Every suggestion carries evidence with its sample size. The app offers options with reasons and never picks for the coach.
 
-## Draft formats (both must work)
-- `RankedSolo` (default, for everyday players): 10 bans in the ban phase (5 per team, revealed together), then picks **B1, R1 R2, B2 B3, R3 R4, B4 B5, R5**. Roles are assigned before champ select; each player has a fixed pick slot. Teammates can **trade** champions after picks if both own them.
-- `Tournament` (pro): bans B R B R B R, picks B R R B B R, bans R B R B, picks R B B R.
-- A `locked: HashSet<ChampionId>` input is empty by default. Champions in it can't be banned or picked by either team. A `Series` fills it for Fearless (below).
+## Draft order
+Bans 1 2 1 2 1 2, picks 1 2 2 1 1 2, bans 2 1 2 1, picks 2 1 1 2, where team 1 drafts first. A team can use a ban turn without banning (`skip_ban`): they ran out of time, or lost it to a penalty.
+
+**Side and draft order are separate** (First Selection, since 2026). The team that has the choice takes a side or a place in the draft order, and the other team chooses the rest. After game 1 the loser of the last game has it. In the 2026 match data red drafted first in 143 of 212 LCS games and 96 of 232 LEC games; before 2026, never. `DraftState::arrange` changes either at any time and keeps what was entered. All but 2 of the 1,718 complete real drafts can be entered turn by turn; in those two, GRID filed two neighbouring actions the wrong way round.
+
+`DraftState` is plain data: `apply` and `undo`, no hidden state. Champions in `locked` can't be banned or picked by either team.
 
 ## Series and Fearless
-`Series { format, best_of, fearless, games }` (`src/series.rs`) is plain data like `DraftState`: the App's sandbox keeps one and asks it for each game's starting state. Its fields are private (read them with `format()`, `best_of()`, `fearless()`, `games()`), and deserialising checks them like `Series::new`, so every series obeys the rules below.
-- `best_of` is 1, 3 or 5. The series is over when a team has won the majority of games (results are optional) or every game was played.
-- `Fearless::Hard` (the 2025–26 pro rule): every champion **picked** in an earlier game is in the next game's `locked`, for both teams. Bans don't carry over. `Fearless::Off`: every game starts empty.
-- `next_game(our_side)` → the next game's empty `DraftState` with `locked` filled. `finish_game(&draft, we_won)` records a complete draft of the series' format. `reopen_last_game()` takes the last game back (the sandbox's undo on an empty game, or on the deciding game once the series is over). When a game decides the series, the sandbox keeps its draft on screen rather than opening an empty next game; resetting a decided series ends it.
-- `used()` lists the champions played so far with their game and whether we picked them, for the UI.
-- Suggestions need nothing new: `suggest_bans`/`suggest_picks` already skip `locked`. The model still trains on game 1 only, so Fearless doesn't skew its statistics.
+`Series { best_of, games, every_game }` asks for each game's starting state. Its fields are private and deserialising checks them like `Series::new`, so every series obeys these rules:
 
-## API
-```rust
-pub struct PlayerSlot { pub pick_slot: u8, pub role: Role, pub pool: Option<Vec<ChampionId>> }
-pub struct DraftState { pub format: DraftFormat, pub our_side: Side,
-                        pub actions: Vec<DraftAction>, pub locked: HashSet<ChampionId>,
-                        pub our_players: Vec<PlayerSlot> }
-pub struct Evidence { pub kind: EvidenceKind, pub value: f32, pub sample: u32 }
-pub enum EvidenceKind { Presence, WinRate, RoleShare, ResponseTo(ChampionId), Flex }
-pub struct Suggestion { pub champion: ChampionId, pub score: f32, pub evidence: Vec<Evidence> }
-pub struct PickPlan { pub assignments: Vec<(u8 /*slot*/, ChampionId)>,
-                      pub trades: Vec<(u8, u8)>, pub rationale: Vec<Evidence> }
+- `best_of` is 1, 3 or 5. The series is over when every game was played or a team has won the majority (results are optional). With `every_game` set (a scrim, specs/14-scrims.md) only the first counts.
+- Every champion **picked** in an earlier game is locked for both teams. Bans don't carry over, but the draft remembers who made them, because teams repeat them.
+- `finish_game` records a complete draft, `next_game` gives the next one with its locks, `reopen_last_game` takes the last one back.
 
-pub struct DraftModel { /* serializable */ }
-impl DraftModel {
-    pub fn train(games: &[GameRecord], champions: &Champions) -> Self; // skip test split + invalid
-    pub fn suggest_bans(&self, s: &DraftState, n: usize) -> Vec<Suggestion>;
-    pub fn suggest_picks(&self, s: &DraftState, role: Option<Role>, n: usize) -> Vec<Suggestion>;
-    pub fn plan_pick_order(&self, s: &DraftState) -> PickPlan;
-}
+## Scoring
+A suggestion's score is how likely a pro team is to take that champion now.
+
+**Picks in a role.** Four reasons, all logarithms, with learned weights. A team's first three picks and its last two have their own, because the last ones follow what is popular less:
+
+| Reason | What it is | First three | Last two |
+|---|---|---|---|
+| Lately | How often it is picked in the role when it is open. A game counts half after 14 days, about a patch | 1.00 | 0.72 |
+| Player | How often the player in that role picks it. A game counts half after 28 days. Unknown player: the usual rate | 0.46 | 0.37 |
+| Lane | How much more often than usual it is played into the lane opponent's champion | 0.65 | 0.42 |
+| Partner | The same next to the bot champion for a support, and the other way round | 1.58 | 0.82 |
+
+"When it is open" matters: a champion that is always banned, or locked by the series, isn't unpopular.
+
+**Picks in any role** add up the open roles, each weighted by how often pros fill it at that point of the draft.
+
+**Bans** weigh how often the champion is banned when it is open, how often it is picked in the other team's open roles, and how often their players pick it. Two more reasons know the teams:
+
+- **What others ban against them.** A ban counts half after 28 days. An unknown team starts from the usual rate.
+- **What this team banned earlier in the series.** Of a team's first three bans in one game, 6 in 10 come back in the next when they are still open. Of its last two, 2 in 10 do. So the two have their own weights.
+
+A team's first three bans and its last two have their own weights, as for picks.
+
+**The score is honest up to about 40%.** Over all held-out turns, what it calls 12% happens 10 to 14% of the time, and 35% happens 30 to 33%. Above 40% it is too sure when any role is open (it says 47%, it happens 27%), so the interface never shows a higher figure than "more than 25%" there.
+
+**Reasons shown** are plain counts a coach can check: the player's games, the lane and the partner, the latest 100 games, games won, roles, bans of others against the team, and the game in which this team banned it before. Win rate and what a team usually bans don't move the ranking: on the validation series they didn't help.
+
+## The next games (`later.rs`)
+What each player is likely to pick in every game that is left, from the draft on screen. For each role, a champion's odds come from two of the reasons above, how often it is picked lately and how often this player picks it, with their own weights (0.60 and 0.49). Then:
+
+- Everything picked in the series is out, the picks of the draft on screen too. Bans aren't: they don't carry over.
+- A champion others want may not last. Its odds are multiplied by the chance that none of the picks still to come takes it: those left in this draft, then ten for each game in between.
+
+**Measured on the held-out series**: a player's real champion was among the five named 65% of the time right before the game, 53% one game earlier, 38% two and 32% three or more. A list of popular champions gets 64%, 52%, 40% and 30%, so most of this is what everybody plays. What the forecast adds is the player's own champions and what Fearless has left. The screen says how often it is right.
+
+Fourteen methods were compared on the 201 series of 2026 (popularity, pools, similar players, what usually follows, popularity by game number, 18 signals together, decision trees, playing out the games between, and mixes). None was clearly better than this one.
+
+## The chance to win the series (`chance.rs`)
+Two things told winners apart in past games:
+
+- **Results**: a rating per team (Elo, in log odds) that every game moves by up to 0.2, more for a win nobody expected.
+- **Pool depth**, from game 2 on: how much each player has played each of their five favourite champions, added up over the team. In game 1 it made no difference. In later games a clearly deeper pool was worth about 7 points.
+
+Their weights are fitted like the others, and the score of the series does the rest. **The draft on screen doesn't move the chance.** With these two known, the champions drafted didn't help to tell who wins.
+
+**Measured on 111 held-out series** of 3 or 5: the favourite won 72%, and was expected to win 69%. The team with the better record won 73%, so the gain isn't more right calls but an honest figure for how sure to be. With weights from 2025 only, on all 133 series of 2026: won 76%, expected 75%, better record 72%.
+
+**What we don't do: advise to hold champions back.** Under hard Fearless a champion we save can be taken or banned by the other team. That happened to 22% of them in the next game, and we picked 16%. Teams that lost with a weaker line-up didn't do better in the next game, and giving up game 1 of 5 would need 10 points more in every later one. Adding the forecast for later games to the suggestions for this one didn't make them better either.
+
+## Training
+`cargo setup` trains it (`--retrain` to do it again) and writes `.cache/models/draft.bin` and `.cache/metrics/draft.json`. Settings shows the results.
+
+- The **weights** are fitted on the training series (a conditional logit, `logit.rs`). Every draft is seen with only the games before it. Held-out series are left out entirely.
+- The settings around them (the half-lives, the smoothing) were chosen on a fifth of the training series. The results barely move with them.
+- The **counts** in the saved model come from every game, held-out ones too: a coach drafts with everything played so far. When the app has read the match data, it counts again, so newer games take effect without training.
+
+**Measured on the held-out series** (`evaluate.rs`): is the real ban or pick in the top 5? It must beat two lists anyone could make, in every cut: all games, this year's, first and later games, and with match data a week or a month old.
+
+```bash
+cargo test --release -p draft-engine --test metrics -- --ignored --nocapture
 ```
-Every `Suggestion` carries evidence with sample sizes. The UI shows evidence, not just scores.
 
-## Scoring core (v1; tune against the metric, keep it explainable)
-Train on **game 1 of each valid series** (Fearless-free), excluding the test split.
-- `presence(c)` = (picks + bans of c) / games.
-- `win(c)` = smoothed win rate: (wins + 5·0.5) / (picks + 5).
-- `role_share(c, r)` from inferred roles (`Participant.role`). `flex(c)` = number of roles with share ≥ 0.2.
-- `response(c | x)` = lift of c being picked/banned after x was picked by the opponent. Weight by sample; ignore pairs with fewer than 5 samples.
-- **Value for our team:** `v(c) = a·presence + b·(win−0.5) + c·Σ response(c | enemy picks) + d·role_fit(open roles)`, zero if c is picked, banned or locked.
-- **Bans:** maximise the enemy's `v` (score from their side), minus a penalty if it's in our own players' pools.
-- **Picks:** our `v`, filtered to `role` and the player's `pool` if given.
-- **Pick order:** for each open slot in pick sequence, estimate `p_taken(c)` = probability the enemy picks/bans c before our next turn (use the enemy's `v` rank). Greedy/beam search (width 8) over assignments maximising Σ v − risk. Rules: lock contested champions first; delay flex champions to hide intent; in `RankedSolo`, allow a teammate in an earlier slot to lock a champion for a later teammate and record a `trade` (only if both slots' players have it in their pool or pool is `None`).
-- Start with a = 1, b = 0.5, c = 0.3, d = 1. Fit weights by grid search on train only.
+**The age of the match data.** How well the 350 held-out games go when the matches of the last days before each are missing. The real one in the top 5:
 
-## Metrics (CI, `#[ignore]`, on held-out series, game 1 only)
-- **Ban top-5 hit:** for each real ban, is it in `suggest_bans(state_before, 5)` for that side?
-- **Pick top-5 hit:** same for picks, with `role` = the picker's inferred role.
-- Compare to a baseline of "global presence ranking". Must beat it. Report both in the PR and in `.cache/metrics/draft.json`.
+| | Nothing missing | A week | 30 days |
+|---|---|---|---|
+| Picks, any role | 60% | 57% | 42% |
+| Picks, role known | 83% | 80% | 66% |
+| Bans | 60% | 56% | 43% |
 
-## Tests (write first)
-- Format sequences: given N actions, `next_turn()` returns the right side/kind for both formats.
-- Never suggests a picked, banned or locked champion.
-- Role filter: suggestions for `Role::Jungle` have jungle `role_share` > 0.
-- Pick order: in a constructed scenario where champion A is highly contested and B is a flex pick, A is locked before B.
-- Trade: in `RankedSolo`, if the slot-5 player's best champion is contested at slot 2, plan assigns it to slot 2 and records trade (2, 5).
-- Model round-trips through serde; `train` is deterministic.
+A week costs 2 to 4 points, a month 16 to 18. So the Draft screen shows the date of the latest match, and warns when it is **14 days** old or more (`OLD_AFTER_DAYS` in `ui/src/lib/dataAge.ts`). Two weeks lies between the two measurements and wasn't measured itself: on a straight line between them, 7 to 8 points are gone by then. It is also about a patch, the time after which a game counts half. The model can't make up for this: it counts days back from its latest match, not from today.
 
-## Sandbox (requirement: "test different scenarios")
-`DraftState` is plain data. Expose `apply(&mut self, action)` and `undo()` so the App can let users try what-ifs. No hidden state in the engine.
+**What this replaced** (December 2026). The first model counted all games alike, however old, and only first games of the training series. On the 690 held-out picks since March 2026, with the role known, it had the real one in the top 5 62% of the time, behind a list of the players' most-played champions. It is 77% now. Over all held-out games, picks in any role went from 39% to 60%, and bans from 35% to 55%.
 
-## Itemization (`crates/itemization`)
-Recommend items for a champion that adapt to the **enemy composition** and the **lane opponent**. Same principle as the draft engine: statistics with evidence, no black box.
-
-### Composition features (pure functions, unit-tested)
-- `damage_profile(enemy: &[ChampionId]) -> DamageProfile { magic_threats, physical_threats, utility }`. Source: a hand-tagged table in `itemization/data/damage.toml` (champion → magic | physical | mixed | utility). Data Dragon tags (Mage, Marksman…) seed it; a human reviews it. Keep it versioned with the patch.
-- Other flags from the same table: `healing_heavy` (≥ 2 champions with sustain), `crit_carry` (enemy marksman), `tank_count`.
-- Buckets: `MagicHeavy` (≥ 2 magic threats), `PhysicalHeavy` (≥ 3 physical threats), `Mixed`.
-
-### Model
-Train on every valid game (Fearless doesn't affect items), excluding the test split:
-- For each champion (and role), count completed items in `final_items`, overall and per composition bucket and flag.
-- `lift(item | bucket) = rate_in_bucket / overall_rate`, with a minimum sample of 20 games per bucket (below that, fall back to overall and say so).
-- Order: median purchase time from `ItemPurchased` events → build path (boots, then core items in order).
-- Lane-opponent view: rates when the opponent in the same role is a specific champion (min 10 games), else the opponent's damage type.
-
-### API
-```rust
-pub struct ItemPick { pub item: ItemId, pub rate: f32, pub overall_rate: f32, pub sample: u32,
-                      pub median_t: Option<u32>, pub reason: ItemReason }
-pub enum ItemReason { Core, VsMagicHeavy, VsPhysicalHeavy, VsHealing, VsCrit, VsLaneOpponent(ChampionId) }
-pub struct BuildPlan { pub champion: ChampionId, pub role: Role, pub profile: DamageProfile,
-                       pub boots: ItemPick, pub core: Vec<ItemPick>, pub situational: Vec<ItemPick>,
-                       pub pro_example: Option<(GameRef, PlayerId, Vec<(u32, ItemId)>)> }
-pub struct ItemModel { /* serializable */ }
-impl ItemModel {
-    pub fn train(games: &[GameRecord], timelines: &dyn Fn(&GameRef) -> Option<Timeline>, champions: &Champions) -> Self;
-    pub fn plan(&self, me: &ChampionId, role: Role, enemy: &[ChampionId], lane_opponent: Option<&ChampionId>) -> BuildPlan;
-}
-```
-- Works with a **partial** enemy team during champ select (the Draft screen shows "your build so far" and updates as picks lock).
-- `pro_example`: a held-in game where a pro played this champion into the most similar enemy comp (Jaccard on champions, then damage profile), with their real item timings.
-
-### Metrics (held-out series)
-- **Core top-4 hit:** share of each player's real completed items that appear in `plan(...).core ∪ situational`.
-- Compare against the champion's overall top items (ignoring composition). The comp-aware plan must beat it.
-
-### Tests (write first)
-- `damage_profile` buckets on hand-made comps (e.g. Syndra + Gwen + Lucian + Xin Zhao + Milio → `MagicHeavy`).
-- With a synthetic dataset where item X appears only vs magic-heavy comps, `plan` recommends X vs magic-heavy and not vs physical-heavy.
-- Minimum-sample fallback triggers below 20 games and marks the reason.
-- Partial enemy team (2 of 5) still returns a plan; adding a magic carry changes the boots when the data says so.
-- Model round-trips; training is deterministic.
+**The two ban reasons that know the teams** came later that month. Bans went from 55% to 60%, and in later games of a series from 56% to 64%.

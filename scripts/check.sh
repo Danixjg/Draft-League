@@ -2,8 +2,8 @@
 # The definition of "green" (AGENTS.md): run before merging. .github/workflows/ci.yml mirrors it (manual runs only).
 #   scripts/check.sh              # everything except the installer
 #   scripts/check.sh --installer  # also build the Windows installer (tauri build --bundles nsis)
-#   scripts/check.sh --e2e        # also run the end-to-end tests (smoke + video lesson); needs
-#                                 # tauri-driver and msedgedriver on PATH, ffmpeg for the lesson
+#   scripts/check.sh --e2e        # also open every screen of the real app; needs tauri-driver
+#                                 # on PATH, and msedgedriver on Windows
 # Keep this list in step with ci.yml and scripts/check.ps1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,8 +21,8 @@ done
 step() { printf '\n==> %s\n' "$*"; "$@"; }
 
 # No licensed data in git (tracked files and the index).
-bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|mp4|mkv|webm)$' || true)
-if [ -n "$bad" ]; then echo "Licensed data, caches or videos are tracked:"; echo "$bad"; exit 1; fi
+bad=$(git ls-files | grep -E '(^|/)(target|\.cache|node_modules|stl-hackathon-2026-grid-starter)/|^ui/dist/|\.(zst|jsonl|parquet|sqlite|duckdb|data|mp4|mkv|webm)$|\.scrim[^/]*\.json$' || true)
+if [ -n "$bad" ]; then echo "Licensed data, caches, videos or scrims are tracked:"; echo "$bad"; exit 1; fi
 step scripts/check-no-data.sh
 
 # Frontend: tauri::generate_context! embeds ui/dist, so build it before any cargo step.
@@ -38,11 +38,15 @@ step cargo clippy --workspace --all-targets --all-features -- -D warnings
 step cargo test --workspace
 step cargo test -p core-model --features specta
 
+# Web version: the page builds, and the compiled program plays a draft on invented games.
+step rustup target add wasm32-unknown-unknown
+step cargo build -p web --target wasm32-unknown-unknown
+step cargo run -p web --example sample -- target/web-sample.data
+step npm --prefix ui run test:web
+
 if $e2e; then
-  # One debug build (dev screens on, frontend embedded), shared by both suites.
-  step ui/node_modules/.bin/tauri build --debug --no-bundle
-  E2E_SKIP_BUILD=1 step npm --prefix ui run test:smoke
-  E2E_SKIP_BUILD=1 step npm --prefix ui run test:e2e
+  step npm --prefix e2e ci
+  step npm --prefix e2e test
 fi
 if $installer; then
   step ui/node_modules/.bin/tauri build --bundles nsis

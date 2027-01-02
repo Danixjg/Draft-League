@@ -1,4 +1,4 @@
-//! Saving and loading the trained model, and training from a `MatchSource`.
+//! Saving and loading the trained model.
 //!
 //! The App loads the model from `.cache/` at startup; a missing, corrupt or
 //! stale file is an error it can show ("rebuild the model"), never a crash.
@@ -7,8 +7,6 @@
 //! endian), then the model in bincode (serde, standard config).
 
 use crate::model::DraftModel;
-use champions::Champions;
-use core_model::{GameRecord, MatchSource};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -19,7 +17,7 @@ pub const DRAFT_METRICS_FILE: &str = "metrics/draft.json";
 /// First bytes of every draft model file.
 pub const MODEL_MAGIC: &[u8; 8] = b"BLDRAFT\0";
 /// Bumped whenever the serialized model changes shape; older files must be rebuilt.
-pub const MODEL_FORMAT: u32 = 2;
+pub const MODEL_FORMAT: u32 = 9;
 
 #[derive(Debug, Error)]
 pub enum ModelError {
@@ -28,13 +26,10 @@ pub enum ModelError {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("{path}: not a draft model file: rebuild the model")]
-    NotAModel { path: PathBuf },
-    #[error("{path}: corrupt draft model: {source}")]
-    Decode {
-        path: PathBuf,
-        source: bincode::error::DecodeError,
-    },
+    #[error("not a draft model file: rebuild the model")]
+    NotAModel,
+    #[error("corrupt draft model: {0}")]
+    Decode(#[source] bincode::error::DecodeError),
     #[error("{path}: {source}")]
     Encode {
         path: PathBuf,
@@ -47,8 +42,6 @@ pub enum ModelError {
     },
     #[error("model file format {found}, this build reads {expected}: rebuild the model")]
     Format { found: u32, expected: u32 },
-    #[error("reading games: {0}")]
-    Source(String),
 }
 
 /// Writes `bytes` next to `path` first and renames, creating parent directories,
@@ -95,11 +88,15 @@ impl DraftModel {
             path: path.to_path_buf(),
             source,
         })?;
-        let not_a_model = || ModelError::NotAModel {
-            path: path.to_path_buf(),
-        };
-        let rest = bytes.strip_prefix(MODEL_MAGIC).ok_or_else(not_a_model)?;
-        let (format, body) = rest.split_first_chunk::<4>().ok_or_else(not_a_model)?;
+        Self::from_bytes(&bytes)
+    }
+
+    /// The model in the bytes of its file.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ModelError> {
+        let rest = bytes
+            .strip_prefix(MODEL_MAGIC)
+            .ok_or(ModelError::NotAModel)?;
+        let (format, body) = rest.split_first_chunk::<4>().ok_or(ModelError::NotAModel)?;
         let found = u32::from_le_bytes(*format);
         if found != MODEL_FORMAT {
             return Err(ModelError::Format {
@@ -108,29 +105,10 @@ impl DraftModel {
             });
         }
         let (model, read) = bincode::serde::decode_from_slice(body, bincode::config::standard())
-            .map_err(|source| ModelError::Decode {
-                path: path.to_path_buf(),
-                source,
-            })?;
+            .map_err(ModelError::Decode)?;
         if read != body.len() {
-            return Err(not_a_model());
+            return Err(ModelError::NotAModel);
         }
         Ok(model)
     }
-
-    /// [`DraftModel::train`] on every game of `source`.
-    pub fn train_from<S: MatchSource>(
-        source: &S,
-        champions: &Champions,
-    ) -> Result<Self, ModelError> {
-        Ok(DraftModel::train(&collect_games(source)?, champions))
-    }
-}
-
-/// Every game of `source`, or the first error.
-pub fn collect_games<S: MatchSource>(source: &S) -> Result<Vec<GameRecord>, ModelError> {
-    source
-        .games()
-        .collect::<Result<_, _>>()
-        .map_err(|e| ModelError::Source(e.to_string()))
 }

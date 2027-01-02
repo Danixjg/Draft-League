@@ -1,0 +1,19 @@
+[package]
+name = "setup"
+description = "One command from a clean clone to the running app: `cargo setup`"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+# Not `site-data`, which the container runs.
+default-run = "setup"
+
+[dependencies]
+champions.workspace = true
+grid-adapter = { path = "../grid-adapter" }
+draft-engine = { path = "../draft-engine" }
+views = { path = "../views", features = ["grid"] }
+web = { path = "../web" }
+
+[lints]
+workspace = true

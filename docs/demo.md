@@ -1,117 +1,41 @@
-# Demo script
+# Demo video
 
-About 10 minutes, on the Windows machine. Spec: `specs/06-app.md` § Demo script (App with Foundation and Video).
+The rules ask for less than three minutes, on YouTube, in English. Ours is 2:32.
 
-## Before the demo (once)
+One story: Cloud9 prepares for LYON, plays game 1, sees champions lock in game 2, and checks the app against a series that really happened. Every figure about the app is on the screen when it is said.
 
-1. **Data.** Clone Cloud9's data next to the repo, League files only (see `AGENTS.md`):
-   ```powershell
-   git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
-   git -C stl-hackathon-2026-grid-starter sparse-checkout set lol meta
-   ```
-2. **Models.** Train them from the repo root. They are written to `.cache/models/` and their metrics to `.cache/metrics/`. Never commit either.
-   ```powershell
-   cargo run --release -p draft-engine --bin train
-   cargo run --release -p itemization --bin train
-   cargo run --release -p predict --bin train
-   ```
-3. **Icons and minimap.** Download them with `cargo run -p champions --features refresh --bin refresh`. You can skip this, because the app downloads missing sprite sheets in the background and shows initials until they arrive.
-4. **The app.** Use one of these:
-   - `cargo tauri dev` from the repo root;
-   - the installer `target/release/bundle/nsis/Breaking League_0.1.0_x64-setup.exe`;
-   - the portable `target/release/breaking-league.exe`.
+## Script
 
-   All three come from `scripts/check.ps1 -Installer` or `cargo tauri build`.
-   - From the repo, the app reads `.cache/` and the sibling data clone.
-   - Installed or portable, set both paths in **Settings**.
-5. **Rehearse.** Run the command below. It walks steps 1, 3, 4, 5 and 7 on the real data and prints what each step will show.
-   ```powershell
-   cargo test --release -p app --test demo_rehearsal -- --ignored --nocapture
-   ```
-6. **Check the app.**
-   - **Settings → Models:** all three are *Loaded*, each with its metrics lines.
-   - **Banner:** no "Models not loaded" banner shows.
-   - **Scout:** says the games are ready. The first-objective timings fill in after about 30 s.
+The words are also the captions.
 
-## 1. Draft — Sandbox (1.5 min)
+| At | On the screen | Say |
+|---|---|---|
+| 0:00 | **Replay**, games 2, 3 and 4 of a real series: 10, 20, then 30 locked champions | In Fearless Draft, every champion you play is gone for the rest of the series, for both teams. By game four, 30 champions are off the table. |
+| 0:09 | The whole screen | So a coach isn't preparing one draft. They're preparing a whole series. |
+| 0:14 | **Scout**, choose LYON | This is Breaking League. Say Cloud9 meets LYON again. |
+| 0:19 | The three lists | Scout shows what they pick, what they ban, and what others ban against them. |
+| 0:24 | **Through a series**: 51%, then 28%, then the last row | In game one, their players pick a favourite half the time. By games three to five, just over one time in four. And late in a series, they ban Pantheon and Seraphine. |
+| 0:35 | Click **Prepare against LYON**, then the chance: 31% against 69% | One click, and we draft against them. LYON start as the favourites. |
+| 0:40 | Their players, then Dhokla's Rumble | Here are their five players. Each dot is a game on that champion, filled if they won. Dhokla won all seven games on Rumble. |
+| 0:49 | The suggested bans, column by column | For every ban and pick, the app gives five suggestions, each with its reasons: how likely it is, how often it was taken lately, how often it wins, how often others ban it against them, and who plays it. |
+| 1:02 | Take the first ban, then the third of the next five | Five choices, never an order. The coach decides. |
+| 1:06 | Our first pick: the column **Our player** | For our own picks, it looks at what Cloud9's players play. |
+| 1:11 | LYON's third pick: Rumble is first in the list | On LYON's turn, it shows what they are likely to do. And there is Rumble. |
+| 1:16 | Finish the draft, click **We won**: 60%, then the locked champions | We win game one. Our chance to win the series goes from 31 to 60 percent, and all ten picks lock. |
+| 1:23 | Rumble greyed out, then click **Game 3** over their players | Rumble is gone. So who comes next? For game three, the app names five likely champions per player. |
+| 1:32 | Take our first ban, then LYON's list: three with **Game 1 ban** | Teams repeat their bans, too. So on LYON's turn, what they banned in game one comes first. |
+| 1:39 | **Replay**, Cloud9 against LYON | Can you trust it? Replay takes a real series, Cloud9 against LYON on October third, and shows what the app would have suggested that day, knowing only the games before it. |
+| 1:49 | Step through game 1, then "9 of 10" | A tick means the real choice was in our five. In game one, nine of the ten picks were. |
+| 1:55 | Game 3 with its misses, then "20 of 40" | Later games are harder, and it shows the misses too. Over the whole series, 20 of 40. |
+| 2:02 | Game 2, **How it went**: the gold lead and the biggest swing | And was it the draft? In game two, Cloud9 led by 4,300 gold at 30 minutes, and lost. Replay shows where the lead went. |
+| 2:12 | The results table | On 350 games it never learned from, the real pick or ban was in our five 60 percent of the time. A popularity list gets 45 at best. Name the role, and it's 83 against 77. |
+| 2:25 | Name, link and credits | Breaking League. Prepare the series, not just the draft. |
 
-1. Go to **Draft**, switch to **Sandbox**, then choose **Ranked Solo** with blue side.
-2. Click the top suggestion on every turn.
-   - Point at the evidence line under each suggestion, such as "Picked or banned in 68% of games, n = 412".
-   - Ranked Solo bans are simultaneous; the app records them in the client's order.
-3. Point at **Pick order** (it is there from the first turn, and it updates on every click).
-   - Each row reads "Slot N locks <champion>".
-   - When a contested champion is better locked early for a later player, the panel says "Slot 1 locks <champion> for Slot 4, then trade", and lists the trade.
-   - With the default roles, the trained model already plans trades; the rehearsal prints them.
-   - If none shows, open **Players** and give a late slot a small pool containing a contested champion.
-4. **Undo** and **Reset** work, and **Tournament** switches to the 20-step pro draft.
+## Filming it again
 
-## 2. Draft — Live (1.5 min)
+The figures belong to the match data of 24 December 2026, all events, and to one path through the draft: always the first suggestion, except our second ban, where it is the third. After new data or a new model, walk the path once and correct the words first.
 
-1. Start the League client, then enter a champ select (a custom game with bots, or a normal queue).
-2. The Draft screen switches to **Live**. The banner says the client is connected.
-3. As bans and picks lock, the columns, the current turn and the suggestions update right away (the client pushes over its WebSocket). A ban turn used without a ban shows as **No ban**.
-4. **"Your build so far"** under the draft updates as enemy picks lock.
-5. Say this out loud: the app only reads. It never hovers, locks or bans (`lcu-client` sends GET requests and one WAMP subscribe, and tests enforce this).
-
-## 3. Builds — K'Sante into LYON (1.5 min)
-
-1. Go to **Library**, search "K'Sante", and click the champion. **Builds** opens.
-2. Enter LYON's champions from the rehearsal's step 3, which prints them, as the enemy team. Set the lane opponent.
-3. Walk through the screen:
-   - the damage-profile bar;
-   - the recommended path (boots, then core items, each with its rate and "vs this comp" lift);
-   - situational items and when to buy them;
-   - the comparison table, showing how the build changes against other comp types.
-4. Open **Pro example**. It names the pro, the match and the real item timings. Compare them with Thanatos's own build in the LYON game; the rehearsal prints his final items.
-
-## 4. Scout — Cloud9 Kia (1 min)
-
-1. Go to **Scout** and choose **Cloud9 Kia**.
-2. Show the record, then the most-picked and most-banned champions, and the champions banned against them.
-3. Show the first-objective timings: first dragon, herald, tower and baron.
-4. Filter by event and by date range.
-
-## 5. Review — one Cloud9 Kia game (2 min)
-
-1. Go to **Review**, search "LYON", and open the game the rehearsal names.
-2. The timeline bar shows moments coloured by tag. Click the three moments the rehearsal lists (highest severity first).
-3. For each moment:
-   - the side panel shows the tags with their detail text;
-   - the minimap shows every champion at that moment, with events marked;
-   - pick the focus player to see the **predicted** arrow (dashed: where pros went) and the **actual** arrow (solid);
-   - the odds show what pros did in the same spot.
-4. Scrub ±60 s around a moment.
-
-## 6. Lesson — same game with its VOD (1.5 min, Video agent)
-
-1. In **Review**, click **Attach recording** and choose the game's video file. It is local only and never committed.
-2. Calibrate:
-   - pick a sync anchor (game start, or the first blood the app proposes);
-   - set the minimap rectangle.
-3. The video and the synced minimap now play side by side.
-4. Click **Start lesson** and pick the focus player.
-5. Do two steps of question → reveal over the video:
-   - the video pauses at the moment;
-   - you answer;
-   - the reveal shows what pros did (the arrows) and what the player did.
-
-## 7. Metrics (30 s)
-
-Open **Settings → Models**. Each model lists its held-out test numbers:
-- **Draft:** top-5 hit rate against popularity.
-- **Items:** build items and boots against the most-bought items.
-- **Predict:** next-action accuracy against "always the most common action" and "same as last minute".
-
-The rehearsal prints the same lines for a slide.
-
-The rehearsal output is derived from GRID data: keep it local and never paste it into the repo, a PR or an issue.
-
-## If something goes wrong
-
-| Symptom | Fix |
-|---|---|
-| "Models not loaded" banner | Run the train commands above. Check the cache path in Settings. |
-| Scout or Review: "No GRID data" | Set the data path in Settings to the `stl-hackathon-2026-grid-starter` clone. |
-| Live stays on "Looking for the League client…" | Start the client. The app finds it through the lockfile or the `LeagueClientUx` process. |
-| Initials instead of icons | Wait for the sprite download, or use Settings → Champion data → Download. |
+- This film shows the web version, with a script doing the clicks and Windows' own voice reading the words. The window was 1440 × 810, and the picture moves closer where the figures are small.
+- End any series left over from the last time.
+- The results table is in **Settings** in the desktop app and in **About** in the web version.
+- Keep the video out of the repository. A film of the app is fine; files and extracts of the match data are not.

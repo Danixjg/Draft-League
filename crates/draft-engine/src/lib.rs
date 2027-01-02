@@ -1,38 +1,40 @@
-//! Bans, picks and pick-order suggestions (Draft agent, specs/03-draft.md).
+//! Ban and pick suggestions, series and opponents (specs/03-draft.md, specs/10).
 //!
-//! One scoring core ([`DraftModel`]) with three views: [`DraftModel::suggest_bans`],
-//! [`DraftModel::suggest_picks`] and [`DraftModel::plan_pick_order`]. Every
-//! suggestion carries [`Evidence`] with sample sizes.
-//!
-//! The App loads the trained model with [`DraftModel::load`] from
-//! `<cache>/`[`DRAFT_MODEL_FILE`]; `cargo run --release -p draft-engine --bin train`
-//! writes it (and `<cache>/`[`DRAFT_METRICS_FILE`]) from the GRID data.
+//! One scoring core ([`DraftModel`]) with two views: [`DraftModel::suggest_bans`] and
+//! [`DraftModel::suggest_picks`]. Every suggestion carries [`Evidence`] with sample
+//! sizes. The App loads the trained model with [`DraftModel::load`] from
+//! `<cache>/`[`DRAFT_MODEL_FILE`]; `cargo setup` trains it and writes it there, with its
+//! held-out results in `<cache>/`[`DRAFT_METRICS_FILE`].
 
 mod state;
 
-pub use state::{is_skipped_ban, sequence, DraftError, DraftState, PlayerSlot, Turn, NO_BAN};
+pub use state::{is_skipped_ban, DraftError, DraftState, EarlierBan, Turn, NO_BAN};
+mod history;
+
+pub use history::{ChampStats, RECENT_GAMES};
+mod logit;
 mod model;
 
-pub use model::{
-    is_training_draft, ChampStats, DraftModel, Evidence, EvidenceKind, Suggestion, Weights,
-    MIN_RESPONSE_SAMPLE, ROLES,
-};
-mod plan;
+pub use model::{DraftModel, Evidence, EvidenceKind, Suggestion, Weights, ROLES};
+mod team;
 
-pub use plan::{PickPlan, PlannedPick};
+pub use team::{PlayerPool, PoolEntry, TeamProfile, Teams, POOL_GAMES};
 mod series;
 
-pub use series::{Fearless, Series, SeriesError, SeriesGame, UsedChampion};
-mod metrics;
+pub use series::{Series, SeriesError, SeriesGame, UsedChampion};
+mod chance;
+mod course;
 
-pub use metrics::{
-    is_test_draft, is_validation_draft, is_validation_series, DraftMetrics, HitRate,
-};
+pub use course::{swings, Swing, Swings};
+mod evaluate;
+
+pub use evaluate::{evaluate, Compared, HitRate, Results, Scores, SeriesScores};
+mod later;
+
+pub use later::NextGames;
 mod store;
 
-pub use store::{
-    collect_games, ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC,
-};
+pub use store::{ModelError, DRAFT_METRICS_FILE, DRAFT_MODEL_FILE, MODEL_FORMAT, MODEL_MAGIC};
 mod train;
 
-pub use train::{fit, train_and_report, DraftReport, OutputPaths, METRIC_K};
+pub use train::{fit, learn_weights, train_and_report, DraftReport, OutputPaths, METRIC_K};

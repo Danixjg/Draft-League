@@ -4,16 +4,24 @@
   import Icon from '../../lib/Icon.svelte'
   import type { SideView } from '../../lib/bindings'
 
-  let { team }: { team: SideView } = $props()
+  let { team, name = null }: { team: SideView; /** Instead of the side and "You". */ name?: string | null } = $props()
 </script>
 
 <div class="team {team.side.toLowerCase()}">
-  <h2>{team.side} side {#if team.ours}<span class="you">You</span>{/if}</h2>
+  {#if name}
+    <div class="named">
+      <h2 title={name}>{name}</h2>
+      <!-- On both teams, or one's bans and picks would sit lower than the other's. -->
+      <div class="tags">{#if team.first}<span class="tag">Drafts first</span>{/if}</div>
+    </div>
+  {:else}
+    <h2>{team.side} side {#if team.ours}<span class="tag">You</span>{/if} {#if team.first}<span class="tag">Drafts first</span>{/if}</h2>
+  {/if}
   <ul class="bans" aria-label="{team.side} bans">
     {#each team.bans as b, i (i)}
       <li class:active={b.active}>
         {#if b.champion}
-          <Icon kind="champion" name={b.champion} size={34} banned />
+          <Icon name={b.champion} size={34} banned />
         {:else if b.name}
           <span class="empty ban skipped" role="img" aria-label={b.name} title={b.name}></span>
         {:else}
@@ -26,14 +34,11 @@
     {#each team.picks as p, i (i)}
       <li class:active={p.active}>
         {#if p.champion}
-          <Icon kind="champion" name={p.champion} size={56} side={team.side} />
+          <Icon name={p.champion} size={56} side={team.side} />
         {:else}
           <span class="empty pick" role="img" aria-label="Empty pick slot"></span>
         {/if}
-        <span class="text">
-          <span class="name">{p.name ?? (p.active ? 'Picking…' : '')}</span>
-          {#if p.label}<span class="label">{p.label}</span>{/if}
-        </span>
+        <span class="name">{p.name ?? (p.active ? 'Picking…' : '')}</span>
       </li>
     {/each}
   </ol>
@@ -43,11 +48,15 @@
   .team { display: flex; flex-direction: column; gap: 12px; width: 260px; flex: none; }
   .blue h2 { color: var(--blue-side); }
   .red h2 { color: var(--red-side); text-align: right; }
+  .named h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tags { height: 20px; }
+  .red .tags { text-align: right; }
   .red .picks li { flex-direction: row-reverse; text-align: right; }
   .red .bans { flex-direction: row-reverse; }
-  .you {
-    font-family: Inter, 'Segoe UI', sans-serif; font-size: 11px; color: var(--gold); border: 1px solid var(--frame-strong);
-    padding: 0 6px; margin: 0 6px; vertical-align: middle;
+  .tag {
+    font-family: Inter, 'Segoe UI', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--gold); border: 1px solid var(--frame-strong);
+    padding: 0 6px; margin: 0 2px; vertical-align: middle; white-space: nowrap;
   }
   ul, ol { list-style: none; margin: 0; padding: 0; }
   .bans { display: flex; gap: 6px; }
@@ -67,7 +76,9 @@
     background: linear-gradient(135deg, transparent 46%, var(--muted) 46%, var(--muted) 54%, transparent 54%), var(--bg);
   }
   .empty.pick { width: 56px; height: 56px; }
-  .text { display: flex; flex-direction: column; gap: 2px; }
   .name { font-weight: 600; }
-  .label { color: var(--muted); font-size: 12px; }
+  @media (max-width: 1000px) {
+    .team { flex: 1 1 0; width: auto; min-width: 0; }
+    .bans { flex-wrap: wrap; }
+  }
 </style>

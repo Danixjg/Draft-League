@@ -18,6 +18,12 @@ pub struct SeriesEntry {
 }
 
 impl SeriesEntry {
+    /// `YYYY-MM-DD`: the day part of [`Self::scheduled_start`].
+    pub fn date(&self) -> &str {
+        let start = &self.scheduled_start;
+        start.split_once('T').map_or(start, |(day, _)| day)
+    }
+
     /// The feed's path under `data_dir`, built with `std::path`.
     pub fn path(&self, data_dir: &Path) -> PathBuf {
         self.file

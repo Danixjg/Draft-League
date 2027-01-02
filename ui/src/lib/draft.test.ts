@@ -1,40 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import type { LibraryChampion, SeriesView, SideView } from './bindings'
-import { liveBanner, lockedByGame, parsePool, poolText, seriesLabel, takenChampions } from './draft'
+import type { DraftView, SeriesView, SideView } from './bindings'
+import { firstSelection, lockedByGame, seriesLabel, suggestionTitle, takenChampions } from './draft'
 
-const champs: LibraryChampion[] = [
-  { id: 'Ahri', name: 'Ahri', tags: [], roles: [] },
-  { id: 'KSante', name: "K'Sante", tags: [], roles: [] },
-  { id: 'MonkeyKing', name: 'Wukong', tags: [], roles: [] },
-  { id: 'LeeSin', name: 'Lee Sin', tags: [], roles: [] },
-]
-
-describe('parsePool', () => {
-  it('resolves comma-separated names and ids, ignoring punctuation and case', () => {
-    expect(parsePool("ksante, wukong , Lee Sin", champs)).toEqual({ ids: ['KSante', 'MonkeyKing', 'LeeSin'], unknown: [] })
-    expect(parsePool('MonkeyKing', champs).ids).toEqual(['MonkeyKing'])
+describe('suggestionTitle', () => {
+  const view = (over: Partial<DraftView>): DraftView =>
+    ({
+      our_side: 'Blue', suggestions_for: 'Red', suggestion_role: null, us: null, opponent: null,
+      turn: { seq: 1, side: 'Red', kind: 'Ban', ours: false, text: '' }, ...over,
+    }) as DraftView
+  const opponent = { team: { id: 't', name: 'Team X' }, games: 4, latest: null, players: [], note: null }
+  it('suggests for a side, with the role the picks are for', () => {
+    expect(suggestionTitle(view({}))).toBe('Suggested bans for Red')
+    const turn = { seq: 6, side: 'Blue', kind: 'Pick', ours: true, text: '' } as const
+    expect(suggestionTitle(view({ turn, suggestions_for: 'Blue', suggestion_role: 'Top', opponent }))).toBe('Suggested picks for Blue · Top')
   })
-  it('reports names it cannot resolve and drops duplicates', () => {
-    expect(parsePool('Ahri, Nope, ahri', champs)).toEqual({ ids: ['Ahri'], unknown: ['Nope'] })
+  it("says what a known opponent is likely to do on their turn", () => {
+    expect(suggestionTitle(view({ opponent }))).toBe('Likely bans for Team X')
   })
-  it('treats an empty field as an open pool', () => {
-    expect(parsePool('  ,  ', champs)).toEqual({ ids: [], unknown: [] })
+  it('names our own team once it is known', () => {
+    const turn = { seq: 6, side: 'Blue' as const, kind: 'Pick' as const, ours: true, text: '' }
+    const us = { ...opponent, team: { id: 'c9', name: 'Cloud9' } }
+    expect(suggestionTitle(view({ turn, suggestions_for: 'Blue', us, opponent }))).toBe('Suggested picks for Cloud9')
+    expect(suggestionTitle(view({ us }))).toBe('Suggested bans for Red')
   })
-})
-
-describe('poolText', () => {
-  it('shows names for ids, or an empty string for an open pool', () => {
-    expect(poolText(['KSante', 'MonkeyKing'], champs)).toBe("K'Sante, Wukong")
-    expect(poolText(null, champs)).toBe('')
+  it('keeps the plain title when the opponent has no data', () => {
+    expect(suggestionTitle(view({ opponent: { ...opponent, note: 'No games for this team.' } }))).toBe('Suggested bans for Red')
+  })
+  it('says when the draft is over', () => {
+    expect(suggestionTitle(view({ turn: null, suggestions_for: null }))).toBe('Draft complete')
   })
 })
 
 describe('takenChampions', () => {
   it('collects every picked or banned champion from both sides', () => {
-    const slot = (champion: string | null) => ({ champion, name: champion, active: false, label: null })
+    const slot = (champion: string | null) => ({ champion, name: champion, active: false })
     const side = (bans: (string | null)[], picks: (string | null)[]): SideView => ({
       side: 'Blue',
       ours: true,
+      first: true,
       bans: bans.map(slot),
       picks: picks.map(slot),
     })
@@ -43,34 +46,17 @@ describe('takenChampions', () => {
   })
 })
 
-describe('liveBanner', () => {
-  it('shows the client status until champ select starts', () => {
-    expect(liveBanner({ state: 'NotRunning', message: 'League client not found.' }, false)).toEqual({
-      tone: 'muted',
-      text: 'League client not found.',
-    })
-    expect(liveBanner({ state: 'Idle', message: 'Waiting.' }, false).tone).toBe('muted')
-    expect(liveBanner({ state: 'Error', message: 'HTTP 500' }, false)).toEqual({ tone: 'error', text: 'HTTP 500' })
-  })
-  it('says the view is read-only once champ select is shown', () => {
-    expect(liveBanner({ state: 'InChampSelect', message: 'In champ select.' }, true)).toEqual({
-      tone: 'ok',
-      text: 'Live from the League client (read-only).',
-    })
-  })
-})
-
 describe('Fearless series', () => {
   const side = (champions: string[]): SideView => ({
     side: 'Blue',
     ours: true,
+    first: true,
     bans: [],
-    picks: champions.map((c) => ({ champion: c, name: c, active: false, label: null })),
+    picks: champions.map((c) => ({ champion: c, name: c, active: false })),
   })
   const series = (over: Partial<SeriesView> = {}): SeriesView => ({
     game: 2,
     best_of: 3,
-    fearless: 'Hard',
     wins: 1,
     losses: 0,
     locked: [
@@ -79,7 +65,14 @@ describe('Fearless series', () => {
     ],
     can_next: false,
     over: false,
+    we_choose: null, chance: null, scrim: false, unsaved: [], saved: false,
     ...over,
+  })
+
+  it('says who chooses a side or the draft order after a loss', () => {
+    expect(firstSelection(series())).toBeNull()
+    expect(firstSelection(series({ we_choose: true }))).toBe('We lost the last game, so we choose a side or the draft order, and they choose the other.')
+    expect(firstSelection(series({ we_choose: false }))).toBe('They lost the last game, so they choose a side or the draft order, and we choose the other.')
   })
 
   it('counts champions locked by the series as taken', () => {
@@ -88,10 +81,12 @@ describe('Fearless series', () => {
     expect(takenChampions(side(['LeeSin']), side([]), null).size).toBe(1)
   })
 
-  it('labels the series with game, length, rule and score', () => {
-    expect(seriesLabel(series())).toBe('Game 2 of 3 · Fearless · 1–0')
-    expect(seriesLabel(series({ fearless: 'Off', game: 1, wins: 0 }))).toBe('Game 1 of 3 · 0–0')
-    expect(seriesLabel(series({ over: true, wins: 2, losses: 1, game: 4 }))).toBe('Series over · Fearless · 2–1')
+  it('labels the series with game, length and score', () => {
+    expect(seriesLabel(series())).toBe('Game 2 of 3 · 1–0')
+    expect(seriesLabel(series({ game: 1, wins: 0 }))).toBe('Game 1 of 3 · 0–0')
+    expect(seriesLabel(series({ over: true, wins: 2, losses: 1, game: 4 }))).toBe('Series over · 2–1')
+    expect(seriesLabel(series({ scrim: true }))).toBe('Scrim game 2 of 3 · 1–0')
+    expect(seriesLabel(series({ scrim: true, over: true }))).toBe('Scrim over · 1–0')
   })
 
   it('groups locked champions by game, ours first', () => {

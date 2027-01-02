@@ -1,0 +1,31 @@
+[package]
+name = "views"
+description = "What each screen shows, for the desktop app and the web version (specs/06-app.md)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Read the games out of the match data.
+grid = ["dep:grid-adapter"]
+# Games to test with, for the crates that build on this one.
+test-games = []
+
+[dependencies]
+core-model = { workspace = true, features = ["specta"] }
+champions.workspace = true
+draft-engine = { path = "../draft-engine" }
+grid-adapter = { path = "../grid-adapter", optional = true }
+scrims = { workspace = true, features = ["specta"] }
+serde.workspace = true
+serde_json.workspace = true
+# TypeScript types for the interface; same pin as the app's tauri-specta stack.
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+
+[dev-dependencies]
+# Packs invented feeds, as `grid-adapter` reads them.
+zstd = "0.13"
+
+[lints]
+workspace = true

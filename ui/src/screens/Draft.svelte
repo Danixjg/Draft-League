@@ -1,148 +1,216 @@
-<!-- Draft: two team columns, suggestions with evidence, pick order. Sandbox mode lets
-     you click picks/bans, undo, reset, switch format, set players' roles/pools and draft
-     a best-of series with Fearless locks. -->
+<!-- Draft: two team columns and suggestions with evidence, for one draft or a best-of
+     series with Fearless locks, against a chosen opponent. A scrim's games are saved
+     from here. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { commands, events, type DraftFormat, type FearlessMode, type DraftView, type LcuStatus, type Library, type Role, type Side } from '../lib/bindings'
-  import { liveBanner, takenChampions } from '../lib/draft'
-  import { loadLibrary } from '../lib/libraryStore'
+  import { commands, events, type DraftView, type ScoutIndex, type ScrimForm as ScrimFormData, type ScrimFormView, type Side } from '../lib/bindings'
+  import { takenChampions } from '../lib/draft'
+  import { iconStore } from '../lib/iconStore.svelte'
+  import { statusText } from '../lib/scout'
+  import ScrimForm from '../lib/ScrimForm.svelte'
+  import { saveLabel, unsavedText } from '../lib/scrims'
+  import { WEB } from '../lib/web'
   import ChampionGrid from './draft/ChampionGrid.svelte'
-  import BuildSoFar from './draft/BuildSoFar.svelte'
-  import PickOrder from './draft/PickOrder.svelte'
+  import DataNotice from './draft/DataNotice.svelte'
   import SeriesBar from './draft/SeriesBar.svelte'
-  import Players from './draft/Players.svelte'
   import Suggestions from './draft/Suggestions.svelte'
+  import TeamBar from './draft/TeamBar.svelte'
   import TeamColumn from './draft/TeamColumn.svelte'
+  import TeamSelect from './draft/TeamSelect.svelte'
 
-  let mode = $state<'sandbox' | 'live'>('sandbox')
+  const icons = iconStore()
+  void icons.load()
+
   let view = $state<DraftView | null>(null)
-  let lib = $state<Library | null>(null)
   let error = $state<string | null>(null)
-  /** Ranked Solo's ban phase is simultaneous: which team the next click bans for. */
-  let banSide = $state<Side>('Blue')
 
-  async function run(p: Promise<DraftView>) {
+  async function run(p: Promise<DraftView>): Promise<boolean> {
     try {
       view = await p
       error = null
-      if (view.turn) banSide = view.turn.side
+      return true
+    } catch (e) {
+      error = String(e)
+      return false
+    }
+  }
+  run(commands.draftSuggest(null))
+
+  // The teams to prepare against, and their habits, arrive with the match data.
+  let scout = $state<ScoutIndex | null>(null)
+  function loadTeams() {
+    commands
+      .scoutIndex()
+      .then((i) => (scout = i))
+      .catch((e) => (error = String(e)))
+  }
+  loadTeams()
+  const unlisten = events.gamesReady.listen(() => {
+    loadTeams()
+    run(commands.draftSuggest(view?.suggestion_role ?? null))
+  })
+  onDestroy(() => void unlisten.then((f) => f()))
+
+  // How often forecasts for later games were right, shown beside them.
+  let hits = $state<number[]>([])
+  commands
+    .modelStatus()
+    .then((m) => (hits = m.results?.next_games ?? []))
+    .catch((e) => (error = String(e)))
+
+  const taken = $derived(view ? takenChampions(view.blue, view.red, view.series) : new Set<string>())
+  const add = (champion: string) => change(commands.draftApply(champion))
+  const arrange = (side: Side, first: boolean) => change(commands.draftArrange(side, first))
+  /** A decided series shows its last game as it was played. */
+  const fixed = $derived(view?.series?.over ?? false)
+
+  // Saving scrims: the form under the series bar, and the question before games are lost.
+  // Both are about the draft as it was, so any change to it closes them.
+  let form = $state.raw<ScrimFormView | null>(null)
+  let formError = $state<string | null>(null)
+  let saving = $state(false)
+  let asking = $state<'end' | 'reset' | null>(null)
+  let changes = 0
+
+  /** Run a command that changes the draft. New match data or another role doesn't. */
+  async function change(p: Promise<DraftView>) {
+    if (!(await run(p))) return
+    changes++
+    form = null
+    asking = null
+  }
+
+  async function openForm() {
+    if (form) return
+    const before = changes
+    try {
+      const filled = await commands.scrimsForm()
+      // The draft may have changed while we waited, or a second press answered after
+      // the first one's form was typed into.
+      if (before !== changes || form) return
+      error = null
+      formError = null
+      form = filled
     } catch (e) {
       error = String(e)
     }
   }
 
-  run(commands.draftSuggest(null))
-
-  // Live mode: read-only view of the League client's champ select, refreshed
-  // whenever the backend poller reports a change.
-  let liveView = $state<DraftView | null>(null)
-  let lcu = $state<LcuStatus>({ state: 'NotRunning', message: 'Looking for the League client…' })
-  async function refreshLive() {
+  async function save(filled: ScrimFormData) {
+    const saved = form
+    saving = true
+    formError = null
     try {
-      lcu = await commands.lcuStatus()
-      liveView = await commands.draftLive(null)
+      view = await commands.scrimsSave(filled, new Date().toISOString())
+      error = null
+      asking = null
+      if (form === saved) form = null
     } catch (e) {
-      lcu = { state: 'Error', message: String(e) }
+      // A form that was closed meanwhile can't show why.
+      if (form === saved) formError = String(e)
+      else error = String(e)
+    } finally {
+      saving = false
     }
   }
-  refreshLive()
-  const unlisten = events.liveDraftChanged.listen(() => refreshLive())
-  onDestroy(() => void unlisten.then((f) => f()))
-  const banner = $derived(liveBanner(lcu, liveView !== null))
-  loadLibrary().then((l) => (lib = l))
 
-  const rankedBans = $derived(view?.format === 'RankedSolo' && view.turn?.kind === 'Ban')
-  const shown = $derived(mode === 'live' ? liveView : view)
-  const sandbox = $derived(mode === 'sandbox')
-  const taken = $derived(shown ? takenChampions(shown.blue, shown.red, shown.series) : new Set<string>())
-
-  function add(champion: string) {
-    run(commands.draftApply(champion, rankedBans ? banSide : null))
-  }
-  function reset(format: DraftFormat, side: Side) {
-    run(commands.draftReset(format, side))
-  }
-  function startSeries(bestOf: number, fearless: FearlessMode) {
-    run(commands.draftSeriesStart(bestOf, fearless))
-  }
-  function nextGame(weWon: boolean | null) {
-    if (view) run(commands.draftSeriesNext(weWon, view.our_side))
-  }
-  function endSeries() {
-    run(commands.draftSeriesEnd())
-  }
-  async function setPlayer(slot: number, role: Role, pool: string[] | null) {
-    await run(commands.draftSetPlayer(slot, role, pool))
+  const reset = () => change(commands.draftReset())
+  /** Reset ends a finished series, so it asks what ending it asks. */
+  function pressReset() {
+    const series = view?.series
+    if (!WEB && series?.over && unsavedText(series)) asking = 'reset'
+    else reset()
   }
 </script>
 
 <section class="draft">
   <div class="topbar">
     <h1>Draft</h1>
-    <div class="modes" role="group" aria-label="Mode">
-      <button class="chip" aria-pressed={mode === 'sandbox'} onclick={() => (mode = 'sandbox')}>Sandbox</button>
-      <button class="chip" aria-pressed={mode === 'live'} onclick={() => (mode = 'live')}>Live</button>
-    </div>
-    {#if view && mode === 'sandbox'}
-      <label>
-        Format
-        <select value={view.format} onchange={(e) => reset(e.currentTarget.value as DraftFormat, view!.our_side)}>
-          <option value="RankedSolo">Ranked Solo/Duo</option>
-          <option value="Tournament">Tournament</option>
-        </select>
-      </label>
+    {#if view}
       <label>
         We are
-        <select value={view.our_side} onchange={(e) => reset(view!.format, e.currentTarget.value as Side)}>
+        <TeamSelect
+          team={view.us?.team ?? null}
+          teams={scout?.teams ?? []}
+          not={view.opponent?.team.id}
+          onchoose={(team) => team && change(commands.draftSetUs(team))}
+        />
+      </label>
+      <label>
+        on
+        <select value={view.our_side} disabled={fixed} onchange={(e) => arrange(e.currentTarget.value as Side, view!.we_draft_first)}>
           <option value="Blue">Blue side</option>
           <option value="Red">Red side</option>
         </select>
       </label>
+      <label>
+        and draft
+        <select value={view.we_draft_first ? 'first' : 'second'} disabled={fixed} onchange={(e) => arrange(view!.our_side, e.currentTarget.value === 'first')}>
+          <option value="first">First</option>
+          <option value="second">Second</option>
+        </select>
+      </label>
       <span class="spacer"></span>
-      <button onclick={() => run(commands.draftUndo())} disabled={!view.can_undo}>Undo</button>
-      <button onclick={() => reset(view!.format, view!.our_side)} disabled={!view.can_undo}>Reset</button>
+      <button onclick={() => change(commands.draftUndo())} disabled={!view.can_undo}>Undo</button>
+      <button onclick={pressReset} disabled={!view.can_undo}>Reset</button>
     {/if}
   </div>
 
   {#if error}<p class="error">{error}</p>{/if}
 
-  {#if mode === 'live'}
-    <p class="banner {banner.tone}" role="status">{banner.text}</p>
-  {/if}
-
-  {#if view && sandbox}
-    <SeriesBar series={view.series} onstart={startSeries} onnext={nextGame} onend={endSeries} />
-  {/if}
-
-  {#if shown}
-    <div class="turn {shown.turn?.side.toLowerCase() ?? ''}">
-      {shown.turn?.text ?? (shown.complete ? 'Draft complete' : 'Waiting for the next turn')}
-      {#if sandbox && rankedBans}
-        <span class="ban-for" role="group" aria-label="Ban for">
-          Ban for
-          <button class="chip" aria-pressed={banSide === 'Blue'} onclick={() => (banSide = 'Blue')}>Blue</button>
-          <button class="chip" aria-pressed={banSide === 'Red'} onclick={() => (banSide = 'Red')}>Red</button>
-        </span>
+  {#if view}
+    <SeriesBar
+      series={view.series}
+      us={view.us?.team.name}
+      them={view.opponent?.team.name}
+      bind:asking
+      onstart={(bestOf, scrim) => change(commands.draftSeriesStart(bestOf, scrim))}
+      onnext={(weWon) => change(commands.draftSeriesNext(weWon))}
+      onend={() => change(commands.draftSeriesEnd())}
+      onreset={reset}
+      onscrim={openForm}
+    />
+    {#if form}
+      {#key form}
+        <ScrimForm
+          title={(view.series && saveLabel(view.series)) || 'Save as scrim'}
+          view={form}
+          busy={saving}
+          error={formError}
+          save="Save {form.form.games.length} {form.form.games.length === 1 ? 'game' : 'games'}"
+          onsave={save}
+          oncancel={() => (form = null)}
+        />
+      {/key}
+    {/if}
+    <TeamBar
+      us={view.us}
+      opponent={view.opponent}
+      teams={scout?.teams ?? []}
+      {hits}
+      status={scout ? statusText(scout.status) : ''}
+      onchoose={(team) => change(commands.draftSetOpponent(team))}
+    />
+    <div class="turn {view.turn?.side.toLowerCase() ?? ''}">
+      {view.turn?.text ?? 'Draft complete'}
+      {#if view.turn?.kind === 'Ban'}
+        <button class="chip" onclick={() => change(commands.draftSkipBan())} title="They ran out of time, or lost the ban to a penalty">No ban</button>
       {/if}
     </div>
     <div class="board">
-      <TeamColumn team={shown.blue} />
+      <TeamColumn team={view.blue} />
       <div class="center">
-        <Suggestions view={shown} onpick={sandbox && !shown.complete ? add : undefined} />
-        {#if sandbox && lib && !shown.complete}
+        <DataNotice latest={view.latest_game} status={scout?.status} />
+        <Suggestions {view} onpick={add} onrole={(role) => run(commands.draftSuggest(role))} />
+        {#if !view.complete}
           <div class="panel">
-            <ChampionGrid champions={lib.champions} {taken} onpick={add} />
+            <ChampionGrid champions={icons.champions} {taken} onpick={add} />
           </div>
         {/if}
       </div>
-      <TeamColumn team={shown.red} />
+      <TeamColumn team={view.red} />
     </div>
-    <div class="lower">
-      <PickOrder view={shown} />
-      <BuildSoFar view={shown} />
-      {#if sandbox && lib}<Players players={shown.players} champions={lib.champions} onchange={setPlayer} />{/if}
-    </div>
-  {:else if sandbox}
+  {:else if !error}
     <p class="muted">Loading…</p>
   {/if}
 </section>
@@ -150,13 +218,9 @@
 <style>
   .draft { display: flex; flex-direction: column; gap: 14px; }
   .topbar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .modes { display: flex; gap: 4px; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
   .spacer { flex: 1; }
   .error { color: var(--red-side); margin: 0; }
-  .banner { margin: 0; font-size: 13px; color: var(--muted); }
-  .banner.ok { color: var(--gold); }
-  .banner.error { color: var(--red-side); }
   .turn {
     display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px;
     font-family: var(--heading-font); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
@@ -164,8 +228,11 @@
   }
   .turn.blue { color: var(--blue-side); }
   .turn.red { color: var(--red-side); }
-  .ban-for { display: flex; align-items: center; gap: 6px; font-family: Inter, 'Segoe UI', sans-serif; font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--muted); }
   .board { display: flex; gap: 18px; align-items: flex-start; }
   .center { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  /* Not enough room for three columns: the suggestions first, the teams side by side below. */
+  @media (max-width: 1000px) {
+    .board { flex-wrap: wrap; }
+    .center { order: -1; flex-basis: 100%; }
+  }
 </style>

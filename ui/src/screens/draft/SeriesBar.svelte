@@ -1,55 +1,86 @@
-<!-- Sandbox series: start a Bo1/Bo3/Bo5 (optionally Fearless), then record each game and
-     move on. Under Fearless, champions picked in earlier games are shown here and locked. -->
+<!-- The series: start a best of 1, 3 or 5, or a scrim that plays every game, then record
+     each game and move on. Champions picked in earlier games are shown here; Fearless
+     locks them for both teams. Finished games can be saved as scrims, and ending asks first
+     if that would lose a game of a scrim. -->
 <script lang="ts">
-  import Icon from '../../lib/Icon.svelte'
-  import type { FearlessMode, SeriesView } from '../../lib/bindings'
-  import { lockedByGame, seriesLabel } from '../../lib/draft'
+  import type { SeriesView } from '../../lib/bindings'
+  import { firstSelection, seriesLabel } from '../../lib/draft'
+  import { resultClass } from '../../lib/result'
+  import { saveLabel, unsavedText } from '../../lib/scrims'
+  import { WEB } from '../../lib/web'
+  import Chance from './Chance.svelte'
+  import Locked from './Locked.svelte'
 
   let {
     series,
+    us = 'We',
+    them = 'They',
+    asking = $bindable(null),
     onstart,
     onnext,
     onend,
+    onreset,
+    onscrim,
   }: {
     series: SeriesView | null
-    onstart: (bestOf: number, fearless: FearlessMode) => void
+    /** The names of the teams, where they're known. */
+    us?: string
+    them?: string
+    /** What was pressed that would lose unsaved games, while we ask about it. */
+    asking?: 'end' | 'reset' | null
+    onstart: (bestOf: number, scrim: boolean) => void
     onnext: (weWon: boolean | null) => void
     onend: () => void
+    /** The screen's Reset, for when it asked here first. */
+    onreset: () => void
+    /** Open the form that saves the finished games. */
+    onscrim: () => void
   } = $props()
 
   let bestOf = $state(3)
-  let fearless = $state(true)
-  const groups = $derived(series ? lockedByGame(series.locked) : [])
+  let scrim = $state(false)
+
+  // The web version can't save, so it has nothing to offer or to ask.
+  const label = $derived(!WEB && series ? saveLabel(series) : null)
+  const unsaved = $derived(!WEB && series ? unsavedText(series) : null)
+
+  function end() {
+    if (unsaved) asking = 'end'
+    else onend()
+  }
+  function answer(then: () => void) {
+    asking = null
+    then()
+  }
 </script>
 
 <div class="series panel" aria-label="Series">
   {#if series}
     <div class="row">
       <strong>{seriesLabel(series)}</strong>
-      <span class="spacer"></span>
-      {#if !series.over}
-        <span class="muted">Game finished:</span>
-        <button disabled={!series.can_next} onclick={() => onnext(true)}>We won</button>
-        <button disabled={!series.can_next} onclick={() => onnext(false)}>We lost</button>
-        <button disabled={!series.can_next} onclick={() => onnext(null)} title="Next game without a result">Next game</button>
-      {/if}
-      <button onclick={onend}>End series</button>
+      {#if series.chance}<Chance chance={series.chance} {us} {them} />{/if}
+      <!-- Together, so that a narrow window moves all of them to the next line. -->
+      <div class="finish">
+        {#if !series.over}
+          <span class="muted">Game finished:</span>
+          <button class={resultClass(true)} disabled={!series.can_next} onclick={() => onnext(true)}>We won</button>
+          <button class={resultClass(false)} disabled={!series.can_next} onclick={() => onnext(false)}>We lost</button>
+          <button disabled={!series.can_next} onclick={() => onnext(null)} title="Next game without a result">Next game</button>
+        {/if}
+        {#if label}<button class="action" onclick={onscrim}>{label}</button>{/if}
+        <button onclick={end}>{series.scrim ? 'End scrim' : 'End series'}</button>
+      </div>
     </div>
-    {#if groups.length}
-      <div class="locked" aria-label="Locked by Fearless">
-        {#each groups as g (g.game)}
-          <div class="game">
-            <span class="muted">Game {g.game}</span>
-            <span class="team ours" title="Played by us">
-              {#each g.ours as l (l.champion)}<span title={l.name}><Icon kind="champion" name={l.champion} size={28} banned /></span>{/each}
-            </span>
-            <span class="team theirs" title="Played by the opponent">
-              {#each g.theirs as l (l.champion)}<span title={l.name}><Icon kind="champion" name={l.champion} size={28} banned /></span>{/each}
-            </span>
-          </div>
-        {/each}
+    {#if asking && unsaved}
+      <div class="row ask" role="alert">
+        <span>{unsaved}</span>
+        {#if series.unsaved.length}<button class="action" onclick={() => answer(onscrim)}>Save</button>{/if}
+        <button onclick={() => answer(asking === 'reset' ? onreset : onend)}>End anyway</button>
+        <button onclick={() => (asking = null)}>Cancel</button>
       </div>
     {/if}
+    {#if firstSelection(series)}<p class="choice">{firstSelection(series)}</p>{/if}
+    <Locked {series} />
   {:else}
     <div class="row">
       <strong>Series</strong>
@@ -61,21 +92,21 @@
           <option value={5}>5</option>
         </select>
       </label>
-      <label><input type="checkbox" bind:checked={fearless} /> Fearless</label>
-      <button onclick={() => onstart(bestOf, fearless ? 'Hard' : 'Off')}>Start series</button>
+      {#if !WEB}
+        <label><input type="checkbox" bind:checked={scrim} /> Scrim: play every game</label>
+      {/if}
+      <button onclick={() => onstart(bestOf, scrim)}>Start</button>
       <span class="muted">Starts game 1 from an empty draft.</span>
     </div>
   {/if}
 </div>
 
 <style>
+  .choice { margin: 8px 0 0; font-size: 13px; color: var(--gold-bright); }
   .series { display: flex; flex-direction: column; gap: 8px; }
-  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .spacer { flex: 1; }
+  .row, .finish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .finish { margin-left: auto; justify-content: flex-end; }
+  .ask { color: var(--gold-bright); font-size: 13px; }
   label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
   .muted { color: var(--muted); font-size: 12px; }
-  .locked { display: flex; flex-wrap: wrap; gap: 16px; }
-  .game { display: flex; align-items: center; gap: 8px; }
-  .team { display: flex; gap: 2px; padding: 2px 4px; border-left: 2px solid var(--frame); }
-  .team.ours { border-color: var(--gold); }
 </style>

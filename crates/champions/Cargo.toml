@@ -1,6 +1,6 @@
 [package]
 name = "champions"
-description = "Base of all champions and items from Riot's Data Dragon (Foundation agent, specs/01-foundation.md)"
+description = "Every champion, from Riot's Data Dragon (specs/01-foundation.md)"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

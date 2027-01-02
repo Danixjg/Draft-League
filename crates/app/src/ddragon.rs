@@ -1,11 +1,10 @@
-//! Downloads Riot's Data Dragon images into the cache (sprite sheets, minimap,
-//! large champion squares). Riot assets: they live in the cache, never in git.
+//! Downloads the champion icons from Riot's Data Dragon into the cache. Riot assets:
+//! they live in the cache, never in git.
 //!
 //! Network access goes through a `fetch` function so everything here is tested
 //! offline; [`http_get`] is the real one.
 
 use champions::{png_size, Champions};
-use core_model::ChampionId;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -28,21 +27,6 @@ pub enum DdragonError {
 pub struct Download {
     pub url: String,
     pub path: PathBuf,
-}
-
-/// `{cache}/ddragon/{version}`: everything for one patch, so patches can coexist.
-pub fn patch_dir(base: &Champions, cache_dir: &Path) -> PathBuf {
-    cache_dir.join("ddragon").join(base.version())
-}
-
-pub fn minimap_path(base: &Champions, cache_dir: &Path) -> PathBuf {
-    patch_dir(base, cache_dir).join("map11.png")
-}
-
-pub fn square_path(base: &Champions, cache_dir: &Path, id: &ChampionId) -> PathBuf {
-    patch_dir(base, cache_dir)
-        .join("champion")
-        .join(format!("{}.png", id.0))
 }
 
 /// The chunk every PNG ends with; a truncated file doesn't have it.
@@ -71,8 +55,7 @@ pub fn cached_png_ok(path: &Path) -> bool {
     check().unwrap_or(false)
 }
 
-/// Sprite sheets and the minimap that aren't cached yet, or whose cached file is
-/// corrupt or truncated (14 sheets + 1 map, ~5 MB).
+/// Sprite sheets that aren't cached yet, or whose cached file is corrupt or truncated.
 pub fn missing_assets(base: &Champions, cache_dir: &Path) -> Vec<Download> {
     base.sprite_sheets(cache_dir)
         .into_iter()
@@ -80,10 +63,6 @@ pub fn missing_assets(base: &Champions, cache_dir: &Path) -> Vec<Download> {
             url: base.sprite_url(&sheet),
             path,
         })
-        .chain(std::iter::once(Download {
-            url: base.minimap_url(),
-            path: minimap_path(base, cache_dir),
-        }))
         .filter(|d| !cached_png_ok(&d.path))
         .collect()
 }
@@ -121,27 +100,6 @@ pub fn fetch_all(
         .collect()
 }
 
-/// The large champion square (120×120) for portraits of 64 px and up, downloaded on
-/// first use. Returns its path.
-pub fn ensure_square(
-    base: &Champions,
-    cache_dir: &Path,
-    id: &ChampionId,
-    fetch: &dyn Fn(&str) -> Result<Vec<u8>, DdragonError>,
-) -> Result<PathBuf, DdragonError> {
-    let path = square_path(base, cache_dir, id);
-    if !cached_png_ok(&path) {
-        fetch_png(
-            &Download {
-                url: base.square_url(id),
-                path: path.clone(),
-            },
-            fetch,
-        )?;
-    }
-    Ok(path)
-}
-
 /// HTTPS GET with rustls (only ever called for `ddragon.leagueoflegends.com`).
 pub fn http_get(url: &str) -> Result<Vec<u8>, DdragonError> {
     let http = |e: &dyn std::fmt::Display| DdragonError::Http {
@@ -176,18 +134,17 @@ mod tests {
     }
 
     #[test]
-    fn plans_fourteen_sheets_and_the_minimap_on_an_empty_cache() {
+    fn an_empty_cache_needs_every_sheet_of_this_patch() {
         let b = base();
         let cache = temp_dir("plan");
         let plan = missing_assets(&b, &cache);
-        assert_eq!(plan.len(), 15);
+        assert_eq!(plan.len(), b.sprite_sheets(&cache).len());
         assert!(plan.iter().all(|d| d
             .url
-            .starts_with("https://ddragon.leagueoflegends.com/cdn/16.23.1/")));
+            .starts_with("https://ddragon.leagueoflegends.com/cdn/16.23.1/img/sprite/champion")));
         assert!(plan
             .iter()
             .all(|d| d.path.starts_with(cache.join("ddragon").join("16.23.1"))));
-        assert!(plan.iter().any(|d| d.url.ends_with("/img/map/map11.png")));
     }
 
     #[test]
@@ -199,9 +156,10 @@ mod tests {
             *calls.borrow_mut() += 1;
             Ok(fake_png(480, 480))
         };
-        let errors = fetch_all(&missing_assets(&b, &cache), &fetch);
+        let plan = missing_assets(&b, &cache);
+        let errors = fetch_all(&plan, &fetch);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(*calls.borrow(), 15);
+        assert_eq!(*calls.borrow(), plan.len());
         assert!(missing_assets(&b, &cache).is_empty());
         assert!(crate::icons::icon_sheets(&b, &cache).missing.is_empty());
     }
@@ -273,25 +231,5 @@ mod tests {
             DdragonError::NotPng { .. }
         ));
         assert!(!plan[0].path.exists());
-    }
-
-    #[test]
-    fn squares_are_downloaded_once_into_the_patch_folder() {
-        let b = base();
-        let cache = temp_dir("square");
-        let ahri = ChampionId("Ahri".into());
-        let calls = RefCell::new(Vec::new());
-        let fetch = |url: &str| {
-            calls.borrow_mut().push(url.to_string());
-            Ok(fake_png(120, 120))
-        };
-        let p = ensure_square(&b, &cache, &ahri, &fetch).unwrap();
-        let again = ensure_square(&b, &cache, &ahri, &fetch).unwrap();
-        assert_eq!(p, again);
-        assert_eq!(
-            calls.borrow().as_slice(),
-            ["https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Ahri.png"]
-        );
-        assert!(p.ends_with(Path::new("16.23.1").join("champion").join("Ahri.png")));
     }
 }

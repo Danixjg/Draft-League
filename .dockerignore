@@ -1,0 +1,28 @@
+# Only the sources go into the image, never match data or anything made from it.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!docker
+!ui
+
+# What git ignores, in case it lies among them.
+**/target
+**/.cache
+**/node_modules
+**/gen
+ui/dist
+**/*.zst
+**/*.jsonl
+**/*.parquet
+**/*.sqlite
+**/*.duckdb
+**/*.data
+**/*.scrim*.json
+**/*.mp4
+**/*.mkv
+**/*.webm
+
+# Passwords for package registries.
+**/.npmrc
+**/.env*

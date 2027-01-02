@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import Icon from './Icon.svelte'
 import { createIconStore, type IconApi } from './iconStore.svelte'
 
@@ -11,14 +11,12 @@ const api: IconApi = {
       Ahri: { name: 'Ahri', sprite: { sheet: 'champion0.png', x: 96, y: 48, w: 48, h: 48 } },
       MissFortune: { name: 'Miss Fortune', sprite: { sheet: 'champion3.png', x: 0, y: 0, w: 48, h: 48 } },
     },
-    items: {},
   }),
   iconSheets: async () => ({
     version: 'v',
     sheets: [{ sheet: 'champion0.png', path: '/c/champion0.png', width: 480, height: 144 }],
     missing: ['champion3.png'],
   }),
-  championSquare: vi.fn(async (id: string) => `/c/${id}.png`),
   onSheetsReady: () => {},
   toUrl: (p) => `asset://${p}`,
 }
@@ -42,7 +40,7 @@ async function render(props: Record<string, unknown>) {
 
 describe('<Icon>', () => {
   it('draws a champion from its sprite sheet inside a 2 px ring', async () => {
-    const el = await render({ kind: 'champion', name: 'Ahri', size: 52, side: 'Blue' })
+    const el = await render({ name: 'Ahri', size: 52, side: 'Blue' })
     expect(el.getAttribute('aria-label')).toBe('Ahri')
     expect(el.getAttribute('role')).toBe('img')
     expect(el.classList.contains('blue')).toBe(true)
@@ -53,25 +51,15 @@ describe('<Icon>', () => {
   })
 
   it('renders bans in greyscale and labels them', async () => {
-    const el = await render({ kind: 'champion', name: 'Ahri', size: 26, banned: true })
+    const el = await render({ name: 'Ahri', size: 26, banned: true })
     expect(el.classList.contains('banned')).toBe(true)
     expect(el.getAttribute('aria-label')).toBe('Banned Ahri')
   })
 
   it('shows initials in the same frame while the sheet is missing', async () => {
-    const el = await render({ kind: 'champion', name: 'MissFortune', size: 26 })
+    const el = await render({ name: 'MissFortune', size: 26 })
     expect(el.querySelector('img')).toBeNull()
     expect(el.querySelector('.initials')?.textContent).toBe('MF')
     expect(el.getAttribute('aria-label')).toBe('Miss Fortune')
-  })
-
-  it('loads the full square for large portraits', async () => {
-    const el = await render({ kind: 'champion', name: 'Ahri', size: 96 })
-    await vi.waitFor(() => {
-      flushSync()
-      expect(el.querySelector('img')).not.toBeNull()
-    })
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('asset:///c/Ahri.png')
-    expect(el.querySelector('img')?.getAttribute('alt')).toBe('')
   })
 })

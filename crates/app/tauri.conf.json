@@ -15,7 +15,7 @@
     ],
     "security": {
       "assetProtocol": { "enable": true, "scope": [] },
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; media-src 'self' asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self'"
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'; font-src 'self'"
     }
   },
   "bundle": {
@@ -23,7 +23,7 @@
     "targets": ["nsis", "deb", "appimage", "dmg"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" } },
-    "shortDescription": "Draft, builds and post-game review for League of Legends",
+    "shortDescription": "Draft preparation for League of Legends teams",
     "copyright": "Breaking League isn't endorsed by Riot Games."
   }
 }

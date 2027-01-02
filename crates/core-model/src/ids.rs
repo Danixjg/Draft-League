@@ -40,12 +40,6 @@ string_id!(
     ChampionId
 );
 
-/// Data Dragon item ID, e.g. `2504` (resolved from GRID item names).
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(transparent)]
-pub struct ItemId(pub u32);
-
 /// Map side. Blue starts bottom-left, Red top-right.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

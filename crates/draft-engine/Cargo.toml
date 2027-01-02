@@ -1,6 +1,6 @@
 [package]
 name = "draft-engine"
-description = "Bans, picks and pick-order suggestions (Draft agent, specs/03-draft.md)"
+description = "Ban and pick suggestions, series and opponents (specs/03-draft.md)"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -13,14 +13,12 @@ core-model.workspace = true
 champions.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-# Model files (.cache/models/draft.bin), same encoding as predict.
+# Model files (.cache/models/draft.bin).
 bincode = { version = "2", default-features = false, features = ["std", "serde"] }
-# `--bin train` reads the GRID data through the MatchSource implementation.
-grid-adapter = { path = "../grid-adapter" }
 
 [dev-dependencies]
-# Test-only stopgap GRID reader (draft-engine/tests/support/grid_lite.rs) until grid-adapter lands.
-ruzstd = "0.9"
+# The held-out test on the real matches.
+grid-adapter = { path = "../grid-adapter" }
 
 [lints]
 workspace = true

@@ -1,10 +1,11 @@
-//! Settings screen: the user's path overrides (saved as JSON in the app's config
-//! folder) and what the screen shows about paths, models and champion data.
+//! Settings screen: the user's path overrides and name (saved as JSON in the app's
+//! config folder) and what the screen shows about paths, the model and champion data.
 
-use crate::models::ModelStatus;
 use crate::paths::{PathSource, ResolvedPaths};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use views::icons::IconSheets;
+use views::models::ModelStatus;
 
 /// File name inside the app's config directory.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -16,15 +17,26 @@ pub struct Settings {
     pub data_dir: Option<String>,
     #[serde(default)]
     pub cache_dir: Option<String>,
+    /// Who enters scrims on this computer.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 impl Settings {
     /// Read the saved settings; a missing or unreadable file means defaults.
     pub fn load(path: &Path) -> Self {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        Self::try_load(path).unwrap_or_default()
+    }
+
+    /// The saved settings, or the defaults when none were saved. A file that is there
+    /// and can't be used is an error, so that it isn't written over.
+    pub fn try_load(path: &Path) -> Result<Self, String> {
+        let err = |e: String| format!("{}: {e}", path.display());
+        match std::fs::read_to_string(path) {
+            Ok(text) => serde_json::from_str(&text).map_err(|e| err(e.to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(err(e.to_string())),
+        }
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
@@ -35,12 +47,13 @@ impl Settings {
         std::fs::write(path, json).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    /// Blank strings are "not set"; paths are trimmed.
+    /// Blank strings are "not set"; what is set is trimmed.
     pub fn normalized(self) -> Self {
         let clean = |p: Option<String>| p.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         Self {
             data_dir: clean(self.data_dir),
             cache_dir: clean(self.cache_dir),
+            name: clean(self.name),
         }
     }
 
@@ -71,8 +84,6 @@ pub struct ChampionData {
     pub champions: u32,
     pub sheets_cached: u32,
     pub sheets_missing: u32,
-    /// How to update the bundled data to a newer patch (a developer step).
-    pub snapshot_command: String,
 }
 
 #[derive(Serialize, specta::Type, Clone, Debug, PartialEq)]
@@ -80,11 +91,9 @@ pub struct SettingsView {
     pub saved: Settings,
     pub data_dir: PathView,
     pub cache_dir: PathView,
-    pub models: Vec<ModelStatus>,
+    pub model: ModelStatus,
     pub champion_data: ChampionData,
 }
-
-const SNAPSHOT: &str = "cargo run -p champions --features refresh --bin refresh -- --snapshot";
 
 fn explain(source: PathSource, var: &str) -> String {
     match source {
@@ -116,17 +125,13 @@ pub fn path_views(p: &ResolvedPaths) -> (PathView, PathView) {
     (data, cache)
 }
 
-pub fn champion_data(
-    base: &champions::Champions,
-    sheets: &crate::icons::IconSheets,
-) -> ChampionData {
+pub fn champion_data(base: &champions::Champions, sheets: &IconSheets) -> ChampionData {
     let n = |x: usize| u32::try_from(x).unwrap_or(u32::MAX);
     ChampionData {
         patch: base.version().to_string(),
         champions: n(base.all().count()),
         sheets_cached: n(sheets.sheets.len()),
         sheets_missing: n(sheets.missing.len()),
-        snapshot_command: SNAPSHOT.into(),
     }
 }
 
@@ -144,6 +149,7 @@ mod tests {
         let s = Settings {
             data_dir: Some("D:\\grid".into()),
             cache_dir: None,
+            name: Some("Coach A".into()),
         };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
@@ -152,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn applying_settings_moves_the_cache_and_reloads_the_models() {
+    fn applying_settings_moves_the_cache_and_reloads_the_model() {
         let root = temp_dir("settings-apply");
         let state = crate::AppState::new(
             champions::Champions::load_bundled().unwrap(),
@@ -171,14 +177,14 @@ mod tests {
             .apply_settings(Settings {
                 data_dir: Some(" ".into()),
                 cache_dir: Some(cache.to_string_lossy().into_owned()),
+                name: None,
             })
             .unwrap();
         assert_eq!(resolved.cache_dir, cache);
         assert_eq!(resolved.cache_source, PathSource::Setting);
         assert_eq!(state.cache_dir().unwrap(), cache);
-        assert!(state.models().unwrap().status[0]
-            .path
-            .starts_with(&*cache.to_string_lossy()));
+        let model = state.model_status().unwrap().path.unwrap();
+        assert!(model.starts_with(&*cache.to_string_lossy()));
         // Saved (normalized) for the next start.
         assert_eq!(state.settings().data_dir, None);
         assert_eq!(state.settings().cache_path(), Some(cache));
@@ -189,9 +195,11 @@ mod tests {
         let s = Settings {
             data_dir: Some("  ".into()),
             cache_dir: Some(" C:\\cache ".into()),
+            name: Some("  ".into()),
         }
         .normalized();
         assert_eq!(s.data_dir, None);
+        assert_eq!(s.name, None);
         assert_eq!(s.cache_dir.as_deref(), Some("C:\\cache"));
         assert_eq!(s.cache_path(), Some(PathBuf::from("C:\\cache")));
     }

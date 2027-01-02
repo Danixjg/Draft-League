@@ -2,40 +2,33 @@
   import { settings } from './lib/settingsStore.svelte'
   import { commands } from './lib/bindings'
   import { describe, RIOT_NOTICE } from './lib/appInfo'
-  import { DEV, nav, screenFromHash, visibleScreens } from './lib/nav.svelte'
-  import VideoLab from './lib/video/VideoLab.svelte'
-  import Builds from './screens/Builds.svelte'
+  import { nav, SCREENS } from './lib/nav.svelte'
   import Draft from './screens/Draft.svelte'
-  import Library from './screens/Library.svelte'
-  import Placeholder from './screens/Placeholder.svelte'
-  import Puzzles from './screens/Puzzles.svelte'
-  import Review from './screens/Review.svelte'
   import Scout from './screens/Scout.svelte'
+  import Scrims from './screens/Scrims.svelte'
+  import Replay from './screens/Replay.svelte'
   import Settings from './screens/Settings.svelte'
+  import About from './screens/About.svelte'
 
-  const screens = visibleScreens(DEV)
   let status = $state('Starting…')
+  let failed = $state<string | null>(null)
 
   commands
     .appInfo()
     .then((info) => (status = describe(info)))
-    .catch((err) => (status = `Backend not reachable: ${err}`))
-
-  // Follow hash changes too (the Video agent's e2e test switches to #/video-lab).
-  function onHash() {
-    nav.go(screenFromHash(location.hash, DEV))
-  }
-  void settings.refreshModels()
+    .catch((err) => {
+      status = ''
+      failed = String(err)
+    })
+  void settings.refreshModel()
 </script>
-
-<svelte:window onhashchange={onHash} />
 
 <div class="shell">
   <header>
     <span class="brand">Breaking League</span>
     <nav aria-label="Screens">
-      {#each screens as s (s.id)}
-        <button class="tab" class:active={nav.current.screen === s.id} aria-current={nav.current.screen === s.id ? 'page' : undefined} onclick={() => nav.go(s.id)}>
+      {#each SCREENS as s (s.id)}
+        <button class="tab" class:active={nav.screen === s.id} aria-current={nav.screen === s.id ? 'page' : undefined} onclick={() => nav.go(s.id)}>
           {s.label}
         </button>
       {/each}
@@ -43,32 +36,28 @@
     <span class="status" title={status}>{status}</span>
   </header>
 
-  {#if settings.banner}
-    <p class="models-banner" role="status">
+  {#if settings.banner && !failed}
+    <p class="model-banner" role="status">
       {settings.banner}
       <button class="link" onclick={() => nav.go('settings')}>Open Settings</button>
     </p>
   {/if}
 
   <main>
-    {#if nav.current.screen === 'draft'}
+    {#if failed}
+      <p>Breaking League could not start: {failed}</p>
+    {:else if nav.screen === 'draft'}
       <Draft />
-    {:else if nav.current.screen === 'builds'}
-      {#key nav.current.params.champion}<Builds />{/key}
-    {:else if nav.current.screen === 'review'}
-      <Review />
-    {:else if nav.current.screen === 'scout'}
+    {:else if nav.screen === 'scout'}
       <Scout />
-    {:else if nav.current.screen === 'settings'}
-      <Settings />
-    {:else if nav.current.screen === 'puzzles'}
-      <Puzzles />
-    {:else if nav.current.screen === 'library'}
-      <Library />
-    {:else if DEV && nav.current.screen === 'video-lab'}
-      <VideoLab />
+    {:else if nav.screen === 'scrims'}
+      <Scrims />
+    {:else if nav.screen === 'replay'}
+      <Replay />
+    {:else if nav.screen === 'about'}
+      <About />
     {:else}
-      <Placeholder title={screens.find((s) => s.id === nav.current.screen)?.label ?? ''} note="Coming next." />
+      <Settings />
     {/if}
   </main>
 
@@ -98,11 +87,22 @@
     align-self: center; margin-left: auto; color: var(--muted); font-size: 12px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
   }
-  main { flex: 1; padding: 22px 28px; overflow: auto; }
-  .models-banner {
+  /* Relative, or the sentences for screen readers far down a screen would make the window
+     scroll as well. */
+  main { position: relative; flex: 1; padding: 22px 28px; overflow: auto; }
+  .model-banner {
     margin: 0; padding: 8px 28px; font-size: 12px; color: var(--gold);
     border-bottom: 1px solid var(--frame); background: rgba(200, 155, 60, 0.08);
   }
   .link { background: none; border: none; padding: 0 0 0 8px; color: var(--gold-bright); text-decoration: underline; cursor: pointer; }
   footer { padding: 12px 28px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--frame); }
+  /* Phones: the page scrolls as a whole. */
+  @media (max-width: 700px) {
+    .shell { height: auto; min-height: 100vh; }
+    header { flex-wrap: wrap; gap: 0; padding: 10px 14px 0; height: auto; }
+    .brand { width: 100%; }
+    .tab { padding: 10px 14px; }
+    .status { display: none; }
+    main { padding: 14px; overflow: visible; }
+  }
 </style>

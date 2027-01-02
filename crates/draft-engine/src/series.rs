@@ -1,21 +1,12 @@
-//! A best-of series of drafts, with Fearless rules (specs/03-draft.md, "Series and
-//! Fearless"). Plain data like [`DraftState`]: the App keeps one in the sandbox and
-//! asks it for each next game's starting state.
+//! A best-of series of drafts under Fearless rules (specs/03-draft.md, "Series and
+//! Fearless"): a champion picked in an earlier game can't be picked again by either
+//! team; bans don't carry over. Every pro event of 2025–26 plays this way. Plain data
+//! like [`DraftState`]: the App keeps one and asks it for each next game's start.
 
-use crate::state::DraftState;
-use core_model::{ActionKind, ChampionId, DraftAction, DraftFormat, Side};
+use crate::state::{earlier_bans, DraftState};
+use core_model::{ActionKind, ChampionId, DraftAction, Side};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-
-/// Which champions carry over from earlier games of a series.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fearless {
-    /// Every game is a fresh draft.
-    Off,
-    /// Champions picked in an earlier game can't be picked again by either team
-    /// (the 2025–26 pro rule). Bans don't carry over.
-    Hard,
-}
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SeriesError {
@@ -23,8 +14,6 @@ pub enum SeriesError {
     BestOf(u8),
     #[error("the draft isn't complete yet")]
     DraftIncomplete,
-    #[error("the draft's format doesn't match the series")]
-    WrongFormat,
     #[error("the series is over")]
     Over,
 }
@@ -49,31 +38,34 @@ pub struct UsedChampion {
 }
 
 /// Fields are private so every `Series`, built or deserialised, has a valid
-/// `best_of` ([`Series::new`]) and no game stored after it was decided. Stored
-/// drafts themselves (format, completeness) aren't re-checked.
+/// `best_of` ([`Series::new`]) and no game stored after it was over. Stored
+/// drafts themselves aren't re-checked.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(try_from = "SeriesData")]
 pub struct Series {
-    format: DraftFormat,
     best_of: u8,
-    fearless: Fearless,
     games: Vec<SeriesGame>,
+    /// A scrim block: wins don't end it, only the last game does.
+    every_game: bool,
 }
 
 /// `Series` as stored, before validation.
 #[derive(Deserialize)]
 struct SeriesData {
-    format: DraftFormat,
     best_of: u8,
-    fearless: Fearless,
     games: Vec<SeriesGame>,
+    /// Series saved before scrims existed don't say.
+    #[serde(default)]
+    every_game: bool,
 }
 
 impl TryFrom<SeriesData> for Series {
     type Error = SeriesError;
 
     fn try_from(d: SeriesData) -> Result<Self, SeriesError> {
-        let mut s = Series::new(d.format, d.best_of, d.fearless)?;
+        let mut s = Series::new(d.best_of)?;
+        // Before the games go in: it decides which of them come too late.
+        s.every_game = d.every_game;
         for game in d.games {
             if s.is_over() {
                 return Err(SeriesError::Over);
@@ -85,29 +77,33 @@ impl TryFrom<SeriesData> for Series {
 }
 
 impl Series {
-    pub fn new(format: DraftFormat, best_of: u8, fearless: Fearless) -> Result<Self, SeriesError> {
+    pub fn new(best_of: u8) -> Result<Self, SeriesError> {
         if !matches!(best_of, 1 | 3 | 5) {
             return Err(SeriesError::BestOf(best_of));
         }
         Ok(Self {
-            format,
             best_of,
-            fearless,
             games: Vec::new(),
+            every_game: false,
         })
     }
 
-    pub fn format(&self) -> DraftFormat {
-        self.format
+    /// Practice games: all `games` (1, 3 or 5) are played, whoever wins them.
+    pub fn scrim(games: u8) -> Result<Self, SeriesError> {
+        Ok(Self {
+            every_game: true,
+            ..Self::new(games)?
+        })
+    }
+
+    /// Whether this is a scrim, which goes on after a team has won the majority.
+    pub fn every_game(&self) -> bool {
+        self.every_game
     }
 
     /// 1, 3 or 5.
     pub fn best_of(&self) -> u8 {
         self.best_of
-    }
-
-    pub fn fearless(&self) -> Fearless {
-        self.fearless
     }
 
     /// The finished games, in order.
@@ -129,11 +125,19 @@ impl Series {
         (count(true), count(false))
     }
 
-    /// A team has won the majority, or every game has been played.
+    /// Every game has been played, or, outside a scrim, a team has won the majority.
     pub fn is_over(&self) -> bool {
         let needed = self.best_of / 2 + 1;
         let (us, them) = self.score();
-        us >= needed || them >= needed || self.games.len() >= usize::from(self.best_of)
+        let won = !self.every_game && (us >= needed || them >= needed);
+        won || self.games.len() >= usize::from(self.best_of)
+    }
+
+    /// Whether we choose a side or the draft order for the next game: the loser of the
+    /// last one does (LCS and LEC 2026), and the other team gets what is left. `None` for
+    /// game 1, which each league decides its own way, and after a game without a result.
+    pub fn we_choose(&self) -> Option<bool> {
+        self.games.last()?.we_won.map(|won| !won)
     }
 
     /// Every champion picked in an earlier game, in game and draft order.
@@ -156,16 +160,24 @@ impl Series {
 
     /// Champions nobody may pick in the next game.
     pub fn locked(&self) -> HashSet<ChampionId> {
-        match self.fearless {
-            Fearless::Off => HashSet::new(),
-            Fearless::Hard => self.used().into_iter().map(|u| u.champion).collect(),
-        }
+        self.used().into_iter().map(|u| u.champion).collect()
     }
 
-    /// The empty draft of the next game, with `locked` filled in.
+    /// The empty draft of the next game, with what earlier games left behind and blue
+    /// drafting first.
     pub fn next_game(&self, our_side: Side) -> DraftState {
-        let mut s = DraftState::new(self.format, our_side);
+        let mut s = DraftState::new(our_side);
         s.locked = self.locked();
+        for (g, number) in self.games.iter().zip(1u8..) {
+            let now = |side| {
+                if side == g.our_side {
+                    our_side
+                } else {
+                    our_side.opponent()
+                }
+            };
+            s.earlier_bans.extend(earlier_bans(number, &g.actions, now));
+        }
         s
     }
 
@@ -177,9 +189,6 @@ impl Series {
     ) -> Result<(), SeriesError> {
         if self.is_over() {
             return Err(SeriesError::Over);
-        }
-        if draft.format != self.format {
-            return Err(SeriesError::WrongFormat);
         }
         if draft.next_turn().is_some() {
             return Err(SeriesError::DraftIncomplete);
@@ -197,6 +206,9 @@ impl Series {
     pub fn reopen_last_game(&mut self) -> Option<DraftState> {
         let last = self.games.pop()?;
         let mut s = self.next_game(last.our_side);
+        // The first action is always the first team's.
+        let first = last.actions.first().map_or(Side::Blue, |a| a.side);
+        s.arrange(last.our_side, first == last.our_side);
         s.actions = last.actions;
         Some(s)
     }

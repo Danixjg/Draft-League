@@ -1,31 +1,5 @@
 // Pure helpers for the Draft screen.
-import type { LcuStatus, LibraryChampion, LockedView, SeriesView, SideView } from './bindings'
-import { normalise } from './libraryFilter'
-
-/** "K'Sante, wukong" → champion ids; names that don't resolve are reported. */
-export function parsePool(text: string, champions: LibraryChampion[]): { ids: string[]; unknown: string[] } {
-  const byKey = new Map<string, string>()
-  for (const c of champions) {
-    byKey.set(normalise(c.name), c.id)
-    byKey.set(normalise(c.id), c.id)
-  }
-  const ids: string[] = []
-  const unknown: string[] = []
-  for (const raw of text.split(',')) {
-    const name = raw.trim()
-    if (name === '') continue
-    const id = byKey.get(normalise(name))
-    if (id === undefined) unknown.push(name)
-    else if (!ids.includes(id)) ids.push(id)
-  }
-  return { ids, unknown }
-}
-
-export function poolText(pool: string[] | null, champions: LibraryChampion[]): string {
-  if (!pool) return ''
-  const names = new Map(champions.map((c) => [c.id, c.name]))
-  return pool.map((id) => names.get(id) ?? id).join(', ')
-}
+import type { DraftView, LockedView, SeriesView, SideView } from './bindings'
 
 /** Champions already picked or banned (greyed out in the picker). */
 export function takenChampions(blue: SideView, red: SideView, series: SeriesView | null = null): Set<string> {
@@ -36,10 +10,18 @@ export function takenChampions(blue: SideView, red: SideView, series: SeriesView
   return out
 }
 
-/** "Game 2 of 3 · Fearless · 1–0", or "Series over · …" once decided. */
+/** "Game 2 of 3 · 1–0", or "Series over · …" once decided. A scrim says it is one. */
 export function seriesLabel(s: SeriesView): string {
-  const head = s.over ? 'Series over' : `Game ${s.game} of ${s.best_of}`
-  return [head, ...(s.fearless === 'Hard' ? ['Fearless'] : []), `${s.wins}–${s.losses}`].join(' · ')
+  const game = `${s.scrim ? 'Scrim game' : 'Game'} ${s.game} of ${s.best_of}`
+  const head = s.over ? `${s.scrim ? 'Scrim' : 'Series'} over` : game
+  return `${head} · ${s.wins}–${s.losses}`
+}
+
+/** Who has First Selection, before the first ban of a later game. */
+export function firstSelection(s: SeriesView): string | null {
+  if (s.we_choose === null) return null
+  const [loser, first, rest] = s.we_choose ? ['We', 'we', 'they'] : ['They', 'they', 'we']
+  return `${loser} lost the last game, so ${first} choose a side or the draft order, and ${rest} choose the other.`
 }
 
 export type LockedGame = { game: number; ours: LockedView[]; theirs: LockedView[] }
@@ -55,8 +37,13 @@ export function lockedByGame(locked: LockedView[]): LockedGame[] {
   return out.sort((a, b) => a.game - b.game)
 }
 
-/** The one-line banner above Live mode. */
-export function liveBanner(status: LcuStatus, hasView: boolean): { tone: 'ok' | 'muted' | 'error'; text: string } {
-  if (hasView) return { tone: 'ok', text: 'Live from the League client (read-only).' }
-  return { tone: status.state === 'Error' ? 'error' : 'muted', text: status.message }
+/** The heading over the suggestions: advice for us, a forecast for a known opponent. */
+export function suggestionTitle(view: DraftView): string {
+  if (!view.suggestions_for) return 'Draft complete'
+  const what = view.turn?.kind === 'Ban' ? 'bans' : 'picks'
+  const role = view.suggestion_role ? ` · ${view.suggestion_role}` : ''
+  const known = view.opponent && !view.opponent.note
+  if (known && view.suggestions_for !== view.our_side) return `Likely ${what} for ${view.opponent?.team.name}${role}`
+  const side = view.suggestions_for === view.our_side ? (view.us?.team.name ?? view.suggestions_for) : view.suggestions_for
+  return `Suggested ${what} for ${side}${role}`
 }

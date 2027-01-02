@@ -1,6 +1,6 @@
 [package]
 name = "app"
-description = "Tauri backend (App agent, specs/06-app.md)"
+description = "The desktop app: commands and view models (specs/06-app.md)"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -20,23 +20,23 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 core-model = { workspace = true, features = ["specta"] }
 champions.workspace = true
-lcu-client = { path = "../lcu-client" }
-video = { path = "../video", features = ["tauri"] }
-lesson = { path = "../lesson", features = ["tauri"] }
-tauri-plugin-dialog = "2"
 draft-engine = { path = "../draft-engine" }
-itemization = { path = "../itemization" }
-predict = { path = "../predict" }
+scrims.workspace = true
+views = { path = "../views", features = ["grid"] }
 grid-adapter = { path = "../grid-adapter" }
-moments = { path = "../moments" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = ["protocol-asset"] }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
 thiserror.workspace = true
+# The loaded games in the cache folder, same encoding as the model files.
+bincode = { version = "2", default-features = false, features = ["std", "serde"] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 specta-typescript = "0.0.15"
+
+[dev-dependencies]
+views = { path = "../views", features = ["test-games"] }
 
 [lints]
 workspace = true

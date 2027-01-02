@@ -1,60 +1,29 @@
-// Which screen is showing. A tiny router: the desktop app has one window; the URL
-// hash (#library or #/library) picks the screen (handy for dev and the smoke test).
-export type ScreenId = 'draft' | 'builds' | 'scout' | 'review' | 'lessons' | 'puzzles' | 'library' | 'settings' | 'video-lab'
+// Which screen is showing. It is also the address (`#scout`), so Back and reload work.
+import { WEB } from './web'
 
-type Screen = { id: ScreenId; label: string }
+export type ScreenId = 'draft' | 'scout' | 'scrims' | 'replay' | 'settings' | 'about'
 
-export const SCREENS: Screen[] = [
+export const SCREENS: { id: ScreenId; label: string }[] = [
   { id: 'draft', label: 'Draft' },
-  { id: 'builds', label: 'Builds' },
   { id: 'scout', label: 'Scout' },
-  { id: 'review', label: 'Review' },
-  { id: 'lessons', label: 'Lessons' },
-  { id: 'puzzles', label: 'Puzzles' },
-  { id: 'library', label: 'Champions' },
-  { id: 'settings', label: 'Settings' },
+  // The web version can't save games, so it has none to show.
+  ...(WEB ? [] : [{ id: 'scrims', label: 'Scrims' } as const]),
+  { id: 'replay', label: 'Replay' },
+  // The web version has no folders to set.
+  WEB ? { id: 'about', label: 'About' } : { id: 'settings', label: 'Settings' },
 ]
 
-/** Development builds only: the Video agent's lab (its end-to-end test opens #/video-lab). */
-const DEV_SCREENS: Screen[] = [{ id: 'video-lab', label: 'Video lab' }]
+const current = (): ScreenId => SCREENS.find((s) => `#${s.id}` === location.hash)?.id ?? 'draft'
 
-/** The tabs to show: dev-only screens are listed only when `dev` is true. */
-export function visibleScreens(dev: boolean): Screen[] {
-  return dev ? [...SCREENS, ...DEV_SCREENS] : SCREENS
+let screen = $state<ScreenId>(current())
+addEventListener('hashchange', () => (screen = current()))
+
+export const nav = {
+  get screen() {
+    return screen
+  },
+  go(to: ScreenId) {
+    location.hash = to
+    screen = to
+  },
 }
-
-export interface Route {
-  screen: ScreenId
-  params: Record<string, string>
-}
-
-export function screenFromHash(hash: string, dev = false): ScreenId {
-  const id = hash.replace(/^#\/?/, '')
-  return visibleScreens(dev).find((s) => s.id === id)?.id ?? 'draft'
-}
-
-export function createNav(start: ScreenId = 'draft') {
-  const current: Route = $state({ screen: start, params: {} })
-  return {
-    current,
-    go(screen: ScreenId, params: Record<string, string> = {}) {
-      current.screen = screen
-      current.params = params
-    },
-  }
-}
-
-export type Nav = ReturnType<typeof createNav>
-
-/**
- * True in `vite dev` (`cargo tauri dev`) and in debug app builds
- * (`tauri build --debug`, used by the end-to-end tests); false in release builds.
- */
-export function isDevBuild(env: { DEV: boolean; TAURI_ENV_DEBUG?: string }): boolean {
-  return env.DEV || env.TAURI_ENV_DEBUG === 'true'
-}
-
-export const DEV = isDevBuild(import.meta.env)
-
-/** The app-wide router. */
-export const nav = createNav(typeof location === 'undefined' ? 'draft' : screenFromHash(location.hash, DEV))
